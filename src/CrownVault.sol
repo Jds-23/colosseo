@@ -60,25 +60,13 @@ contract CrownVault is Vault {
         return "";
     }
 
-    function _settleExit(
-        address lp,
-        uint256 shares,
-        address to,
-        uint160 sqrtPriceHat,
-        uint256 exitFee,
-        int256 excess,
-        int256 hodlPnl,
-        Accountant.Cut[] memory cuts
-    ) internal override returns (uint256 out0, uint256 out1) {
-        (out0, out1) = _redeem(shares);
-        _burn(lp, shares);
-        (uint256 fee0, uint256 fee1) = VaultMath.splitFee(exitFee, out0, out1, sqrtPriceHat);
+    function _chargeExitFee(uint256 exitFee, uint256 out0, uint256 out1, uint160 s, Accountant.Cut[] memory cuts)
+        internal
+        override
+        returns (uint256 fee0, uint256 fee1)
+    {
+        (fee0, fee1) = VaultMath.splitFee(exitFee, out0, out1, s);
         (fee0, fee1) = _credit(fee0, fee1, cuts);
-        out0 -= fee0;
-        out1 -= fee1;
-        _send(out0, out1, to);
-        emit ExitFee(lp, fee0, fee1, excess, hodlPnl);
-        emit Withdrawn(lp, shares, out0, out1);
     }
 
     function _credit(uint256 fee0, uint256 fee1, Accountant.Cut[] memory cuts)

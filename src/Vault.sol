@@ -13,8 +13,8 @@ import {FullMath} from "v4-core/src/libraries/FullMath.sol";
 import {FixedPoint128} from "v4-core/src/libraries/FixedPoint128.sol";
 import {PoolKey} from "v4-core/src/types/PoolKey.sol";
 import {PoolId, PoolIdLibrary} from "v4-core/src/types/PoolId.sol";
-import {BalanceDelta} from "v4-core/src/types/BalanceDelta.sol";
-import {Currency} from "v4-core/src/types/Currency.sol";
+import {BalanceDelta, toBalanceDelta} from "v4-core/src/types/BalanceDelta.sol";
+import {Currency, CurrencyLibrary} from "v4-core/src/types/Currency.sol";
 import {ModifyLiquidityParams, SwapParams} from "v4-core/src/types/PoolOperation.sol";
 import {LiquidityAmounts} from "v4-periphery/src/libraries/LiquidityAmounts.sol";
 import {LibClone} from "solady/utils/LibClone.sol";
@@ -30,6 +30,7 @@ contract Vault is ERC20, IUnlockCallback {
     using PoolIdLibrary for PoolKey;
     using StateLibrary for IPoolManager;
     using SafeTransferLib for ERC20;
+    using CurrencyLibrary for Currency;
 
     error NotPoolManager();
     error NotCurator();
@@ -46,16 +47,21 @@ contract Vault is ERC20, IUnlockCallback {
     error Drift();
     error AlreadyInitialized();
     error BadPoolId();
+    error NotVault();
 
     event Deposited(address indexed lp, uint256 amount0, uint256 amount1, uint256 shares, uint128 lF);
     event Withdrawn(address indexed lp, uint256 shares, uint256 amount0, uint256 amount1);
     event Rebalanced(int24 tickLower, int24 tickUpper, uint256 cost);
+    event Migrated(
+        address indexed lp, address indexed to, uint256 shares, uint256 amount0, uint256 amount1, uint256 sharesOut
+    );
     event ExitFee(address indexed lp, uint256 fee0, uint256 fee1, int256 excess, int256 hodlPnl);
 
     uint8 internal constant DEPOSIT = 0;
     uint8 internal constant WITHDRAW = 1;
     uint8 internal constant REBALANCE = 2;
     uint8 internal constant EMERGENCY = 3;
+    uint8 internal constant MIGRATE = 5;
     uint16 internal constant CAP_LIMIT = 1_000;
     uint16 public constant MAX_PERF_BPS = 3000;
 
@@ -177,6 +183,23 @@ contract Vault is ERC20, IUnlockCallback {
         );
     }
 
+    function migrate(uint256 shares, Vault to, uint256 minSharesOut) public virtual returns (uint256 sharesOut) {
+        sharesOut = abi.decode(
+            poolManager.unlock(abi.encode(MIGRATE, abi.encode(msg.sender, shares, to, minSharesOut))), (uint256)
+        );
+    }
+
+    function migrateIn(address lp, uint256 amount0, uint256 amount1, uint256 minShares)
+        external
+        virtual
+        returns (uint256 shares)
+    {
+        if (msg.sender == address(this) || !hook.registrar(msg.sender)) revert NotVault();
+        if (PoolId.unwrap(Vault(msg.sender).id()) != PoolId.unwrap(id())) revert NotVault();
+        _sync();
+        return _migrateIn(lp, amount0, amount1, minShares);
+    }
+
     function rebalance(int24 lo, int24 hi, SwapParams calldata swap) public virtual returns (uint256 cost) {
         _authRebalance();
         cost = abi.decode(poolManager.unlock(abi.encode(REBALANCE, abi.encode(lo, hi, swap))), (uint256));
@@ -208,6 +231,11 @@ contract Vault is ERC20, IUnlockCallback {
             (address lp, uint256 shares, address to) = abi.decode(args, (address, uint256, address));
             (uint256 out0, uint256 out1) = _emergencyWithdraw(lp, shares, to);
             return abi.encode(out0, out1);
+        }
+        if (action == MIGRATE) {
+            (address lp, uint256 shares, Vault to, uint256 minSharesOut) =
+                abi.decode(args, (address, uint256, Vault, uint256));
+            return abi.encode(_migrateOut(lp, shares, to, minSharesOut));
         }
         return _unlockOther(action, args);
     }
@@ -422,17 +450,127 @@ contract Vault is ERC20, IUnlockCallback {
         uint256 exitFee,
         int256 excess,
         int256 hodlPnl,
-        Accountant.Cut[] memory
-    ) internal virtual returns (uint256 out0, uint256 out1) {
+        Accountant.Cut[] memory cuts
+    ) internal returns (uint256 out0, uint256 out1) {
         (out0, out1) = _redeem(shares);
         _burn(lp, shares);
-        (uint256 fee0, uint256 fee1) = VaultMath.splitFee(exitFee, out0, out1, sqrtPriceHat);
-        _send(fee0, fee1, curator());
+        (uint256 fee0, uint256 fee1) = _chargeExitFee(exitFee, out0, out1, sqrtPriceHat, cuts);
         out0 -= fee0;
         out1 -= fee1;
         _send(out0, out1, to);
         emit ExitFee(lp, fee0, fee1, excess, hodlPnl);
         emit Withdrawn(lp, shares, out0, out1);
+    }
+
+    function _chargeExitFee(uint256 exitFee, uint256 out0, uint256 out1, uint160 s, Accountant.Cut[] memory)
+        internal
+        virtual
+        returns (uint256 fee0, uint256 fee1)
+    {
+        (fee0, fee1) = VaultMath.splitFee(exitFee, out0, out1, s);
+        _send(fee0, fee1, curator());
+    }
+
+    function _migrateOut(address lp, uint256 shares, Vault to, uint256 minSharesOut)
+        internal
+        returns (uint256 sharesOut)
+    {
+        uint256 out0;
+        uint256 out1;
+        {
+            uint256 sharesBefore = _requireShares(lp, shares);
+            uint160 s = _sHat();
+            _requireNoDrift(s);
+            (uint256 exitFee, int256 excess, int256 hodlPnl, Accountant.Cut[] memory cuts) =
+                accountant().onWithdraw(lp, shares, sharesBefore, s, _vaultValue(s));
+            uint256 fee0;
+            uint256 fee1;
+            (out0, out1, fee0, fee1) = _handOver(lp, shares, s, exitFee, cuts);
+            emit ExitFee(lp, fee0, fee1, excess, hodlPnl);
+        }
+        if (out0 > 0) poolManager.mint(address(to), _c0().toId(), out0);
+        if (out1 > 0) poolManager.mint(address(to), _c1().toId(), out1);
+        sharesOut = to.migrateIn(lp, out0, out1, minSharesOut);
+        emit Migrated(lp, address(to), shares, out0, out1, sharesOut);
+    }
+
+    function _handOver(address lp, uint256 shares, uint160 s, uint256 exitFee, Accountant.Cut[] memory cuts)
+        internal
+        returns (uint256 out0, uint256 out1, uint256 fee0, uint256 fee1)
+    {
+        uint256 i0;
+        uint256 i1;
+        (i0, i1, out0, out1) = _release(shares);
+        _burn(lp, shares);
+        (fee0, fee1) = VaultMath.splitFee(exitFee, out0, out1, s);
+        if (fee0 > i0) poolManager.take(_c0(), address(this), fee0 - i0);
+        if (fee1 > i1) poolManager.take(_c1(), address(this), fee1 - i1);
+        (fee0, fee1) = _chargeExitFee(exitFee, out0, out1, s, cuts);
+        if (i0 > fee0) _pay(_c0(), address(this), i0 - fee0);
+        if (i1 > fee1) _pay(_c1(), address(this), i1 - fee1);
+        out0 -= fee0;
+        out1 -= fee1;
+    }
+
+    function _release(uint256 shares) internal returns (uint256 i0, uint256 i1, uint256 out0, uint256 out1) {
+        uint256 supply = totalSupply;
+        i0 = FullMath.mulDiv(idle0, shares, supply);
+        i1 = FullMath.mulDiv(idle1, shares, supply);
+        idle0 -= i0;
+        idle1 -= i1;
+        (out0, out1) = (i0, i1);
+        uint128 l = liquidity();
+        uint128 lRem = uint128(FullMath.mulDiv(l, shares, supply));
+        if (lRem > 0) {
+            (BalanceDelta d,) = _modify(-int256(uint256(lRem)));
+            if (lRem == l) hook.deregister(_key(), tickLower, tickUpper);
+            out0 += uint256(int256(d.amount0()));
+            out1 += uint256(int256(d.amount1()));
+        }
+    }
+
+    function _migrateIn(address lp, uint256 a0, uint256 a1, uint256 minShares) internal returns (uint256 shares) {
+        uint160 s = _sHat();
+        _requireNoDrift(s);
+        (uint160 spot,,,) = poolManager.getSlot0(id());
+        uint256 vHat = _vaultValue(s);
+        uint256 vSpot = _vaultValue(spot);
+        if (a0 > 0) poolManager.burn(address(this), _c0().toId(), a0);
+        if (a1 > 0) poolManager.burn(address(this), _c1().toId(), a1);
+        uint128 l = LiquidityAmounts.getLiquidityForAmounts(
+            spot, TickMath.getSqrtPriceAtTick(tickLower), TickMath.getSqrtPriceAtTick(tickUpper), a0, a1
+        );
+        uint256 x0;
+        uint256 y0;
+        if (l > 0) {
+            bool wasLive = liquidity() > 0;
+            (BalanceDelta d, BalanceDelta f) = _modify(int256(uint256(l)));
+            if (!wasLive) {
+                hook.register(_key(), tickLower, tickUpper);
+                _snapRange();
+            }
+            x0 = uint256(-int256(d.amount0() - f.amount0()));
+            y0 = uint256(-int256(d.amount1() - f.amount1()));
+            _takeToIdle(f);
+        }
+        _takeToIdle(toBalanceDelta(int128(int256(a0 - x0)), int128(int256(a1 - y0))));
+        shares = _migrationShares(x0, y0, a0 - x0, a1 - y0, s, vHat);
+        uint256 atSpot = _migrationShares(x0, y0, a0 - x0, a1 - y0, spot, vSpot);
+        if (atSpot < shares) shares = atSpot;
+        if (shares == 0) revert ZeroShares();
+        if (shares < minShares) revert Slippage();
+        _mint(lp, shares);
+        _book(lp, a0, a1, s, shares);
+    }
+
+    function _migrationShares(uint256 x0, uint256 y0, uint256 left0, uint256 left1, uint160 s, uint256 vBefore)
+        internal
+        view
+        returns (uint256)
+    {
+        uint256 left = VaultMath.value0(left0, s, false) + left1;
+        uint256 v = VaultMath.value0(x0, s, false) + y0 + FullMath.mulDiv(left, 1e6 - CloneArgs.u24(ARG_FEE), 1e6);
+        return totalSupply == 0 ? v : FullMath.mulDiv(v, totalSupply, vBefore);
     }
 
     function _send(uint256 a0, uint256 a1, address to) internal {

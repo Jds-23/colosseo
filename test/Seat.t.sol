@@ -151,6 +151,15 @@ contract SeatTest is Test, Deployers {
         seat.deposit(1e20, 1e20, 0);
     }
 
+    function test_seat_migrate_reverts() public {
+        uint256 sh = _deposit();
+        vm.prank(CURATOR);
+        vm.expectRevert(Seat.NotArena.selector);
+        seat.migrate(sh, Vault(address(0xBEEF)), 0);
+        vm.expectRevert(Seat.NotArena.selector);
+        seat.migrateIn(ALICE, 1, 1, 0);
+    }
+
     function test_seat_fundNonArena_reverts() public {
         vm.prank(CURATOR);
         vm.expectRevert(Seat.NotArena.selector);
