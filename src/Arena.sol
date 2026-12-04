@@ -17,6 +17,7 @@ import {Seat} from "./Seat.sol";
 import {Scorer} from "./Scorer.sol";
 import {IAgentDirectory} from "./interfaces/IAgentDirectory.sol";
 import {IDataResolver} from "./interfaces/IDataResolver.sol";
+import {IExtendedResolver} from "./interfaces/IExtendedResolver.sol";
 import {MandateLib, Mandate, Usage} from "./libraries/MandateLib.sol";
 
 interface IRegistrarGate {
@@ -209,7 +210,9 @@ contract Arena {
 
     function _mandateData(uint256 agentId) internal view returns (bytes memory) {
         IAgentDirectory dir = directory;
-        return IDataResolver(dir.resolverOf(agentId)).data(dir.nodeOf(agentId), MANDATE_KEY);
+        bytes memory r = IExtendedResolver(dir.resolverOf(agentId))
+            .resolve(dir.nameOf(agentId), abi.encodeCall(IDataResolver.data, (dir.nodeOf(agentId), MANDATE_KEY)));
+        return abi.decode(r, (bytes));
     }
 
     function closeSeat(address seat) external {

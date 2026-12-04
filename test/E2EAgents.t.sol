@@ -19,8 +19,10 @@ contract E2EAgentsTest is FactoryBase {
     address constant ALICE = address(0xA11CE);
     uint256 constant K_ID = 1;
     uint256 constant H_ID = 2;
-    bytes32 constant K_NODE = keccak256("kestrel.eth-usdc.colosseo.eth");
-    bytes32 constant H_NODE = keccak256("heron.eth-usdc.colosseo.eth");
+    bytes constant K_NAME = "kestrel.eth-usdc.colosseo.eth";
+    bytes constant H_NAME = "heron.eth-usdc.colosseo.eth";
+    bytes32 constant K_NODE = keccak256(K_NAME);
+    bytes32 constant H_NODE = keccak256(H_NAME);
     string constant KEY = "colosseo.mandate";
     int256 constant AMT = 6e19;
 
@@ -34,8 +36,8 @@ contract E2EAgentsTest is FactoryBase {
         super.setUp();
         (arena, vault, scorer) = _create();
         res = new MockDataResolver();
-        directory.set(K_ID, KESTREL, address(res), K_NODE);
-        directory.set(H_ID, HERON, address(res), H_NODE);
+        directory.set(K_ID, KESTREL, address(res), K_NAME);
+        directory.set(H_ID, HERON, address(res), H_NAME);
     }
 
     function test_e2e_agents() public {

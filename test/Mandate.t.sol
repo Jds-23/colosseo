@@ -4,13 +4,15 @@ pragma solidity ^0.8.26;
 import {Seat} from "../src/Seat.sol";
 import {Arena} from "../src/Arena.sol";
 import {IDataResolver} from "../src/interfaces/IDataResolver.sol";
+import {IExtendedResolver} from "../src/interfaces/IExtendedResolver.sol";
 import {MandateLib, Mandate} from "../src/libraries/MandateLib.sol";
 import {ArenaBase} from "./utils/ArenaBase.sol";
 import {MockDataResolver} from "./utils/MockDataResolver.sol";
 
 contract MandateTest is ArenaBase {
     uint256 constant AG = 7;
-    bytes32 constant NODE = keccak256("agent7.colosseo.eth");
+    bytes constant NAME = "agent7.colosseo.eth";
+    bytes32 constant NODE = keccak256(NAME);
     string constant KEY = "colosseo.mandate";
 
     MockDataResolver res;
@@ -18,7 +20,7 @@ contract MandateTest is ArenaBase {
     function setUp() public override {
         super.setUp();
         res = new MockDataResolver();
-        directory.set(AG, A, address(res), NODE);
+        directory.set(AG, A, address(res), NAME);
     }
 
     function _m(int24 minW, int24 maxW, int24 shift, uint8 maxN, uint32 interval, uint32 epoch)
@@ -178,11 +180,18 @@ contract MandateTest is ArenaBase {
         assertEq(res.data(NODE, KEY), abi.encode(_m(400, 0, 0, 0, 0, 0)));
     }
 
+    function test_readsMandate_throughResolve() public {
+        Seat s = _seat(_m(400, 0, 0, 0, 0, 0));
+        bytes memory call = abi.encodeCall(IDataResolver.data, (NODE, KEY));
+        vm.expectCall(address(res), abi.encodeCall(IExtendedResolver.resolve, (NAME, call)), 1);
+        _reb(s, -800, 1200);
+    }
+
     function test_noMandate_noCall() public {
         _publish(_m(5000, 0, 0, 0, 0, 0));
         Seat s = _openAgent(A, AG, -1000, 1000);
         _step(W);
-        vm.expectCall(address(res), abi.encodeWithSelector(IDataResolver.data.selector), 0);
+        vm.expectCall(address(res), abi.encodeWithSelector(IExtendedResolver.resolve.selector), 0);
         _reb(s, -800, 1200);
         assertEq(s.tickLower(), -800);
     }
@@ -205,7 +214,7 @@ contract MandateTest is ArenaBase {
         _seat(_m(5000, 6000, 10, 1, 10 * W, 0));
         Seat s = _open(A, -1000, 1000);
         _step(W);
-        vm.expectCall(address(res), abi.encodeWithSelector(IDataResolver.data.selector), 0);
+        vm.expectCall(address(res), abi.encodeWithSelector(IExtendedResolver.resolve.selector), 0);
         _reb(s, 3000, 3300);
         assertEq(s.tickLower(), 3000);
     }
@@ -233,7 +242,7 @@ contract MandateTest is ArenaBase {
     function test_crownCloseWithdraw_ignoreResolver() public {
         Seat s = _seat(_m(400, 0, 0, 0, 0, 0));
         _publish(_m(3000, 0, 0, 0, 0, 0));
-        vm.expectCall(address(res), abi.encodeWithSelector(IDataResolver.data.selector), 0);
+        vm.expectCall(address(res), abi.encodeWithSelector(IExtendedResolver.resolve.selector), 0);
         arena.crown(address(s), none);
         vm.startPrank(A);
         arena.abdicate(none);

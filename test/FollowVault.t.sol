@@ -159,7 +159,7 @@ contract FollowVaultTest is ArenaBase {
         vm.prank(A);
         arena.closeSeat(address(s));
         follow.sync(none);
-        directory.set(AGENT, B, address(0), bytes32(0));
+        directory.set(AGENT, B, address(0), "");
         Seat s2 = _openAgent(B, AGENT, -500, 1500);
         assertEq(follow.seat(), address(s2));
         assertEq(follow.curator(), B);
@@ -174,7 +174,7 @@ contract FollowVaultTest is ArenaBase {
         Seat s = _seated();
         vm.prank(A);
         arena.closeSeat(address(s));
-        directory.set(AGENT, B, address(0), bytes32(0));
+        directory.set(AGENT, B, address(0), "");
         _openAgent(B, AGENT, -1000, 1000);
         uint128 l = follow.liquidity();
         follow.sync(none);
@@ -364,7 +364,7 @@ contract FollowVaultFactoryTest is FactoryBase {
     function test_createFollowVault_followsAgent() public {
         (Arena arena,,) = _create();
         FollowVault fv = factory.createFollowVault(id, 7);
-        directory.set(7, address(0xA), address(0), bytes32(0));
+        directory.set(7, address(0xA), address(0), "");
         _fund(address(0xA), address(arena));
         vm.prank(address(0xA));
         address s = arena.openAgentSeat(7, -1000, 1000, 1e19, 1e19, 0);

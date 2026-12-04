@@ -197,7 +197,7 @@ contract ArenaTest is ArenaBase {
     }
 
     function test_openAgentSeat_notOwner_reverts() public {
-        directory.set(7, B, address(0), bytes32(0));
+        directory.set(7, B, address(0), "");
         _fund(A, address(arena));
         vm.prank(A);
         vm.expectRevert(Arena.NotAgentOwner.selector);

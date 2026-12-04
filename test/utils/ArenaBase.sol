@@ -125,7 +125,7 @@ abstract contract ArenaBase is Test, Deployers {
     }
 
     function _openAgent(address who, uint256 agentId, int24 lo, int24 hi) internal returns (Seat s) {
-        if (directory.ownerOf(agentId) == address(0)) directory.set(agentId, who, address(0), bytes32(0));
+        if (directory.ownerOf(agentId) == address(0)) directory.set(agentId, who, address(0), "");
         _fund(who, address(arena));
         vm.prank(who);
         s = Seat(arena.openAgentSeat(agentId, lo, hi, 1e20, 1e20, 0));
