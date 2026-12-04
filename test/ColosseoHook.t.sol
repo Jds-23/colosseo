@@ -13,6 +13,7 @@ import {BalanceDelta} from "v4-core/src/types/BalanceDelta.sol";
 
 import {LPFeeLibrary} from "v4-core/src/libraries/LPFeeLibrary.sol";
 import {TickMath} from "v4-core/src/libraries/TickMath.sol";
+import {FullMath} from "v4-core/src/libraries/FullMath.sol";
 
 import {ColosseoHook} from "../src/ColosseoHook.sol";
 import {HookParams} from "./utils/HookParams.sol";
@@ -437,5 +438,71 @@ contract ColosseoHookTest is Test, Deployers {
         ColosseoHook.Meter memory m = hook.getMeter(id);
         assertEq(m.lastBlock, block.number);
         assertEq(m.windowId, uint32(block.timestamp) / W);
+    }
+
+    uint256 constant Q128 = 1 << 128;
+
+    function _feeGrowthAsRaw(uint256 dfg, uint128 l) internal pure returns (uint256) {
+        return FullMath.mulDiv(dfg, l, Q128);
+    }
+
+    function test_rawFee_token1In_tracksFeeGrowth() public {
+        uint128 l = manager.getLiquidity(id);
+        (, uint256 fg1Before) = manager.getFeeGrowthGlobals(id);
+        BalanceDelta d = swap(key, false, -1e18, "");
+        (, uint256 fg1) = manager.getFeeGrowthGlobals(id);
+        (uint256 raw, uint256 perL) = hook.rawFee(id);
+        assertEq(raw, uint256(uint128(-d.amount1())) * 500 / 1e6);
+        assertApproxEqAbs(raw, _feeGrowthAsRaw(fg1 - fg1Before, l), 1);
+        assertEq(perL, (raw << 128) / l);
+        assertApproxEqAbs(perL, fg1 - fg1Before, Q128 / l + 1);
+    }
+
+    function test_rawFee_token0In_valuedAtMean() public {
+        _step(5, -2e20);
+        _step(W, 0);
+        (uint160 s,) = hook.closeState(id);
+        assertGt(s, uint160(BenchMath.Q96));
+        (uint256 rawBefore, uint256 perLBefore) = hook.rawFee(id);
+        uint128 l = manager.getLiquidity(id);
+        (uint256 fg0Before,) = manager.getFeeGrowthGlobals(id);
+        BalanceDelta d = swap(key, true, -1e18, "");
+        (uint256 fg0,) = manager.getFeeGrowthGlobals(id);
+        (uint256 raw, uint256 perL) = hook.rawFee(id);
+        uint256 fee0 = uint256(uint128(-d.amount0())) * 500 / 1e6;
+        uint256 want = FullMath.mulDiv(FullMath.mulDiv(fee0, s, BenchMath.Q96), s, BenchMath.Q96);
+        assertEq(raw - rawBefore, want);
+        assertEq(perL - perLBefore, (want << 128) / l);
+        assertApproxEqAbs(fee0, _feeGrowthAsRaw(fg0 - fg0Before, l), 1);
+    }
+
+    function test_rawFee_excludesProtocolFee() public {
+        vm.prank(feeController);
+        manager.setProtocolFee(key, (1000 << 12) | 1000);
+        uint128 l = manager.getLiquidity(id);
+        (, uint256 fg1Before) = manager.getFeeGrowthGlobals(id);
+        BalanceDelta d = swap(key, false, -1e18, "");
+        (, uint256 fg1) = manager.getFeeGrowthGlobals(id);
+        (uint256 raw,) = hook.rawFee(id);
+        uint256 amountIn = uint256(uint128(-d.amount1()));
+        uint256 swapFee = 1500;
+        assertEq(raw, amountIn * (swapFee - 1000) / 1e6);
+        assertLt(raw, amountIn * swapFee / 1e6 / 2);
+        assertApproxEqAbs(raw, _feeGrowthAsRaw(fg1 - fg1Before, l), 1);
+    }
+
+    function test_rawFee_zeroStartLiquidity_skipped() public {
+        (PoolKey memory k,) = initPool(currency0, currency1, IHooks(address(hook)), 100, SQRT_PRICE_1_1);
+        PoolId kid = k.toId();
+        modifyLiquidityRouter.modifyLiquidity(
+            k, ModifyLiquidityParams({tickLower: 600, tickUpper: 1200, liquidityDelta: 1e21, salt: 0}), ""
+        );
+        assertEq(manager.getLiquidity(kid), 0);
+        swap(k, false, -1e18, "");
+        (, uint256 fg1) = manager.getFeeGrowthGlobals(kid);
+        assertGt(fg1, 0);
+        (uint256 raw, uint256 perL) = hook.rawFee(kid);
+        assertEq(raw, 0);
+        assertEq(perL, 0);
     }
 }

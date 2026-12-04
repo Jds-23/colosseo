@@ -8,6 +8,8 @@ import {StateLibrary} from "v4-core/src/libraries/StateLibrary.sol";
 import {TickBitmap} from "v4-core/src/libraries/TickBitmap.sol";
 import {TickMath} from "v4-core/src/libraries/TickMath.sol";
 import {LPFeeLibrary} from "v4-core/src/libraries/LPFeeLibrary.sol";
+import {ProtocolFeeLibrary} from "v4-core/src/libraries/ProtocolFeeLibrary.sol";
+import {FullMath} from "v4-core/src/libraries/FullMath.sol";
 import {PoolKey} from "v4-core/src/types/PoolKey.sol";
 import {PoolId, PoolIdLibrary} from "v4-core/src/types/PoolId.sol";
 import {BalanceDelta} from "v4-core/src/types/BalanceDelta.sol";
@@ -21,6 +23,7 @@ contract ColosseoHook is IHooks {
     using PoolIdLibrary for PoolKey;
     using StateLibrary for IPoolManager;
     using TickBitmap for mapping(int16 => uint256);
+    using ProtocolFeeLibrary for uint24;
 
     error NotPoolManager();
     error HookNotImplemented();
@@ -43,6 +46,7 @@ contract ColosseoHook is IHooks {
     uint256 public constant RATE_N_LOW = 144;
     uint256 public constant RATE_N_HIGH = 24;
     uint32 public immutable MIN_HOLD_FLOOR;
+    bytes32 internal constant SWAP_START = keccak256("colosseo.swapStart");
 
     IPoolManager public immutable poolManager;
     address public immutable admin;
@@ -79,10 +83,16 @@ contract ColosseoHook is IHooks {
         uint256 fg1LastX128;
     }
 
+    struct RawFee {
+        uint256 rawFeeGlobal;
+        uint256 rawFeePerLGlobalX128;
+    }
+
     mapping(PoolId => Meter) public meter;
     mapping(PoolId => Bench) public bench;
     mapping(PoolId => Close) public closeState;
     mapping(PoolId => Growth) public growth;
+    mapping(PoolId => RawFee) public rawFee;
     mapping(PoolId => mapping(int16 => uint256)) internal regBitmap;
     mapping(PoolId => mapping(int24 => TickOut)) public ticks;
     mapping(uint24 => uint16) public feeWindow;
@@ -165,15 +175,58 @@ contract ColosseoHook is IHooks {
         returns (bytes4, BeforeSwapDelta, uint24)
     {
         _touch(key);
+        PoolId id = key.toId();
+        (, int24 tick,,) = poolManager.getSlot0(id);
+        uint256 packed = (uint256(uint24(tick)) << 128) | poolManager.getLiquidity(id);
+        bytes32 slot = _swapStartSlot(id);
+        assembly ("memory-safe") {
+            tstore(slot, packed)
+        }
         return (IHooks.beforeSwap.selector, BeforeSwapDeltaLibrary.ZERO_DELTA, 0);
     }
 
-    function afterSwap(address, PoolKey calldata, SwapParams calldata, BalanceDelta, bytes calldata)
+    function afterSwap(address, PoolKey calldata key, SwapParams calldata params, BalanceDelta delta, bytes calldata)
         external
         onlyPoolManager
         returns (bytes4, int128)
     {
+        PoolId id = key.toId();
+        bytes32 slot = _swapStartSlot(id);
+        uint256 packed;
+        assembly ("memory-safe") {
+            packed := tload(slot)
+        }
+        uint128 startL = uint128(packed);
+        (,, uint24 protocolFee,) = poolManager.getSlot0(id);
+        uint256 fee = _lpFee(id, key.fee, params.zeroForOne, delta, protocolFee);
+        if (fee != 0 && startL != 0) {
+            RawFee storage r = rawFee[id];
+            unchecked {
+                r.rawFeeGlobal += fee;
+                r.rawFeePerLGlobalX128 += (fee << 128) / startL;
+            }
+        }
         return (IHooks.afterSwap.selector, 0);
+    }
+
+    function _swapStartSlot(PoolId id) internal pure returns (bytes32) {
+        return keccak256(abi.encode(id, SWAP_START));
+    }
+
+    function _lpFee(PoolId id, uint24 lpFee, bool zeroForOne, BalanceDelta delta, uint24 protocolFee)
+        internal
+        view
+        returns (uint256 fee)
+    {
+        int128 amt = zeroForOne ? delta.amount0() : delta.amount1();
+        if (amt >= 0 || lpFee == 0) return 0;
+        uint16 pf = zeroForOne ? protocolFee.getZeroForOneFee() : protocolFee.getOneForZeroFee();
+        uint24 swapFee = ProtocolFeeLibrary.calculateSwapFee(pf, lpFee);
+        fee = uint256(uint128(-amt)) * (swapFee - pf) / ProtocolFeeLibrary.PIPS_DENOMINATOR;
+        if (zeroForOne && fee != 0) {
+            uint160 s = closeState[id].lastMeanSqrtPX96;
+            fee = FullMath.mulDiv(FullMath.mulDiv(fee, s, BenchMath.Q96), s, BenchMath.Q96);
+        }
     }
 
     function touch(PoolKey calldata key) external onlyRegistrar {
