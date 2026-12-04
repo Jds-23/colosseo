@@ -4,7 +4,7 @@ Principle: **curators have to earn their keep.** A curator is paid 20% of (fees 
 
 Colosseo turns curation into a contest. Curators compete with **seats**: equal-size positions funded with their own capital and scored on-chain by an LVR meter in the pool's hook. The curator whose seat leads holds the **crown**. Only the crown holder steers the pooled LP vault and earns the performance fee. A challenger whose seat beats the leader's by a margin over a rolling window can claim the crown.
 
-Status: spec only. No contracts yet. Numbers marked *(sim)* come from the model in §7 and are not final.
+Status: `ColosseoHook` is implemented (`src/ColosseoHook.sol`); the other contracts in §6 are not written yet. Numbers marked *(sim)* come from the model in §7 and are not final.
 
 ## 0. Decisions so far
 
@@ -81,7 +81,7 @@ Counterfactual scoring needs `Σ fee_i / (L_i + X)`. v4 only keeps `feeGrowth = 
 - It adds the fee into a global raw-fee accumulator and keeps per-tick outside values on registered ticks, flipped like `lvrOutsideX128`. That gives `rawFeeInside(lo, hi)`, and the same for `rawFeePerLInside` (fee / L) where the score needs the depth.
 - Score for a seat: `fees_cf = Σ fee_i · L_seat / (L_i + (V/S) · L_seat)`, accumulated per seat range.
 - Limit: `afterSwap` sees one total per swap. A swap that crosses a registered tick has its whole fee attributed to the range at the swap's start tick. This is approximate, but most swaps cross no registered tick.
-- Gas: one more hook call and a few storage writes per swap. To be measured.
+- Gas (`test_gas_swap`, overhead vs the same pool without a hook, warm storage): 38k for the first swap in a block, 33k for later swaps, 78k for a swap that closes a window or crosses a registered tick.
 
 ## 3. Crown rules
 
@@ -244,5 +244,5 @@ Caveats: a model, not chain data. Concentrated positions lose heavily here becau
 
 ## 8. Open questions
 
-- `afterSwap` accumulator (§2.1): how much error from attributing a tick-crossing swap to its start range, and its gas per swap. Needs a fork test, not this model.
+- `afterSwap` accumulator (§2.1): how much error from attributing a tick-crossing swap to its start range. Needs a fork test, not this model. Its gas per swap (§2.1) is high and worth cutting.
 - Ethereum Sepolia port (later): 12 s blocks need W ≥ 60 s for the demo; check meter accuracy at 12 s.
