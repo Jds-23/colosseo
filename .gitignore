@@ -1,2 +1,5 @@
 .colosseo_cache.npz
 __pycache__/
+out/
+cache/
+broadcast/
