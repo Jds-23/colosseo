@@ -43,7 +43,8 @@ contract E2EAgentsTest is FactoryBase {
         assertEq(address(arena.namer()), address(namer));
         assertEq(namer.arena(), address(arena));
         assertEq(colosseo.getSubregistry("eth-usdc"), address(reg));
-        assertEq(_crownStatus(), "vacant");
+        assertEq(reg.getResolver("crown"), namer.vacantResolver());
+        assertEq(_crownStatus(), "");
     }
 
     function test_e2e_agents() public {
@@ -124,7 +125,7 @@ contract E2EAgentsTest is FactoryBase {
         vm.startPrank(KESTREL);
         arena.abdicate(none);
         assertEq(reg.getResolver("crown"), namer.vacantResolver());
-        assertEq(_crownStatus(), "vacant");
+        assertEq(_crownStatus(), "");
         assertEq(_addr(reg.getResolver("crown"), _name("crown", "eth-usdc")), address(vault));
         assertEq(_status(K_ID, "kestrel"), "seated");
         arena.closeSeat(address(k));

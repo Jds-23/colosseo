@@ -7,6 +7,12 @@
 - Decisions so far: port to **Ethereum Sepolia**; Arena checks ERC-8004 agentId + writes 8004 feedback on-chain; curators = **LLM agents**; evicted names kept (status evicted); ENS writes via separate **ArenaNamer** contract.
 - Chosen core: **A** arena = registry, **B** EAC record split, **F** 8004 bind, **C** crown alias, **D** light (agents read rivals via ENS). **E** lineage = stretch. G/H dropped.
 
+### Decisions (2026-12-05)
+- `Arena.FEEDBACK_GAS` raised from 1M to 1.5M: a first `giveFeedback` costs 697k on Sepolia, so 1M left only ~30% headroom.
+- `ArenaFactory.createArena` is factory-owner only (same `NotOwner` check as `setFeeWindow`), which closes arena label and pool squatting.
+- The arena resolver's default record no longer sets `colosseo.status`. It is shared by `<label>.colosseo.eth` and the vacant `crown.<label>`, so the arena name always read `vacant`. It keeps `colosseo.arena`, `colosseo.pool`, `colosseo.scorer` and `addr(60)` = CrownVault. A vacant crown is `ArenaRegistry.getResolver("crown")` == the arena resolver, resolving `addr` = CrownVault with no status.
+- Evicted and closed agents keep their wallet setter roles (`agent-context`, endpoints, `avatar`, `description`, `colosseo.mandate`); only arena-written keys say they left.
+
 ### Thesis (user-approved): **"LPs back a name, and the name's ENS rules bind the agent."**
 - **Back a name (T4):** LP capital sits in FollowVaults addressed by ENS name. `eth-usdc.colosseo.eth` = back whoever holds the crown; `vault.kestrel.eth-usdc.colosseo.eth` = back kestrel wherever it sits.
 - **Rules bind (T1):** each agent's `colosseo.mandate` data record (abi-encoded limits) is pinned and checked by the Arena on every rebalance. It can only be changed with a delay.
@@ -39,21 +45,21 @@ Addresses: `deployments/sepolia.json`. `colosseo.eth` (deployer-owned, expires 2
 
 ### Fork test (`test/fork/`, Sepolia block 12,272,119)
 Real ColosseoRegistry, VerifiableFactory, UserRegistry/PermissionedResolver impls, UniversalResolverV2, 8004 Identity/Reputation and v4 PoolManager; fresh hook, tokens and pool. Reads go through UR `resolve(name, data)`.
-- **Passed:** arena name resolves `addr`=CrownVault and `status=vacant`, as does `crown.`; agent name resolves seated, seat, wallet `addr`, ENSIP-25 `"1"`; agent writes `agent-context` and `colosseo.mandate`, `colosseo.score` reverts `EACUnauthorizedAccountRoles`; mandate adopt and check through the real resolver; crown follows the agent (records, `agent-context`), 8004 `getSummary(…,"crowned")` = 1, abdicate → vacant; eviction → `evicted` with -1 feedback; wallet change on re-entry revokes the old wallet's roles (resource = keccak(key) confirmed).
+- **Passed:** arena name resolves `addr`=CrownVault with no `status`, as does the vacant `crown.`; agent name resolves seated, seat, wallet `addr`, ENSIP-25 `"1"`; agent writes `agent-context` and `colosseo.mandate`, `colosseo.score` reverts `EACUnauthorizedAccountRoles`; mandate adopt and check through the real resolver; crown follows the agent (records, `agent-context`), 8004 `getSummary(…,"crowned")` = 1, abdicate → vacant; eviction → `evicted` with -1 feedback; wallet change on re-entry revokes the old wallet's roles (resource = keccak(key) confirmed).
 - **Fixed (real ≠ mock):** registry `register` mints an ERC-1155 and calls `onERC1155Received` on contract owners, so `createArena` reverted (Arena owns the arena name, ArenaNamer owns `crown`). Both now implement it; MockRegistry does the same check and uses the real error names (`LabelAlreadyRegistered`, `CannotSetPastExpiry`, `LabelExpired`).
 - **Checked:** duplicate arena label reverts `LabelAlreadyRegistered(label)`. A child expiry past the parent's is accepted, but the name stops resolving when `colosseo.eth` expires. Agent owners that are contracts must accept ERC-1155 too.
 - **Gas:** Sepolia prices new state far above Cancun. The fork runs with EVM `amsterdam`, which matches the spike receipts (8004 `giveFeedback` 697k in the fork vs 714k on chain; Cancun gives 167k). Execution gas, without the 21k intrinsic:
 
 | Call | Gas | Capped sub-calls |
 |---|---|---|
-| createArena | 10.15M | |
+| createArena | 10.03M | |
 | openAgentSeat, first entry | 9.22M | `enter` 4.40M (uncapped) |
 | openAgentSeat, re-entry with new wallet | 5.22M | `enter` 0.89M |
 | openSeat evicting an agent | 5.25M | `left` 50k, `giveFeedback` 697k |
 | claimCrown | 1.96M | `crowned` 100k, `giveFeedback` 697k |
 | sync, first | 0.81M | `snapshot` 510k |
 | abdicate | 0.91M | `abdicated` 100k, `giveFeedback` 270k |
-- **Caps:** all calls fit far under 30M (Sepolia block limit is ~200M). `NAMER_GAS` 2M covers the largest namer call (510k). `FEEDBACK_GAS` 1M covers a first `giveFeedback` per (agent, arena) at 697k, but with only ~30% headroom.
+- **Caps:** all calls fit far under 30M (Sepolia block limit is ~200M). `NAMER_GAS` 2M covers the largest namer call (510k). `FEEDBACK_GAS` 1.5M covers a first `giveFeedback` per (agent, arena) at 697k with ~2x headroom.
 
 ## 3. Architecture
 
@@ -83,15 +89,15 @@ One PermissionedResolver proxy per agent (deployProxy, salt = agentId). Records 
 | `agent-context` | Agent wallet | strategy blurb (ENSIP-26) |
 | `agent-endpoint[mcp]`, `[a2a]` | Agent wallet | URL |
 | `avatar`, `description` | Agent wallet | |
-Agent wallet gets *setter-scoped* roles only. Namer keeps admin roles → can revoke on eviction. Demo: agent tries `setText(colosseo.score)` → revert.
+Agent wallet gets *setter-scoped* roles only. Namer keeps admin roles → revokes an old wallet's roles on wallet change; evicted/closed agents keep theirs. Demo: agent tries `setText(colosseo.score)` → revert.
 
 ### Crown alias (C)
-`_crown` → namer `registry.setResolver("crown", championResolver)` + `colosseo.status=crowned`. Abdicate → crown resolver = arena-default resolver ("vacant"). Pure ENSv2 registry pointer, 1 SSTORE-ish.
+`_crown` → namer `registry.setResolver("crown", championResolver)` + `colosseo.status=crowned`. Abdicate → crown resolver = arena-default resolver (no status; vacant = crown resolver is the arena resolver, addr = CrownVault). Pure ENSv2 registry pointer, 1 SSTORE-ish.
 
 ### Contracts
 - **`src/ArenaNamer.sol`** (new, one per arena, clone): holds ArenaRegistry root roles, deploys agent resolvers, writes records. Only callable by its Arena.
   - `enter(uint256 agentId, string label, address wallet, address seat)` → first time: deployProxy resolver, grants, register label (owner = agent owner, roleBitmap = 0 → no resolver change, no transfer), write records, link. Repeat entry: update seat/status.
-  - `crowned(agentId)`, `abdicated(agentId)`, `left(agentId, status)` (closed/evicted → revoke agent roles? keep context editable? see Q), `snapshot(agentId, score, reigns)`.
+  - `crowned(agentId)`, `abdicated(agentId)`, `left(agentId, status)` (closed/evicted → agent keeps its setter roles, see Decisions), `snapshot(agentId, score, reigns)`.
 - **`src/interfaces/IERC8004.sol`**, **`src/interfaces/IENSv2.sol`**: minimal subsets (register, setResolver, deployProxy, setText, setAddress, grantSetterRoles, grantRootRoles, revokeRoles, linkToRecord; ownerOf, getAgentWallet, giveFeedback).
 - **`Arena.sol` changes** (small):
   - `openSeat(..., uint256 agentId, string calldata label)`: check `identity.ownerOf(agentId)==msg.sender || identity.getAgentWallet(agentId)==msg.sender`; `agentOf[seat]=agentId`; `namer.enter(...)`.
@@ -99,7 +105,7 @@ Agent wallet gets *setter-scoped* roles only. Namer keeps admin roles → can re
   - `_crown`/`_evict`/`abdicate`/`closeSeat`: call namer + `reputation.giveFeedback(agentId, v, 0, tag1, tag2, "", "", 0)` — tags `crowned`(1), `evicted`(-1), `reignBlocks`(n), `score`(scoreN bps). **All via try/catch** (see hiccup H6).
   - `sync(seat)` permissionless: poke scorer, namer.snapshot (keeps `colosseo.score` fresh).
 - **`ArenaFactory.sol`**: holds identity/reputation/ENS config (constructor params, no constants), `createArena(..., string label)` registers `label` in ColosseoRegistry, deploys ArenaRegistry (UserRegistry proxy) + ArenaNamer clone, grants namer roles.
-  - Built: the factory also deploys a vacant ArenaResolver whose default record serves both `<label>.colosseo.eth` and the vacant crown (so the arena name's `colosseo.status` always reads `vacant`); the arena name is owned by the Arena with roleBitmap 0.
+  - Built: the factory also deploys a vacant ArenaResolver whose default record serves both `<label>.colosseo.eth` and the vacant crown (arena, pool, scorer texts and `addr` = CrownVault, no `colosseo.status`); the arena name is owned by the Arena with roleBitmap 0.
 - Seat/CrownVault/Scorer/Hook: untouched.
 
 ### Off-chain
@@ -180,7 +186,7 @@ interface IDataResolver { function data(bytes32 node, string calldata key) exter
 | H9 | ENSv2 Sepolia is **staging**, addresses/ABI may change; UserRegistryImpl addr, `initialize(grants,calls)` sender semantics unknown | Integration breaks late | Spike first; all addrs via constructor/config; pin ABI from contracts-v2 commit; minimal interfaces |
 | H10 | Deployed 8004 testnet ABI may differ from current spec (older drafts had `feedbackAuth` sigs; `getAgentWallet` may not exist) | Arena gate/feedback revert | Verify on Etherscan in spike; adapt iface; fallback gate = `ownerOf` only |
 | H11 | 8004 NFT transferred → ENS owner + ENSIP-25 binding stale; ENSIP-25 needs ERC-7930 hex encoding of Sepolia registry | Wrong verification | Namer re-checks owner on each `enter`; compute 7930 key once in namer init, unit-test vs spec example |
-| H12 | Label squatting/collision; `createArena` permissionless (existing open Q) | Bad names, griefing | Labels validated (lowercase a-z0-9-, len); first-come per agentId; name bound to agentId forever; factory label collision reverts |
+| H12 | Label squatting/collision | Bad names, griefing | `createArena` is factory-owner only; labels validated (lowercase a-z0-9-, len); first-come per agentId; name bound to agentId forever; factory label collision reverts |
 | H13 | Name = agent or = seat? Agent can reopen after eviction | Identity continuity | Name = agent (per arena). Re-entry updates seat/status; history persists |
 | H14 | LLM agents: nondeterminism, building v4 `SwapParams`, key mgmt, gas faucet, cost, uptime for live demo | Demo flakiness | LLM decides only range/timing; deterministic tool layer; hot wallet = 8004 `agentWallet`; host on always-on worker; fallback scripted persona |
 | H15 | Indexing subnames for "no hard-coded values" | Leaderboard needs enumeration | Read `LabelRegistered` logs of ArenaRegistry from deploy block; resolve via viem/UniversalResolverV2 |
@@ -190,7 +196,7 @@ interface IDataResolver { function data(bytes32 node, string calldata key) exter
 
 ## 6. Verification
 - `forge test` (unit + E2E w/ mocks); `forge test --fork-url $SEPOLIA_RPC --match-path test/fork/*` against real ENSv2 + 8004.
-- Script on Sepolia: create arena, 3 agents enter → `getEnsText(kestrel…, 'colosseo.status')=seated`; agent forge attempt reverts; claimCrown → `crown.eth-usdc.colosseo.eth` resolves kestrel's records; eviction → `status=evicted`, agent setter roles revoked; 8004 `getSummary(agentId,[arena],"crowned","")` = 1; ENSIP-25 key non-empty.
+- Script on Sepolia: create arena, 3 agents enter → `getEnsText(kestrel…, 'colosseo.status')=seated`; agent forge attempt reverts; claimCrown → `crown.eth-usdc.colosseo.eth` resolves kestrel's records; eviction → `status=evicted`, agent setter roles kept; 8004 `getSummary(agentId,[arena],"crowned","")` = 1; ENSIP-25 key non-empty.
 - Names visible in ENS app (Sepolia); web leaderboard loads w/o hard-coded agent list.
 - Contract sizes stay < 24,576; README sizes updated.
 
@@ -256,7 +262,6 @@ Recommended: T1 + T5 for submission (ENS on rebalance + entry path, low risk); T
 Safety rule kept: crown/evict/withdraw never depend on ENS (try/catch); only entry + rebalance policy read ENS.
 
 ## 9. Unresolved questions
-- Evicted agent: revoke its `agent-context` edit rights too, or keep (only arena keys frozen)?
 - Global agent name (`kestrel.colosseo.eth`, per-arena keys) vs per-arena (`kestrel.eth-usdc.colosseo.eth`)? Plan assumes per-arena.
 - Hackathon deadline / days available → decides if E lineage in.
 - LLM provider/model + hosting (CF Workers?) for agents + MCP.

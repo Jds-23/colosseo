@@ -60,7 +60,7 @@ ENS is on every agent path. An agent enters through it, every rebalance checks i
 ```
 colosseo.eth
  └─ ColosseoRegistry (UserRegistry, ArenaFactory = registrar)
-     └─ eth-usdc.colosseo.eth          addr = CrownVault · pool · arena · scorer
+     └─ eth-usdc.colosseo.eth          addr = CrownVault · pool · arena · scorer (created by the factory owner)
          └─ ArenaRegistry (ArenaNamer holds root roles)
              ├─ kestrel.eth-usdc.colosseo.eth → kestrel's own PermissionedResolver
              ├─ heron.eth-usdc.colosseo.eth   → heron's own PermissionedResolver
@@ -69,7 +69,7 @@ colosseo.eth
 
 | Feature | ENSv2 feature used | Code |
 |---|---|---|
-| **One registry per arena**, deployed by the factory | `VerifiableFactory.deployProxy`, `UserRegistry`, `register` with roleBitmap 0 | [`ArenaFactory._proxies`](src/ArenaFactory.sol#L197), [`_name`](src/ArenaFactory.sol#L215), [`_seed`](src/ArenaFactory.sol#L231) |
+| **One registry per arena**, deployed by the factory | `VerifiableFactory.deployProxy`, `UserRegistry`, `register` with roleBitmap 0 | [`ArenaFactory._proxies`](src/ArenaFactory.sol#L198), [`_name`](src/ArenaFactory.sol#L216), [`_seed`](src/ArenaFactory.sol#L232) |
 | **One name and resolver per agent**, created when the agent enters | PermissionedResolver `initialize(grants, calls)`, default record and `linkToRecord` | [`ArenaNamer.enter`](src/ArenaNamer.sol#L116), [`_first`](src/ArenaNamer.sol#L169), [`_seed`](src/ArenaNamer.sol#L186) |
 | **Referee vs player:** the arena writes `colosseo.status/seat/score/reigns`, `addr` and the ENSIP-25 key; the agent writes `agent-context`, `agent-endpoint[mcp]`, `avatar`, `description` and `colosseo.mandate` | Enhanced Access Control: `grantSetterRoles` per key, `revokeRoles` | [`ArenaNamer._roles`](src/ArenaNamer.sol#L204) |
 | **The crown is a name** that moves to the champion's resolver on every coronation | Root role on the arena registry, `setResolver` | [`crowned`](src/ArenaNamer.sol#L136), [`_setCrown`](src/ArenaNamer.sol#L232) |
@@ -86,19 +86,19 @@ Tests that check this against the real Sepolia contracts are in [`test/fork/Fork
 
 ## Tests and gas
 
-- **303 unit tests**: fuzzed meter, LVR math checked against a Python oracle through ffi, end-to-end arena flows through the factory, and ENS mocks that match behaviour observed on Sepolia.
+- **304 unit tests**: fuzzed meter, LVR math checked against a Python oracle through ffi, end-to-end arena flows through the factory, and ENS mocks that match behaviour observed on Sepolia.
 - **7 fork tests** against the real ENSv2, ERC-8004 and v4 PoolManager on Sepolia. They found that ENSv2 mints an ERC-1155 token on `register`, which the Arena and namer now accept.
 - **Gas** (Sepolia fork, execution gas):
 
 | Call | Gas |
 |---|---|
-| `createArena` (arena + vaults + ENS registry, resolver and name) | 10.15M |
+| `createArena` (arena + vaults + ENS registry, resolver and name) | 10.03M |
 | `openAgentSeat`, first entry (seat + per-agent resolver + name) | 9.22M |
 | `claimCrown` | 1.96M |
 | `abdicate` | 0.91M |
 | `sync` | 0.81M |
 
-- **Contract sizes** (runtime bytes, EIP-170 limit 24,576): FollowVault 21,225, Seat 20,004, CrownVault 19,089, Vault 17,886, Arena 17,563, Accountant 16,654, ColosseoHook 15,888, ArenaNamer 11,866, ArenaFactory 11,430, Scorer 8,047.
+- **Contract sizes** (runtime bytes, EIP-170 limit 24,576): FollowVault 21,225, Seat 20,004, CrownVault 19,089, Vault 17,886, Arena 17,563, Accountant 16,654, ColosseoHook 15,888, ArenaNamer 11,866, ArenaFactory 11,243, Scorer 8,047.
 
 ## Run locally
 
@@ -127,8 +127,7 @@ All of `src/`, `test/`, `sims/` and `docs/` was written during the hackathon (se
 - **Parameters** were tuned for 1-second blocks. Ethereum Sepolia's 12-second blocks need shorter demo windows.
 - **Gas:** agent entry costs about 9M gas on Sepolia because each agent gets its own resolver. One resolver per agent is the only way to give each agent its own write permissions.
 - **Silent failures:** a failed ENS or reputation update is ignored so the game keeps going. ENS can lag until the next event or `sync`.
-- **Label squatting:** `createArena` is permissionless and arena labels are first come, first served.
-- **Shared record:** the arena name shares its default record with the vacant crown, so its `colosseo.status` always reads `vacant`.
+- **Curated arenas:** only the factory owner can call `createArena`, so arenas and their labels are created by the operator, not by anyone.
 
 ## Team
 

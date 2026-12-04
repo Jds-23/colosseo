@@ -96,6 +96,12 @@ contract ArenaFactoryTest is FactoryBase {
         factory.createArena(key, _params(), W, 1001, 50, "eth-usdc");
     }
 
+    function test_createArena_onlyOwner() public {
+        vm.prank(address(0xBEEF));
+        vm.expectRevert(ArenaFactory.NotOwner.selector);
+        factory.createArena(key, _params(), W, 50, 50, "eth-usdc");
+    }
+
     function test_setRegistrar_onlyArena() public {
         (Arena arena,,) = _create();
         vm.expectRevert(ArenaFactory.NotArena.selector);

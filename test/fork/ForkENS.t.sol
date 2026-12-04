@@ -57,13 +57,13 @@ contract ForkENSTest is ForkBase {
         assertEq(parent.findExpiry(LABEL), parentExpiry);
         assertEq(_urResolver(n), namer.vacantResolver());
         assertEq(_urAddr(n), address(vault));
-        assertEq(_urText(n, "colosseo.status"), "vacant");
+        assertEq(_urText(n, "colosseo.status"), "");
         assertEq(_urText(n, "colosseo.arena"), LibString.toHexString(address(arena)));
 
         bytes memory c = _name("crown", LABEL);
         assertEq(reg.findOwner("crown"), address(namer));
         assertEq(_urResolver(c), namer.vacantResolver());
-        assertEq(_urText(c, "colosseo.status"), "vacant");
+        assertEq(_urText(c, "colosseo.status"), "");
         assertEq(_urAddr(c), address(vault));
     }
 
@@ -145,7 +145,7 @@ contract ForkENSTest is ForkBase {
         arena.abdicate(none);
         _gas("abdicate", g);
         assertEq(_urResolver(c), namer.vacantResolver());
-        assertEq(_urText(c, "colosseo.status"), "vacant");
+        assertEq(_urText(c, "colosseo.status"), "");
         assertEq(_urAddr(c), address(vault));
         assertEq(_urText(_name("kestrel", LABEL), "colosseo.status"), "seated");
         assertEq(_count(kId, "reignBlocks"), 1);
@@ -213,13 +213,13 @@ contract ForkENSTest is ForkBase {
         parent.register("expiry-probe", probe, address(0), vacant, 0, far);
         assertEq(parent.findExpiry("expiry-probe"), far);
         bytes memory n = DnsName.prepend("expiry-probe", colosseoName);
-        assertEq(_urText(n, "colosseo.status"), "vacant");
+        assertEq(_urText(n, "colosseo.arena"), LibString.toHexString(address(arena)));
 
         vm.warp(parentExpiry);
         assertEq(ethRegistry.getSubregistry("colosseo"), address(0));
         assertEq(parent.findOwner("expiry-probe"), probe);
         vm.expectRevert();
-        this.urText(n, "colosseo.status");
+        this.urText(n, "colosseo.arena");
     }
 
     function urText(bytes memory name, string memory k) external view returns (string memory) {

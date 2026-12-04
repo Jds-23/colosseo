@@ -134,6 +134,7 @@ contract ArenaFactory is IRegistrarGate {
         uint16 maxDriftBps,
         string calldata label
     ) external returns (Arena arena, CrownVault crownVault, Scorer scorer) {
+        if (msg.sender != owner) revert NotOwner();
         _check(key, params, slot);
         DnsName.check(label);
         (arena, crownVault, scorer) = _deploy(key, params, slot, maxRebalCostBps, maxDriftBps);
@@ -233,16 +234,15 @@ contract ArenaFactory is IRegistrarGate {
         pure
         returns (bytes[] memory calls)
     {
-        calls = new bytes[](5);
-        calls[0] = abi.encodeCall(IPermissionedResolver.setText, (hex"00", "colosseo.status", "vacant"));
-        calls[1] =
+        calls = new bytes[](4);
+        calls[0] =
             abi.encodeCall(IPermissionedResolver.setText, (hex"00", "colosseo.arena", LibString.toHexString(arena)));
-        calls[2] = abi.encodeCall(
+        calls[1] = abi.encodeCall(
             IPermissionedResolver.setText, (hex"00", "colosseo.pool", LibString.toHexString(uint256(pool), 32))
         );
-        calls[3] =
+        calls[2] =
             abi.encodeCall(IPermissionedResolver.setText, (hex"00", "colosseo.scorer", LibString.toHexString(scorer)));
-        calls[4] = abi.encodeCall(IPermissionedResolver.setAddress, (hex"00", 60, abi.encodePacked(crownVault)));
+        calls[3] = abi.encodeCall(IPermissionedResolver.setAddress, (hex"00", 60, abi.encodePacked(crownVault)));
     }
 
     function _check(PoolKey calldata key, Arena.Params calldata params, uint32 slot) internal view returns (PoolId id) {

@@ -76,7 +76,7 @@ contract Arena {
 
     string public constant MANDATE_KEY = "colosseo.mandate";
     uint256 public constant NAMER_GAS = 2_000_000;
-    uint256 public constant FEEDBACK_GAS = 1_000_000;
+    uint256 public constant FEEDBACK_GAS = 1_500_000;
 
     IPoolManager public immutable poolManager;
     ColosseoHook public immutable hook;

@@ -249,4 +249,4 @@ Caveats: a model, not chain data. Concentrated positions lose heavily here becau
 - Counterfactual fee approximation (§2.1): the Scorer uses the fee-weighted harmonic depth per snapshot interval, which overstates seat fees when depth varies inside an interval: by at most ((√k−1)/(√k+1))² for a depth ratio k (11% at k = 4, 27% at k = 10). Vault liquidity is subtracted by tick overlap, which is exact for the leader's range and for disjoint ranges and approximate for partial overlaps.
 - LVR lag: the meter books a move's LVR when its window closes, so right after a reversal an idle off-range seat can beat a leader that has just taken the move's LVR.
 - Demo sizing: with S = 1e20 against 1e21 pool liquidity, re-centring a seat costs about 1.5% and hits the 50 bps rebalance cap. The tests use S = 1e19.
-- `ArenaFactory.createArena` is permissionless with one arena per pool, so a pool can be squatted with bad parameters. `Arena.Params.minHalfWidth` is unused; Seat has a constant ±100 ticks.
+- `ArenaFactory.createArena` is factory-owner only, with one arena per pool. `Arena.Params.minHalfWidth` is unused; Seat has a constant ±100 ticks.

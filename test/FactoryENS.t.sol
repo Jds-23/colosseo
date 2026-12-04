@@ -54,7 +54,7 @@ contract FactoryENSTest is FactoryBase {
 
         bytes memory n = DnsName.prepend("eth-usdc", colosseoName);
         assertEq(_addr(r, n), address(vault));
-        assertEq(_text(r, n, "colosseo.status"), "vacant");
+        assertEq(_text(r, n, "colosseo.status"), "");
         assertEq(_text(r, n, "colosseo.arena"), LibString.toHexString(address(arena)));
         assertEq(_text(r, n, "colosseo.pool"), LibString.toHexString(uint256(PoolId.unwrap(id)), 32));
         assertEq(_text(r, n, "colosseo.scorer"), LibString.toHexString(address(scorer)));
@@ -65,7 +65,7 @@ contract FactoryENSTest is FactoryBase {
         assertEq(r, namer.vacantResolver());
         assertEq(reg.findOwner("crown"), address(namer));
         bytes memory c = _name("crown", "eth-usdc");
-        assertEq(_text(r, c, "colosseo.status"), "vacant");
+        assertEq(_text(r, c, "colosseo.status"), "");
         assertEq(_addr(r, c), address(vault));
     }
 
@@ -99,7 +99,7 @@ contract FactoryENSTest is FactoryBase {
         arena.abdicate(none);
         r = reg.getResolver("crown");
         assertEq(r, namer.vacantResolver());
-        assertEq(_text(r, c, "colosseo.status"), "vacant");
+        assertEq(_text(r, c, "colosseo.status"), "");
         assertEq(_addr(r, c), address(vault));
         assertEq(_text(namer.resolverOf(K_ID), _name("kestrel", "eth-usdc"), "colosseo.status"), "seated");
     }
