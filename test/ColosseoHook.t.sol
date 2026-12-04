@@ -455,8 +455,8 @@ contract ColosseoHookTest is Test, Deployers {
         (uint256 raw, uint256 perL) = hook.rawFee(id);
         assertEq(raw, uint256(uint128(-d.amount1())) * 500 / 1e6);
         assertApproxEqAbs(raw, _feeGrowthAsRaw(fg1 - fg1Before, l), 1);
-        assertEq(perL, (raw << 128) / l);
-        assertApproxEqAbs(perL, fg1 - fg1Before, Q128 / l + 1);
+        assertEq(perL, fg1 - fg1Before);
+        assertApproxEqAbs(perL, (raw << 128) / l, Q128 / l + 1);
     }
 
     function test_rawFee_token0In_valuedAtMean() public {
@@ -473,7 +473,9 @@ contract ColosseoHookTest is Test, Deployers {
         uint256 fee0 = uint256(uint128(-d.amount0())) * 500 / 1e6;
         uint256 want = FullMath.mulDiv(FullMath.mulDiv(fee0, s, BenchMath.Q96), s, BenchMath.Q96);
         assertEq(raw - rawBefore, want);
-        assertEq(perL - perLBefore, (want << 128) / l);
+        uint256 perL0 = FullMath.mulDiv(FullMath.mulDiv(fg0 - fg0Before, s, BenchMath.Q96), s, BenchMath.Q96);
+        assertEq(perL - perLBefore, perL0);
+        assertApproxEqRel(perL - perLBefore, (want << 128) / l, 1e9);
         assertApproxEqAbs(fee0, _feeGrowthAsRaw(fg0 - fg0Before, l), 1);
     }
 
@@ -484,27 +486,53 @@ contract ColosseoHookTest is Test, Deployers {
         (, uint256 fg1Before) = manager.getFeeGrowthGlobals(id);
         BalanceDelta d = swap(key, false, -1e18, "");
         (, uint256 fg1) = manager.getFeeGrowthGlobals(id);
-        (uint256 raw,) = hook.rawFee(id);
+        (uint256 raw, uint256 perL) = hook.rawFee(id);
         uint256 amountIn = uint256(uint128(-d.amount1()));
         uint256 swapFee = 1500;
         assertEq(raw, amountIn * (swapFee - 1000) / 1e6);
         assertLt(raw, amountIn * swapFee / 1e6 / 2);
         assertApproxEqAbs(raw, _feeGrowthAsRaw(fg1 - fg1Before, l), 1);
+        assertEq(perL, fg1 - fg1Before);
     }
 
-    function test_rawFee_zeroStartLiquidity_skipped() public {
+    function test_rawFee_zeroStartLiquidity_booked() public {
         (PoolKey memory k,) = initPool(currency0, currency1, IHooks(address(hook)), 100, SQRT_PRICE_1_1);
         PoolId kid = k.toId();
         modifyLiquidityRouter.modifyLiquidity(
             k, ModifyLiquidityParams({tickLower: 600, tickUpper: 1200, liquidityDelta: 1e21, salt: 0}), ""
         );
         assertEq(manager.getLiquidity(kid), 0);
-        swap(k, false, -1e18, "");
+        BalanceDelta d = swap(k, false, -1e18, "");
         (, uint256 fg1) = manager.getFeeGrowthGlobals(kid);
         assertGt(fg1, 0);
         (uint256 raw, uint256 perL) = hook.rawFee(kid);
-        assertEq(raw, 0);
-        assertEq(perL, 0);
+        assertEq(raw, uint256(uint128(-d.amount1())) * 100 / 1e6);
+        assertEq(perL, fg1);
+    }
+
+    function test_rawFeePerL_thinStartIntoDeep_matchesFeeGrowth() public {
+        (PoolKey memory k, PoolId kid) = initPool(currency0, currency1, IHooks(address(hook)), 3000, SQRT_PRICE_1_1);
+        modifyLiquidityRouter.modifyLiquidity(
+            k, ModifyLiquidityParams({tickLower: -600, tickUpper: 120, liquidityDelta: 1e16, salt: 0}), ""
+        );
+        modifyLiquidityRouter.modifyLiquidity(
+            k, ModifyLiquidityParams({tickLower: 120, tickUpper: 6000, liquidityDelta: 1e22, salt: 0}), ""
+        );
+        hook.register(k, -600, 120);
+        hook.register(k, 120, 6000);
+        swap(k, false, -1e20, "");
+        (, int24 t,,) = manager.getSlot0(kid);
+        assertGt(t, 120);
+        assertLt(t, 6000);
+        (, uint256 fgThin) = manager.getFeeGrowthInside(kid, -600, 120);
+        (, uint256 fgDeep) = manager.getFeeGrowthInside(kid, 120, 6000);
+        (, uint256 fg1) = manager.getFeeGrowthGlobals(kid);
+        assertEq(fgThin + fgDeep, fg1);
+        assertEq(hook.rawFeePerLInside(kid, -600, 120), fg1);
+        assertEq(hook.rawFeePerLInside(kid, 120, 6000), 0);
+        (uint256 raw,) = hook.rawFee(kid);
+        assertEq(hook.rawFeeInside(kid, -600, 120), raw);
+        assertApproxEqRel(raw, _feeGrowthAsRaw(fgThin, 1e16) + _feeGrowthAsRaw(fgDeep, 1e22), 1e12);
     }
 
     function _rawSwap(bool zeroForOne, int256 amountIn) internal returns (uint256 fee, uint256 feePerL) {
@@ -637,14 +665,14 @@ contract ColosseoHookTest is Test, Deployers {
         assertEq(manager.getLiquidity(id), 0);
 
         (uint256 fB,) = _rawSwap(false, 1e18);
-        assertEq(fB, 0);
+        assertGt(fB, 0);
         assertGt(_tick(), 600);
         assertLt(_tick(), 1000);
 
         (uint256 fC,) = _rawSwap(false, 1e18);
         assertGt(fA, 0);
         assertGt(fC, 0);
-        assertEq(hook.rawFeeInside(id, -400, 500), fA);
+        assertEq(hook.rawFeeInside(id, -400, 500), fA + fB);
         assertEq(hook.rawFeeInside(id, 500, 1000), fC);
     }
 

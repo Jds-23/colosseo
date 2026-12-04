@@ -77,7 +77,7 @@ net = fees − LVR − rebalance cost
 
 Counterfactual scoring needs `Σ fee_i / (L_i + X)`. v4 only keeps `feeGrowth = Σ fee_i / L_i`, which loses each fee_i and L_i, so the hook records them itself:
 
-- `afterSwap` computes the swap's LP fee from its `BalanceDelta`: input amount × lpFee (net of any protocol fee), valued in token1 at P̂. It reads the pool's active liquidity L with `StateLibrary.getLiquidity`.
+- `afterSwap` computes the swap's LP fee from its `BalanceDelta`: input amount × lpFee (net of any protocol fee), valued in token1 at P̂. Its fee / L is the swap's change in the input token's `feeGrowthGlobal` (read before and after the swap), valued the same way, so it stays exact when the swap moves through different liquidity. A swap that starts at zero liquidity still books its fee.
 - It adds the fee into a global raw-fee accumulator and keeps per-tick outside values on registered ticks, flipped like `lvrOutsideX128`. That gives `rawFeeInside(lo, hi)`, and the same for `rawFeePerLInside` (fee / L) where the score needs the depth.
 - Score for a seat: `fees_cf = Σ fee_i · L_seat / (L_i + (V/S) · L_seat)`, accumulated per seat range.
 - Limit: `afterSwap` sees one total per swap. A swap that crosses a registered tick has its whole fee attributed to the range at the swap's start tick. This is approximate, but most swaps cross no registered tick.

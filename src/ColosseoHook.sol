@@ -171,7 +171,7 @@ contract ColosseoHook is IHooks {
         return IHooks.afterInitialize.selector;
     }
 
-    function beforeSwap(address, PoolKey calldata key, SwapParams calldata, bytes calldata)
+    function beforeSwap(address, PoolKey calldata key, SwapParams calldata params, bytes calldata)
         external
         onlyPoolManager
         returns (bytes4, BeforeSwapDelta, uint24)
@@ -179,10 +179,12 @@ contract ColosseoHook is IHooks {
         _touch(key);
         PoolId id = key.toId();
         (, int24 tick,,) = poolManager.getSlot0(id);
-        uint256 packed = (uint256(uint24(tick)) << 128) | poolManager.getLiquidity(id);
+        uint256 startTick = uint24(tick);
+        uint256 fgIn = _feeGrowthIn(id, params.zeroForOne);
         bytes32 slot = _swapStartSlot(id);
         assembly ("memory-safe") {
-            tstore(slot, packed)
+            tstore(slot, startTick)
+            tstore(add(slot, 1), fgIn)
         }
         return (IHooks.beforeSwap.selector, BeforeSwapDeltaLibrary.ZERO_DELTA, 0);
     }
@@ -194,22 +196,30 @@ contract ColosseoHook is IHooks {
     {
         PoolId id = key.toId();
         bytes32 slot = _swapStartSlot(id);
-        uint256 packed;
+        uint256 startTick;
+        uint256 fgStart;
         assembly ("memory-safe") {
-            packed := tload(slot)
+            startTick := tload(slot)
+            fgStart := tload(add(slot, 1))
         }
-        uint128 startL = uint128(packed);
         (, int24 tick, uint24 protocolFee,) = poolManager.getSlot0(id);
         uint256 fee = _lpFee(id, key.fee, params.zeroForOne, delta, protocolFee);
-        if (fee != 0 && startL != 0) {
-            RawFee storage r = rawFee[id];
-            unchecked {
-                r.rawFeeGlobal += fee;
-                r.rawFeePerLGlobalX128 += (fee << 128) / startL;
-            }
-        }
-        _crossRegistered(id, key.tickSpacing, int24(uint24(packed >> 128)), tick, true);
+        if (fee != 0) _bookRawFee(id, params.zeroForOne, fee, fgStart);
+        _crossRegistered(id, key.tickSpacing, int24(uint24(startTick)), tick, true);
         return (IHooks.afterSwap.selector, 0);
+    }
+
+    function _bookRawFee(PoolId id, bool zeroForOne, uint256 fee, uint256 fgStart) internal {
+        uint256 dfg;
+        unchecked {
+            dfg = _feeGrowthIn(id, zeroForOne) - fgStart;
+        }
+        uint256 perL = _inToken1(id, zeroForOne, dfg);
+        RawFee storage r = rawFee[id];
+        unchecked {
+            r.rawFeeGlobal += fee;
+            r.rawFeePerLGlobalX128 += perL;
+        }
     }
 
     function _swapStartSlot(PoolId id) internal pure returns (bytes32) {
@@ -225,11 +235,18 @@ contract ColosseoHook is IHooks {
         if (amt >= 0 || lpFee == 0) return 0;
         uint16 pf = zeroForOne ? protocolFee.getZeroForOneFee() : protocolFee.getOneForZeroFee();
         uint24 swapFee = ProtocolFeeLibrary.calculateSwapFee(pf, lpFee);
-        fee = uint256(uint128(-amt)) * (swapFee - pf) / ProtocolFeeLibrary.PIPS_DENOMINATOR;
-        if (zeroForOne && fee != 0) {
-            uint160 s = closeState[id].lastMeanSqrtPX96;
-            fee = FullMath.mulDiv(FullMath.mulDiv(fee, s, BenchMath.Q96), s, BenchMath.Q96);
-        }
+        fee = _inToken1(id, zeroForOne, uint256(uint128(-amt)) * (swapFee - pf) / ProtocolFeeLibrary.PIPS_DENOMINATOR);
+    }
+
+    function _inToken1(PoolId id, bool zeroForOne, uint256 x) internal view returns (uint256) {
+        if (!zeroForOne || x == 0) return x;
+        uint160 s = closeState[id].lastMeanSqrtPX96;
+        return FullMath.mulDiv(FullMath.mulDiv(x, s, BenchMath.Q96), s, BenchMath.Q96);
+    }
+
+    function _feeGrowthIn(PoolId id, bool zeroForOne) internal view returns (uint256) {
+        (uint256 fg0, uint256 fg1) = poolManager.getFeeGrowthGlobals(id);
+        return zeroForOne ? fg0 : fg1;
     }
 
     function touch(PoolKey calldata key) external onlyRegistrar {
