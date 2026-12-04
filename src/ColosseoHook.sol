@@ -29,6 +29,7 @@ contract ColosseoHook is IHooks {
     error HookNotImplemented();
     error UnsupportedFee(uint24 fee);
     error NotRegistered(int24 tick);
+    error RangeNotRegistered(int24 tickLower, int24 tickUpper);
     error NotRegistrar();
     error TooNarrow();
     error BadTimeParams();
@@ -99,6 +100,7 @@ contract ColosseoHook is IHooks {
     mapping(PoolId => mapping(int24 => TickOut)) public ticks;
     mapping(uint24 => uint16) public feeWindow;
     mapping(address => bool) public registrar;
+    mapping(bytes32 => uint256) public rangeCount;
 
     constructor(IPoolManager _poolManager, uint32 windowLow, uint32 windowHigh, uint32 minHoldFloor, address _admin) {
         if (windowLow == 0 || windowLow > windowHigh || windowHigh > type(uint16).max || minHoldFloor == 0) {
@@ -257,6 +259,7 @@ contract ColosseoHook is IHooks {
         _touch(key);
         if (hi - lo < MIN_WIDTH) revert TooNarrow();
         PoolId id = key.toId();
+        rangeCount[_rangeKey(id, lo, hi)] += 1;
         _registerTick(id, lo, key.tickSpacing);
         _registerTick(id, hi, key.tickSpacing);
         emit RangeRegistered(id, lo, hi);
@@ -265,11 +268,16 @@ contract ColosseoHook is IHooks {
     function deregister(PoolKey calldata key, int24 lo, int24 hi) external onlyRegistrar {
         _touch(key);
         PoolId id = key.toId();
-        if (ticks[id][lo].refs == 0) revert NotRegistered(lo);
-        if (ticks[id][hi].refs == 0) revert NotRegistered(hi);
+        bytes32 rk = _rangeKey(id, lo, hi);
+        if (rangeCount[rk] == 0) revert RangeNotRegistered(lo, hi);
+        rangeCount[rk] -= 1;
         _deregisterTick(id, lo, key.tickSpacing);
         _deregisterTick(id, hi, key.tickSpacing);
         emit RangeDeregistered(id, lo, hi);
+    }
+
+    function _rangeKey(PoolId id, int24 lo, int24 hi) internal view returns (bytes32) {
+        return keccak256(abi.encode(msg.sender, id, lo, hi));
     }
 
     function _touch(PoolKey calldata key) internal {

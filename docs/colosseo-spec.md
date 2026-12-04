@@ -38,7 +38,7 @@ Status: `ColosseoHook` is implemented (`src/ColosseoHook.sol`); the other contra
   | `beforeSwap` | Block-start price (first touch in a block). `afterSwap` only sees the price after the swap. |
   | `afterSwap` | Raw fee amount per swap into per-tick accumulators (§2.1). No return-delta permission; returns a zero delta. |
 
-  Arena contracts call `touch(key)` before changing liquidity, and `register(lo, hi)` / `deregister(lo, hi)` when a range opens or closes; only they may call these. The meter relies on them to touch first, which is safe because only they register. Other LPs' adds and removes pay no hook gas.
+  Arena contracts call `touch(key)` before changing liquidity, and `register(lo, hi)` / `deregister(lo, hi)` when a range opens or closes; only they may call these, and each may deregister only ranges it registered. The meter relies on them to touch first, which is safe because only they register. Other LPs' adds and removes pay no hook gas.
 - **Arena** (one per pool): holds the parameters, the seat list, the leader and the reign table. Parameters:
 
   | Param | Meaning | Production | Demo |

@@ -426,10 +426,46 @@ contract ColosseoHookTest is Test, Deployers {
         vm.expectRevert(abi.encodeWithSelector(ColosseoHook.NotRegistered.selector, HI));
         hook.lvrGrowthInside(id, LO, HI);
 
-        vm.expectRevert(abi.encodeWithSelector(ColosseoHook.NotRegistered.selector, HI));
+        vm.expectRevert(abi.encodeWithSelector(ColosseoHook.RangeNotRegistered.selector, LO, HI));
         hook.deregister(key, LO, HI);
-        vm.expectRevert(abi.encodeWithSelector(ColosseoHook.NotRegistered.selector, -3000));
+        vm.expectRevert(abi.encodeWithSelector(ColosseoHook.RangeNotRegistered.selector, -3000, 3000));
         hook.deregister(key, -3000, 3000);
+    }
+
+    function test_deregister_unregisteredCombination_reverts() public {
+        hook.register(key, 0, 200);
+        hook.register(key, 200, 400);
+        vm.expectRevert(abi.encodeWithSelector(ColosseoHook.RangeNotRegistered.selector, 0, 400));
+        hook.deregister(key, 0, 400);
+        vm.expectRevert(abi.encodeWithSelector(ColosseoHook.RangeNotRegistered.selector, 400, 0));
+        hook.deregister(key, 400, 0);
+        hook.lvrGrowthInside(id, 0, 200);
+        hook.lvrGrowthInside(id, 200, 400);
+        hook.rawFeeInside(id, 0, 200);
+        hook.rawFeeInside(id, 200, 400);
+    }
+
+    function test_deregister_otherRegistrarsRange_reverts() public {
+        address other = address(0xBEEF);
+        vm.prank(HookParams.ADMIN);
+        hook.setRegistrar(other, true);
+        vm.prank(other);
+        vm.expectRevert(abi.encodeWithSelector(ColosseoHook.RangeNotRegistered.selector, LO, HI));
+        hook.deregister(key, LO, HI);
+        hook.lvrGrowthInside(id, LO, HI);
+
+        vm.prank(other);
+        hook.register(key, LO, HI);
+        (,, uint32 refs,,) = hook.ticks(id, LO);
+        assertEq(refs, 2);
+        vm.prank(other);
+        hook.deregister(key, LO, HI);
+        vm.prank(other);
+        vm.expectRevert(abi.encodeWithSelector(ColosseoHook.RangeNotRegistered.selector, LO, HI));
+        hook.deregister(key, LO, HI);
+        hook.deregister(key, LO, HI);
+        (,, refs,,) = hook.ticks(id, LO);
+        assertEq(refs, 0);
     }
 
     function test_register_touchesFirst() public {
