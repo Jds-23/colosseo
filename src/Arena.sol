@@ -15,6 +15,7 @@ import {ColosseoHook} from "./ColosseoHook.sol";
 import {CrownVault} from "./CrownVault.sol";
 import {Seat} from "./Seat.sol";
 import {Scorer} from "./Scorer.sol";
+import {IAgentDirectory} from "./interfaces/IAgentDirectory.sol";
 
 interface IRegistrarGate {
     function setRegistrar(address who, bool allowed) external;
@@ -34,12 +35,15 @@ contract Arena {
     error ReignTooYoung();
     error NoWindow();
     error MarginNotMet();
+    error NotAgentOwner();
+    error AgentSeated();
 
     event SeatOpened(address indexed seat, address indexed curator, int24 tickLower, int24 tickUpper);
     event SeatClosed(address indexed seat);
     event SeatEvicted(address indexed seat);
     event Crowned(address indexed seat, address indexed curator);
     event Abdicated(address indexed seat);
+    event AgentSeatOpened(address indexed seat, uint256 indexed agentId);
 
     struct Params {
         uint256 seatSize;
@@ -62,11 +66,14 @@ contract Arena {
     IRegistrarGate public gate;
     Scorer public scorer;
     Params public params;
+    IAgentDirectory public directory;
 
     address[] public seats;
     mapping(address => uint64) public openedAt;
     address public leaderSeat;
     uint64 public reignStart;
+    mapping(address => uint256) public agentOf;
+    mapping(uint256 => address) public seatOfAgent;
 
     bool internal initialized;
 
@@ -82,7 +89,8 @@ contract Arena {
         CrownVault _crownVault,
         IRegistrarGate _gate,
         Scorer _scorer,
-        Params calldata _params
+        Params calldata _params,
+        IAgentDirectory _directory
     ) external {
         if (initialized) revert AlreadyInitialized();
         initialized = true;
@@ -92,6 +100,7 @@ contract Arena {
         gate = _gate;
         scorer = _scorer;
         params = _params;
+        directory = _directory;
     }
 
     function seatSize() external view returns (uint256) {
@@ -109,6 +118,29 @@ contract Arena {
 
     function openSeat(int24 lo, int24 hi, uint256 amount0Max, uint256 amount1Max, uint256 minShares)
         external
+        returns (address seat)
+    {
+        seat = _open(lo, hi, amount0Max, amount1Max, minShares);
+    }
+
+    function openAgentSeat(
+        uint256 agentId,
+        int24 lo,
+        int24 hi,
+        uint256 amount0Max,
+        uint256 amount1Max,
+        uint256 minShares
+    ) external returns (address seat) {
+        if (directory.ownerOf(agentId) != msg.sender) revert NotAgentOwner();
+        if (seatOfAgent[agentId] != address(0)) revert AgentSeated();
+        seat = _open(lo, hi, amount0Max, amount1Max, minShares);
+        agentOf[seat] = agentId;
+        seatOfAgent[agentId] = seat;
+        emit AgentSeatOpened(seat, agentId);
+    }
+
+    function _open(int24 lo, int24 hi, uint256 amount0Max, uint256 amount1Max, uint256 minShares)
+        internal
         returns (address seat)
     {
         if (seats.length >= params.maxSeats) _evict();
@@ -187,6 +219,8 @@ contract Arena {
 
     function _remove(address seat) internal {
         delete openedAt[seat];
+        uint256 agentId = agentOf[seat];
+        if (agentId != 0) delete seatOfAgent[agentId];
         uint256 last = seats.length - 1;
         for (uint256 i; i < last; i++) {
             if (seats[i] == seat) {

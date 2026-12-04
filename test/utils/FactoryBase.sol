@@ -21,6 +21,7 @@ import {Arena} from "../../src/Arena.sol";
 import {Scorer} from "../../src/Scorer.sol";
 import {ArenaFactory} from "../../src/ArenaFactory.sol";
 import {HookParams} from "./HookParams.sol";
+import {MockAgentDirectory} from "./MockAgentDirectory.sol";
 
 abstract contract FactoryBase is Test, Deployers {
     using PoolIdLibrary for PoolKey;
@@ -28,6 +29,7 @@ abstract contract FactoryBase is Test, Deployers {
 
     ColosseoHook hook;
     ArenaFactory factory;
+    MockAgentDirectory directory;
     Arena arenaImpl;
     CrownVault cvImpl;
     Scorer scorerImpl;
@@ -43,6 +45,7 @@ abstract contract FactoryBase is Test, Deployers {
     function setUp() public virtual {
         deployFreshManagerAndRouters();
         deployMintAndApprove2Currencies();
+        directory = new MockAgentDirectory();
         address predicted = vm.computeCreateAddress(address(this), vm.getNonce(address(this)) + 6);
         address target = address(HookParams.FLAGS ^ (0x4444 << 144));
         deployCodeTo("ColosseoHook.sol:ColosseoHook", HookParams.args(manager, predicted), target);
@@ -52,7 +55,7 @@ abstract contract FactoryBase is Test, Deployers {
         arenaImpl = new Arena(manager, hook, seatImpl);
         cvImpl = new CrownVault(manager, hook, acc);
         scorerImpl = new Scorer(hook);
-        factory = new ArenaFactory(arenaImpl, cvImpl, scorerImpl);
+        factory = new ArenaFactory(arenaImpl, cvImpl, scorerImpl, directory);
         assertEq(address(factory), predicted);
         vm.warp(1_700_000_123);
         (key,) = initPool(currency0, currency1, IHooks(address(hook)), 500, SQRT_PRICE_1_1);

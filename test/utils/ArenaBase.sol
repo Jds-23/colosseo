@@ -25,6 +25,7 @@ import {HookParams} from "./HookParams.sol";
 import {VaultClone} from "./VaultClone.sol";
 import {MockGate} from "./MockGate.sol";
 import {ArenaHarness} from "./ArenaHarness.sol";
+import {MockAgentDirectory} from "./MockAgentDirectory.sol";
 
 abstract contract ArenaBase is Test, Deployers {
     using PoolIdLibrary for PoolKey;
@@ -32,6 +33,7 @@ abstract contract ArenaBase is Test, Deployers {
 
     ColosseoHook hook;
     MockGate gate;
+    MockAgentDirectory directory;
     ArenaHarness arena;
     CrownVault vault;
     Scorer scorer;
@@ -72,6 +74,7 @@ abstract contract ArenaBase is Test, Deployers {
         arenaImpl = new ArenaHarness(manager, hook, new Seat(manager, hook, acc));
         cvImpl = new CrownVault(manager, hook, acc);
         scorerImpl = new Scorer(hook);
+        directory = new MockAgentDirectory();
         _deploy(K);
     }
 
@@ -96,7 +99,8 @@ abstract contract ArenaBase is Test, Deployers {
                 marginBps: M_BPS,
                 minHalfWidth: 100,
                 perfBps: 2000
-            })
+            }),
+            directory
         );
         _fund(ALICE, address(vault));
         vm.prank(ALICE);
@@ -118,6 +122,13 @@ abstract contract ArenaBase is Test, Deployers {
         _fund(who, address(arena));
         vm.prank(who);
         s = Seat(arena.openSeat(lo, hi, 1e20, 1e20, 0));
+    }
+
+    function _openAgent(address who, uint256 agentId, int24 lo, int24 hi) internal returns (Seat s) {
+        if (directory.ownerOf(agentId) == address(0)) directory.set(agentId, who, address(0), bytes32(0));
+        _fund(who, address(arena));
+        vm.prank(who);
+        s = Seat(arena.openAgentSeat(agentId, lo, hi, 1e20, 1e20, 0));
     }
 
     function _step(uint32 dt) internal {

@@ -13,6 +13,7 @@ import {ColosseoHook} from "./ColosseoHook.sol";
 import {Arena, IRegistrarGate} from "./Arena.sol";
 import {CrownVault} from "./CrownVault.sol";
 import {Scorer, IValued} from "./Scorer.sol";
+import {IAgentDirectory} from "./interfaces/IAgentDirectory.sol";
 
 contract ArenaFactory is IRegistrarGate {
     using PoolIdLibrary for PoolKey;
@@ -36,11 +37,12 @@ contract ArenaFactory is IRegistrarGate {
     CrownVault public immutable crownVaultImpl;
     Scorer public immutable scorerImpl;
     address public immutable owner;
+    IAgentDirectory public immutable directory;
 
     mapping(PoolId => address) public arenaOf;
     mapping(address => bool) public isArena;
 
-    constructor(Arena _arenaImpl, CrownVault _crownVaultImpl, Scorer _scorerImpl) {
+    constructor(Arena _arenaImpl, CrownVault _crownVaultImpl, Scorer _scorerImpl, IAgentDirectory _directory) {
         ColosseoHook h = _arenaImpl.hook();
         if (h.admin() != address(this) || _crownVaultImpl.hook() != h || _scorerImpl.hook() != h) revert BadImpl();
         poolManager = _arenaImpl.poolManager();
@@ -49,6 +51,7 @@ contract ArenaFactory is IRegistrarGate {
         crownVaultImpl = _crownVaultImpl;
         scorerImpl = _scorerImpl;
         owner = msg.sender;
+        directory = _directory;
     }
 
     function setFeeWindow(uint24 fee, uint16 window) external {
@@ -85,7 +88,7 @@ contract ArenaFactory is IRegistrarGate {
         hook.setRegistrar(address(crownVault), true);
         scorer = Scorer(LibClone.clone(address(scorerImpl)));
         scorer.initialize(address(arena), key, IValued(address(crownVault)), params.seatSize, slot, params.window);
-        arena.initialize(key, crownVault, this, scorer, params);
+        arena.initialize(key, crownVault, this, scorer, params, directory);
 
         arenaOf[id] = address(arena);
         isArena[address(arena)] = true;
