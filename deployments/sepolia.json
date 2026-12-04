@@ -1,0 +1,26 @@
+{
+  "chainId": 11155111,
+  "ens": {
+    "ethRegistry": "0xD4eBcbBdF463C9c45784603Db0dDD499BC44A8B4",
+    "ethRegistrar": "0xf633e7FC17e2bbE0D0965D18ec1821dcB754a3d3",
+    "verifiableFactory": "0xDa70306C98E97eCe36F997a21368e53298572991",
+    "userRegistryImpl": "0x9BD8a88719068D09ecee662f36C0E3856708366a",
+    "permissionedResolverImpl": "0x115eb53F0c60696633855F90b138178Fb40b2b2C",
+    "universalResolver": "0x24E1D8e068620B647CA097f961A61055f4f42D72",
+    "colosseoResolver": "0xe706fb6c5811d9cf2dba2f25713E79D3C4247F51",
+    "colosseoRegistry": "0x996f66AAeD1F7466Bbc12D2e1795567773C05192"
+  },
+  "erc8004": {
+    "identity": "0x8004A818BFB912233c491871b3d84c89A494BD9e",
+    "reputation": "0x8004B663056A597Dffe9eCcC1965A193B7388713",
+    "validation": "0x8004Cb1BF31DAf7788923b405b754f57acEB4272"
+  },
+  "uniswap": {
+    "poolManager": "0xE03A1074c86CFeDd5C142C4F04F1a1536e203543",
+    "positionManager": "0x429ba70129df741B2Ca2a85BC3A2a3328e5c09b4",
+    "stateView": "0xe1dd9c3fa50edb962e442f60dfbc432e24537e4c",
+    "poolSwapTest": "0x9b6b46e2c869aa39918db7f52f5557fe577b6eee",
+    "permit2": "0x000000000022D473030F116dDEE9F6B43aC78BA3",
+    "create2Deployer": "0x4e59b44847b379578588920cA78FbF26c0B4956C"
+  }
+}

@@ -23,13 +23,14 @@ contract ArenaFactoryTest is FactoryBase {
     }
 
     function test_constructor_wrongAdmin_reverts() public {
+        ArenaFactory.Ens memory ens = _ens();
         vm.expectRevert(ArenaFactory.BadImpl.selector);
-        new ArenaFactory(arenaImpl, cvImpl, scorerImpl);
+        new ArenaFactory(arenaImpl, cvImpl, fvImpl, scorerImpl, ens);
     }
 
     function test_createArena() public {
         vm.expectEmit(true, false, false, false, address(factory));
-        emit ArenaFactory.ArenaCreated(id, address(0), address(0), address(0), _params());
+        emit ArenaFactory.ArenaCreated(id, address(0), address(0), address(0), address(0), "", _params());
         uint256 g = gasleft();
         (Arena arena, CrownVault vault, Scorer scorer) = _create();
         g -= gasleft();
@@ -68,31 +69,37 @@ contract ArenaFactoryTest is FactoryBase {
         PoolKey memory k = key;
         k.hooks = IHooks(address(0));
         vm.expectRevert(ArenaFactory.WrongHook.selector);
-        factory.createArena(k, _params(), W, 50, 50);
+        factory.createArena(k, _params(), W, 50, 50, "eth-usdc");
     }
 
     function test_createArena_uninitialized_reverts() public {
         PoolKey memory k = key;
         k.fee = 3000;
         vm.expectRevert(ArenaFactory.PoolNotInitialized.selector);
-        factory.createArena(k, _params(), W, 50, 50);
+        factory.createArena(k, _params(), W, 50, 50, "eth-usdc");
     }
 
     function test_createArena_badParams_reverts() public {
         Arena.Params memory p = _params();
         p.maxSeats = 0;
         vm.expectRevert(ArenaFactory.BadParams.selector);
-        factory.createArena(key, p, W, 50, 50);
+        factory.createArena(key, p, W, 50, 50, "eth-usdc");
         vm.expectRevert(ArenaFactory.BadParams.selector);
-        factory.createArena(key, _params(), 0, 50, 50);
+        factory.createArena(key, _params(), 0, 50, 50, "eth-usdc");
         vm.expectRevert(ArenaFactory.BadParams.selector);
-        factory.createArena(key, _params(), N + 1, 50, 50);
+        factory.createArena(key, _params(), N + 1, 50, 50, "eth-usdc");
         p = _params();
         p.perfBps = 3001;
         vm.expectRevert(abi.encodeWithSelector(Vault.PerfTooHigh.selector, 3001));
-        factory.createArena(key, p, W, 50, 50);
+        factory.createArena(key, p, W, 50, 50, "eth-usdc");
         vm.expectRevert(abi.encodeWithSelector(Vault.RebalCapTooHigh.selector, 1001));
-        factory.createArena(key, _params(), W, 1001, 50);
+        factory.createArena(key, _params(), W, 1001, 50, "eth-usdc");
+    }
+
+    function test_createArena_onlyOwner() public {
+        vm.prank(address(0xBEEF));
+        vm.expectRevert(ArenaFactory.NotOwner.selector);
+        factory.createArena(key, _params(), W, 50, 50, "eth-usdc");
     }
 
     function test_setRegistrar_onlyArena() public {

@@ -25,6 +25,9 @@ import {HookParams} from "./HookParams.sol";
 import {VaultClone} from "./VaultClone.sol";
 import {MockGate} from "./MockGate.sol";
 import {ArenaHarness} from "./ArenaHarness.sol";
+import {MockAgentDirectory} from "./MockAgentDirectory.sol";
+import {MockIdentity, MockReputation} from "./MockERC8004.sol";
+import {IArenaNamer} from "../../src/interfaces/IArenaNamer.sol";
 
 abstract contract ArenaBase is Test, Deployers {
     using PoolIdLibrary for PoolKey;
@@ -32,6 +35,10 @@ abstract contract ArenaBase is Test, Deployers {
 
     ColosseoHook hook;
     MockGate gate;
+    MockAgentDirectory directory;
+    IArenaNamer namer;
+    MockIdentity identity;
+    MockReputation reputation;
     ArenaHarness arena;
     CrownVault vault;
     Scorer scorer;
@@ -72,6 +79,10 @@ abstract contract ArenaBase is Test, Deployers {
         arenaImpl = new ArenaHarness(manager, hook, new Seat(manager, hook, acc));
         cvImpl = new CrownVault(manager, hook, acc);
         scorerImpl = new Scorer(hook);
+        directory = new MockAgentDirectory();
+        namer = directory;
+        identity = new MockIdentity();
+        reputation = new MockReputation(identity);
         _deploy(K);
     }
 
@@ -96,7 +107,10 @@ abstract contract ArenaBase is Test, Deployers {
                 marginBps: M_BPS,
                 minHalfWidth: 100,
                 perfBps: 2000
-            })
+            }),
+            namer,
+            identity,
+            reputation
         );
         _fund(ALICE, address(vault));
         vm.prank(ALICE);
@@ -118,6 +132,13 @@ abstract contract ArenaBase is Test, Deployers {
         _fund(who, address(arena));
         vm.prank(who);
         s = Seat(arena.openSeat(lo, hi, 1e20, 1e20, 0));
+    }
+
+    function _openAgent(address who, uint256 agentId, int24 lo, int24 hi) internal returns (Seat s) {
+        identity.set(agentId, who, address(0));
+        _fund(who, address(arena));
+        vm.prank(who);
+        s = Seat(arena.openAgentSeat(agentId, string.concat("agent", vm.toString(agentId)), lo, hi, 1e20, 1e20, 0));
     }
 
     function _step(uint32 dt) internal {

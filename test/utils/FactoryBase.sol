@@ -17,10 +17,25 @@ import {ColosseoHook} from "../../src/ColosseoHook.sol";
 import {Accountant} from "../../src/Accountant.sol";
 import {Seat} from "../../src/Seat.sol";
 import {CrownVault} from "../../src/CrownVault.sol";
+import {FollowVault} from "../../src/FollowVault.sol";
 import {Arena} from "../../src/Arena.sol";
 import {Scorer} from "../../src/Scorer.sol";
 import {ArenaFactory} from "../../src/ArenaFactory.sol";
 import {HookParams} from "./HookParams.sol";
+import {MockIdentity, MockReputation} from "./MockERC8004.sol";
+import {ArenaNamer} from "../../src/ArenaNamer.sol";
+import {
+    IPermissionedRegistry,
+    IVerifiableFactory,
+    RoleGrant,
+    RegistryRoles,
+    EACRoles
+} from "../../src/interfaces/IENSv2.sol";
+import {IExtendedResolver} from "../../src/interfaces/IExtendedResolver.sol";
+import {DnsName} from "../../src/libraries/DnsName.sol";
+import {MockRegistry} from "./MockRegistry.sol";
+import {MockPermissionedResolver} from "./MockPermissionedResolver.sol";
+import {MockVerifiableFactory} from "./MockVerifiableFactory.sol";
 
 abstract contract FactoryBase is Test, Deployers {
     using PoolIdLibrary for PoolKey;
@@ -28,10 +43,16 @@ abstract contract FactoryBase is Test, Deployers {
 
     ColosseoHook hook;
     ArenaFactory factory;
+    MockIdentity identity;
+    MockReputation reputation;
     Arena arenaImpl;
     CrownVault cvImpl;
+    FollowVault fvImpl;
     Scorer scorerImpl;
     PoolId id;
+    MockRegistry colosseo;
+    MockVerifiableFactory proxyFactory;
+    bytes colosseoName;
 
     uint32 constant W = HookParams.WINDOW_LOW;
     uint32 constant N = 3 * W;
@@ -43,7 +64,16 @@ abstract contract FactoryBase is Test, Deployers {
     function setUp() public virtual {
         deployFreshManagerAndRouters();
         deployMintAndApprove2Currencies();
-        address predicted = vm.computeCreateAddress(address(this), vm.getNonce(address(this)) + 6);
+        identity = new MockIdentity();
+        reputation = new MockReputation(identity);
+        _deployFactory(_ens());
+        colosseo.grantRootRoles(RegistryRoles.REGISTRAR, address(factory));
+        vm.warp(1_700_000_123);
+        _initPool();
+    }
+
+    function _deployFactory(ArenaFactory.Ens memory ens) internal {
+        address predicted = vm.computeCreateAddress(address(this), vm.getNonce(address(this)) + 7);
         address target = address(HookParams.FLAGS ^ (0x4444 << 144));
         deployCodeTo("ColosseoHook.sol:ColosseoHook", HookParams.args(manager, predicted), target);
         hook = ColosseoHook(target);
@@ -51,10 +81,13 @@ abstract contract FactoryBase is Test, Deployers {
         Seat seatImpl = new Seat(manager, hook, acc);
         arenaImpl = new Arena(manager, hook, seatImpl);
         cvImpl = new CrownVault(manager, hook, acc);
+        fvImpl = new FollowVault(manager, hook, acc);
         scorerImpl = new Scorer(hook);
-        factory = new ArenaFactory(arenaImpl, cvImpl, scorerImpl);
+        factory = new ArenaFactory(arenaImpl, cvImpl, fvImpl, scorerImpl, ens);
         assertEq(address(factory), predicted);
-        vm.warp(1_700_000_123);
+    }
+
+    function _initPool() internal {
         (key,) = initPool(currency0, currency1, IHooks(address(hook)), 500, SQRT_PRICE_1_1);
         id = key.toId();
         modifyLiquidityRouter.modifyLiquidity(
@@ -75,8 +108,49 @@ abstract contract FactoryBase is Test, Deployers {
         });
     }
 
+    function _ens() internal returns (ArenaFactory.Ens memory) {
+        proxyFactory = new MockVerifiableFactory();
+        colosseo = new MockRegistry();
+        RoleGrant[] memory g = new RoleGrant[](1);
+        g[0] = RoleGrant(address(this), EACRoles.ALL);
+        colosseo.initialize(g);
+        colosseoName = DnsName.prepend("colosseo", DnsName.prepend("eth", hex"00"));
+        return ArenaFactory.Ens({
+            parent: IPermissionedRegistry(address(colosseo)),
+            proxyFactory: IVerifiableFactory(address(proxyFactory)),
+            registryImpl: address(new MockRegistry()),
+            resolverImpl: address(new MockPermissionedResolver()),
+            namerImpl: new ArenaNamer(),
+            parentName: colosseoName,
+            expiry: 4_000_000_000,
+            identity: identity,
+            reputation: reputation
+        });
+    }
+
     function _create() internal returns (Arena, CrownVault, Scorer) {
-        return factory.createArena(key, _params(), W, 50, 50);
+        return _create("eth-usdc");
+    }
+
+    function _create(string memory label) internal returns (Arena, CrownVault, Scorer) {
+        return factory.createArena(key, _params(), W, 50, 50, label);
+    }
+
+    function _name(string memory label, string memory arenaLabel) internal view returns (bytes memory) {
+        return DnsName.prepend(label, DnsName.prepend(arenaLabel, colosseoName));
+    }
+
+    function _text(address r, bytes memory name, string memory k) internal view returns (string memory) {
+        return abi.decode(
+            IExtendedResolver(r).resolve(name, abi.encodeWithSignature("text(bytes32,string)", bytes32(0), k)), (string)
+        );
+    }
+
+    function _addr(address r, bytes memory name) internal view returns (address) {
+        return
+            abi.decode(
+                IExtendedResolver(r).resolve(name, abi.encodeWithSignature("addr(bytes32)", bytes32(0))), (address)
+            );
     }
 
     function _fund(address who, address spender) internal {

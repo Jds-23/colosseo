@@ -189,10 +189,43 @@ contract ArenaTest is ArenaBase {
         _open(B, -1000, 1000);
     }
 
+    function test_openAgentSeat_links_agent() public {
+        Seat s = _openAgent(A, 7, -1000, 1000);
+        assertEq(arena.agentOf(address(s)), 7);
+        assertEq(arena.seatOfAgent(7), address(s));
+        assertEq(s.curator(), A);
+    }
+
+    function test_openAgentSeat_notOwner_reverts() public {
+        identity.set(7, B, address(0));
+        _fund(A, address(arena));
+        vm.prank(A);
+        vm.expectRevert(Arena.NotAgentOwner.selector);
+        arena.openAgentSeat(7, "agent7", -1000, 1000, 1e20, 1e20, 0);
+    }
+
+    function test_openAgentSeat_alreadySeated_reverts() public {
+        _openAgent(A, 7, -1000, 1000);
+        _fund(A, address(arena));
+        vm.prank(A);
+        vm.expectRevert(Arena.AgentSeated.selector);
+        arena.openAgentSeat(7, "agent7", -2000, 2000, 1e20, 1e20, 0);
+    }
+
+    function test_closeAgentSeat_frees_agent() public {
+        Seat s = _openAgent(A, 7, -1000, 1000);
+        vm.prank(A);
+        arena.closeSeat(address(s));
+        assertEq(arena.seatOfAgent(7), address(0));
+        assertEq(arena.agentOf(address(s)), 7);
+        Seat t = _openAgent(A, 7, -2000, 2000);
+        assertEq(arena.seatOfAgent(7), address(t));
+    }
+
     function test_initialize_once() public {
         Arena.Params memory p;
         vm.expectRevert(Arena.AlreadyInitialized.selector);
-        arena.initialize(key, vault, gate, scorer, p);
+        arena.initialize(key, vault, gate, scorer, p, namer, identity, reputation);
     }
 
     function _three(Seat a, Seat b, Seat c) internal pure returns (Seat[] memory ss) {
