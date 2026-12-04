@@ -2,10 +2,52 @@
 pragma solidity ^0.8.26;
 
 import {Test} from "forge-std/Test.sol";
+import {TickMath} from "v4-core/src/libraries/TickMath.sol";
 import {LvrMath} from "../src/libraries/LvrMath.sol";
 
 contract LvrMathTest is Test {
     int40 constant MAX_Q8 = int40(887272) * 256;
+
+    function _oracle(int40 p, int40 n, uint160 sp, uint160 sn) internal returns (uint256 intRef, uint256 exactFloor) {
+        string[] memory cmd = new string[](7);
+        cmd[0] = "python3";
+        cmd[1] = "-I";
+        cmd[2] = "script/ref/lvr_ref.py";
+        cmd[3] = vm.toString(int256(p));
+        cmd[4] = vm.toString(int256(n));
+        cmd[5] = vm.toString(uint256(sp));
+        cmd[6] = vm.toString(uint256(sn));
+        (intRef, exactFloor) = abi.decode(vm.ffi(cmd), (uint256, uint256));
+    }
+
+    function _check(int40 p, int40 n, uint160 sp, uint160 sn) internal {
+        uint256 inc = LvrMath.windowIncrement(p, n, sp, sn);
+        (uint256 intRef, uint256 exactFloor) = _oracle(p, n, sp, sn);
+        assertEq(inc, intRef, "matches big-int reference");
+        assertGe(inc, exactFloor, "never below exact");
+        assertLe(inc - exactFloor, exactFloor / 1e9 + 2, "within 1e-9 relative");
+    }
+
+    function testFuzz_windowIncrement_matchesOracle(int40 p, int40 n, uint160 sp, uint160 sn) public {
+        p = int40(bound(p, -MAX_Q8, MAX_Q8));
+        n = int40(bound(n, -MAX_Q8, MAX_Q8));
+        sp = uint160(bound(sp, TickMath.MIN_SQRT_PRICE, TickMath.MAX_SQRT_PRICE));
+        sn = uint160(bound(sn, TickMath.MIN_SQRT_PRICE, TickMath.MAX_SQRT_PRICE));
+        _check(p, n, sp, sn);
+    }
+
+    function testFuzz_windowIncrement_realistic(int24 t, int40 dq) public {
+        t = int24(bound(t, -800000, 800000));
+        dq = int40(bound(dq, -5000 * 256, 5000 * 256));
+        int40 p = int40(t) * 256;
+        int40 n = p + dq;
+        _check(p, n, LvrMath.sqrtAtMeanUp(p), LvrMath.sqrtAtMeanUp(n));
+    }
+
+    function test_extremes_noOverflow() public {
+        _check(-MAX_Q8, MAX_Q8, TickMath.MIN_SQRT_PRICE, TickMath.MAX_SQRT_PRICE);
+        _check(MAX_Q8, -MAX_Q8, TickMath.MAX_SQRT_PRICE, TickMath.MAX_SQRT_PRICE);
+    }
 
     function test_zeroMove_isZero() public pure {
         assertEq(LvrMath.windowIncrement(1234, 1234, 1 << 96, 1 << 96), 0);
