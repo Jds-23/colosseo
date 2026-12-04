@@ -386,8 +386,8 @@ contract ColosseoHook is IHooks {
         unchecked {
             if (fees) {
                 RawFee memory f = rawFee[id];
-                o.rawFeeOutside = f.rawFeeGlobal - o.rawFeeOutside;
-                o.rawFeePerLOutsideX128 = f.rawFeePerLGlobalX128 - o.rawFeePerLOutsideX128;
+                o.rawFeeOutside = f.rawFeeGlobal + 2 - o.rawFeeOutside;
+                o.rawFeePerLOutsideX128 = f.rawFeePerLGlobalX128 + 2 - o.rawFeePerLOutsideX128;
             } else {
                 Growth memory g = growth[id];
                 o.lvrOutsideX128 = g.lvrGlobalX128 + 2 - o.lvrOutsideX128;
@@ -410,10 +410,11 @@ contract ColosseoHook is IHooks {
                 o.lvrOutsideX128 = lvrOut + 1;
             }
             (, int24 tick,,) = poolManager.getSlot0(id);
-            if (t <= tick) {
-                RawFee memory f = rawFee[id];
-                o.rawFeeOutside = f.rawFeeGlobal;
-                o.rawFeePerLOutsideX128 = f.rawFeePerLGlobalX128;
+            RawFee memory f;
+            if (t <= tick) f = rawFee[id];
+            unchecked {
+                o.rawFeeOutside = f.rawFeeGlobal + 1;
+                o.rawFeePerLOutsideX128 = f.rawFeePerLGlobalX128 + 1;
             }
         }
         o.refs += 1;
@@ -501,7 +502,7 @@ contract ColosseoHook is IHooks {
         unchecked {
             if (cur < lo) return aOut - bOut;
             if (cur >= hi) return bOut - aOut;
-            return global - aOut - bOut;
+            return global - aOut - bOut + 2;
         }
     }
 

@@ -682,6 +682,20 @@ contract ColosseoHookTest is Test, Deployers {
         used = g0 - gasleft();
     }
 
+    function test_gas_firstCrossing_noFreshStores() public {
+        hook.register(key, HI, 3000);
+        swap(key, false, -1e18, "");
+        swap(key, true, -1e18, "");
+        uint256 first = _swapGas(key, false, 1e20);
+        assertGt(_tick(), HI);
+        swap(key, true, -1e20, "");
+        assertLt(_tick(), HI);
+        uint256 again = _swapGas(key, false, 1e20);
+        emit log_named_uint("first upward crossing of a fresh tick", first);
+        emit log_named_uint("later upward crossing", again);
+        assertLe(first, again);
+    }
+
     function test_gas_swap() public {
         (PoolKey memory bare,) = initPool(currency0, currency1, IHooks(address(0)), 500, SQRT_PRICE_1_1);
         modifyLiquidityRouter.modifyLiquidity(

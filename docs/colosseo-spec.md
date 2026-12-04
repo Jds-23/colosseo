@@ -81,7 +81,7 @@ Counterfactual scoring needs `Σ fee_i / (L_i + X)`. v4 only keeps `feeGrowth = 
 - It adds the fee into a global raw-fee accumulator and keeps per-tick outside values on registered ticks, flipped like `lvrOutsideX128`. That gives `rawFeeInside(lo, hi)`, and the same for `rawFeePerLInside` (fee / L) where the score needs the depth.
 - Score for a seat: `fees_cf = Σ fee_i · L_seat / (L_i + (V/S) · L_seat)`, accumulated per seat range.
 - Limit: `afterSwap` sees one total per swap. A swap that crosses a registered tick has its whole fee attributed to the range at the swap's start tick. This is approximate, but most swaps cross no registered tick.
-- Gas (`test_gas_swap`, overhead vs the same pool without a hook, warm storage): 38k for the first swap in a block, 33k for later swaps, 78k for a swap that closes a window or crosses a registered tick.
+- Gas (`test_gas_swap`, overhead vs the same pool without a hook, warm storage): 45k for the first swap in a block, 39k for later swaps, 82k for a swap that closes a window, 50k for a swap that crosses a registered tick. Registration pre-pays the raw-fee outside slots, so the first swapper to cross a new tick pays no fresh stores.
 
 ## 3. Crown rules
 
