@@ -8,6 +8,10 @@ struct RoleGrant {
     uint256 roleBitmap;
 }
 
+library EACRoles {
+    uint256 internal constant ALL = 0x1111111111111111111111111111111111111111111111111111111111111111;
+}
+
 library RegistryRoles {
     uint256 internal constant REGISTRAR = 1 << 0;
     uint256 internal constant UNREGISTER = 1 << 12;

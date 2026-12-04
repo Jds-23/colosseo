@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.26;
 
-import {IPermissionedResolver, RoleGrant, ResolverRoles} from "../../src/interfaces/IENSv2.sol";
+import {IPermissionedResolver, RoleGrant, ResolverRoles, EACRoles} from "../../src/interfaces/IENSv2.sol";
 import {DnsName} from "../../src/libraries/DnsName.sol";
 
 contract MockPermissionedResolver is IPermissionedResolver {
     error EACUnauthorizedAccountRoles(uint256 resource, uint256 roleBitmap, address account);
     error AlreadyInitialized();
+    error EACInvalidRoleBitmap(uint256 roleBitmap);
     error UnsupportedSetter();
     error UnsupportedProfile();
     error InvalidRecord();
@@ -25,6 +26,7 @@ contract MockPermissionedResolver is IPermissionedResolver {
         if (initialized) revert AlreadyInitialized();
         initialized = true;
         for (uint256 i; i < grants.length; ++i) {
+            _checkBitmap(grants[i].roleBitmap);
             rootRoles[grants[i].account] |= grants[i].roleBitmap;
         }
         seeding = true;
@@ -68,12 +70,14 @@ contract MockPermissionedResolver is IPermissionedResolver {
     }
 
     function grantRootRoles(uint256 roleBitmap, address account) external returns (bool) {
+        _checkBitmap(roleBitmap);
         _authRoot(roleBitmap << 128);
         rootRoles[account] |= roleBitmap;
         return true;
     }
 
     function revokeRoles(uint256 resource, uint256 roleBitmap, address account) external returns (bool) {
+        _checkBitmap(roleBitmap);
         _auth(resource, roleBitmap << 128);
         roles[resource][account] &= ~roleBitmap;
         return true;
@@ -142,5 +146,9 @@ contract MockPermissionedResolver is IPermissionedResolver {
         if (rootRoles[msg.sender] & roleBitmap != roleBitmap) {
             revert EACUnauthorizedAccountRoles(0, roleBitmap, msg.sender);
         }
+    }
+
+    function _checkBitmap(uint256 roleBitmap) internal pure {
+        if (roleBitmap & ~EACRoles.ALL != 0) revert EACInvalidRoleBitmap(roleBitmap);
     }
 }

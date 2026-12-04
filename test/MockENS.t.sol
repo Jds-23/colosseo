@@ -2,7 +2,7 @@
 pragma solidity ^0.8.26;
 
 import {Test} from "forge-std/Test.sol";
-import {RoleGrant, RegistryRoles, ResolverRoles} from "../src/interfaces/IENSv2.sol";
+import {RoleGrant, RegistryRoles, ResolverRoles, EACRoles} from "../src/interfaces/IENSv2.sol";
 import {DnsName} from "../src/libraries/DnsName.sol";
 import {MockPermissionedResolver} from "./utils/MockPermissionedResolver.sol";
 import {MockRegistry} from "./utils/MockRegistry.sol";
@@ -10,7 +10,7 @@ import {MockVerifiableFactory} from "./utils/MockVerifiableFactory.sol";
 import {MockIdentity, MockReputation} from "./utils/MockERC8004.sol";
 
 contract MockENSTest is Test {
-    uint256 constant ALL = type(uint256).max;
+    uint256 constant ALL = EACRoles.ALL;
     address constant NAMER = address(0xA11CE);
     address constant AGENT = address(0xB0B);
 
@@ -108,6 +108,15 @@ contract MockENSTest is Test {
         vm.expectPartialRevert(MockRegistry.EACUnauthorizedAccountRoles.selector);
         reg.setResolver(id, address(0xdead));
         assertEq(reg.findOwner("kestrel"), AGENT);
+    }
+
+    function test_invalidRoleBitmap_reverts() public {
+        RoleGrant[] memory g = new RoleGrant[](1);
+        g[0] = RoleGrant(NAMER, type(uint256).max);
+        vm.expectRevert(
+            abi.encodeWithSelector(MockPermissionedResolver.EACInvalidRoleBitmap.selector, type(uint256).max)
+        );
+        factory.deployProxy(resolverImpl, 9, abi.encodeCall(MockPermissionedResolver.initialize, (g, new bytes[](0))));
     }
 
     function test_registry_broken_reverts() public {

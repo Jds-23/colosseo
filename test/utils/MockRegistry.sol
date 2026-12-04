@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.26;
 
-import {IUserRegistry, RoleGrant, RegistryRoles} from "../../src/interfaces/IENSv2.sol";
+import {IUserRegistry, RoleGrant, RegistryRoles, EACRoles} from "../../src/interfaces/IENSv2.sol";
 
 contract MockRegistry is IUserRegistry {
     error EACUnauthorizedAccountRoles(uint256 resource, uint256 roleBitmap, address account);
     error AlreadyInitialized();
+    error EACInvalidRoleBitmap(uint256 roleBitmap);
     error NameAlreadyRegistered(string label);
     error CannotSetPastExpiration();
     error NameExpired(uint256 anyId);
@@ -30,6 +31,7 @@ contract MockRegistry is IUserRegistry {
         if (initialized) revert AlreadyInitialized();
         initialized = true;
         for (uint256 i; i < grants.length; ++i) {
+            _checkBitmap(grants[i].roleBitmap);
             rootRoles[grants[i].account] |= grants[i].roleBitmap;
         }
     }
@@ -47,6 +49,7 @@ contract MockRegistry is IUserRegistry {
         uint64 expiry
     ) external returns (uint256 id) {
         _auth(0, RegistryRoles.REGISTRAR);
+        _checkBitmap(roleBitmap);
         id = _key(uint256(keccak256(bytes(label))));
         if (entries[id].expiry > block.timestamp) revert NameAlreadyRegistered(label);
         if (expiry <= block.timestamp) revert CannotSetPastExpiration();
@@ -83,6 +86,7 @@ contract MockRegistry is IUserRegistry {
     }
 
     function grantRootRoles(uint256 roleBitmap, address account) external returns (bool) {
+        _checkBitmap(roleBitmap);
         _auth(0, roleBitmap << 128);
         rootRoles[account] |= roleBitmap;
         return true;
@@ -104,5 +108,9 @@ contract MockRegistry is IUserRegistry {
     function _auth(uint256 id, uint256 roleBitmap) internal view {
         if (broken) revert Broken();
         if (!hasRoles(id, roleBitmap, msg.sender)) revert EACUnauthorizedAccountRoles(id, roleBitmap, msg.sender);
+    }
+
+    function _checkBitmap(uint256 roleBitmap) internal pure {
+        if (roleBitmap & ~EACRoles.ALL != 0) revert EACInvalidRoleBitmap(roleBitmap);
     }
 }
