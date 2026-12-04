@@ -59,6 +59,14 @@ contract Seat is Vault {
         idle1 = 0;
     }
 
+    function migrate(uint256, Vault, uint256) public pure override returns (uint256) {
+        revert NotArena();
+    }
+
+    function migrateIn(address, uint256, uint256, uint256) external pure override returns (uint256) {
+        revert NotArena();
+    }
+
     function withdraw(uint256 shares, address to) public override returns (uint256, uint256) {
         _requireNotLeader();
         return super.withdraw(shares, to);

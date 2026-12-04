@@ -1076,4 +1076,129 @@ contract VaultTest is Test, Deployers {
         assertEq(vault.totalSupply(), 0);
         assertEq(_ranges(vault, -1000, 1400), 0, "deregistered on the last exit");
     }
+
+    function _migrate(Vault from, Vault to, address who, uint256 shares, uint256 minOut) internal returns (uint256) {
+        vm.prank(who);
+        return from.migrate(shares, to, minOut);
+    }
+
+    function _claims(Vault v) internal view returns (uint256) {
+        return manager.balanceOf(address(v), currency0.toId()) + manager.balanceOf(address(v), currency1.toId());
+    }
+
+    function test_migrate_full_netOnly() public {
+        Vault dest = _newVault(2000, -1000, 1400, REBAL_BPS, DRIFT_BPS);
+        uint256 sh = _deposit(ALICE, 1e20, 1e20);
+        uint256 v = vault.totalValue();
+        (uint256 b0, uint256 b1) = _bal(ALICE);
+        uint256 m0 = currency0.balanceOf(address(manager));
+        uint256 m1 = currency1.balanceOf(address(manager));
+
+        uint256 out = _migrate(vault, dest, ALICE, sh, 1);
+
+        assertEq(vault.balanceOf(ALICE), 0);
+        assertEq(vault.totalSupply(), 0);
+        assertEq(vault.liquidity(), 0);
+        assertEq(_ranges(vault, VLO, VHI), 0, "source deregistered");
+        assertEq(dest.balanceOf(ALICE), out);
+        assertEq(_ranges(dest, -1000, 1400), 1, "dest registered");
+        (uint256 a0, uint256 a1) = _bal(ALICE);
+        assertEq(a0, b0, "no token0 to the LP");
+        assertEq(a1, b1, "no token1 to the LP");
+        assertEq(_claims(vault) + _claims(dest), 0, "claims settled");
+        assertGt(dest.idle0() + dest.idle1(), 0, "leftover to idle");
+        assertEq(m0 - currency0.balanceOf(address(manager)), dest.idle0(), "only leftover token0 leaves");
+        assertEq(m1 - currency1.balanceOf(address(manager)), dest.idle1(), "only leftover token1 leaves");
+        assertApproxEqRel(dest.totalValue(), v, 1e15, "value carried");
+        assertLe(out, dest.totalValue(), "leftover haircut");
+        assertEq(dest.accountant().getLp(ALICE).entryTs, block.timestamp, "dest booked");
+        assertEq(vault.accountant().getLp(ALICE).entryTs, 0, "source closed");
+    }
+
+    function test_migrate_sameRange_matchesDeposit() public {
+        Vault dest = _newVault(2000, VLO, VHI, REBAL_BPS, DRIFT_BPS);
+        uint256 sh = _deposit(ALICE, 1e20, 1e20);
+        uint256 out = _migrate(vault, dest, ALICE, sh, 0);
+        assertApproxEqRel(out, sh, 1e14, "same shares as a deposit");
+        assertLe(out, sh, "priced at the worse of spot and TWAP");
+        assertLe(dest.idle0() + dest.idle1(), 2, "no leftover");
+    }
+
+    function test_migrate_partial() public {
+        Vault dest = _newVault(2000, -1000, 1400, REBAL_BPS, DRIFT_BPS);
+        uint256 sh = _deposit(ALICE, 1e20, 1e20);
+        _migrate(vault, dest, ALICE, sh / 2, 0);
+        assertEq(vault.balanceOf(ALICE), sh - sh / 2);
+        assertGt(vault.liquidity(), 0);
+        assertEq(_ranges(vault, VLO, VHI), 1, "source still registered");
+        assertGt(dest.balanceOf(ALICE), 0);
+        assertEq(_claims(vault) + _claims(dest), 0);
+    }
+
+    function test_migrate_existingDestLpsNotDiluted() public {
+        Vault dest = _newVault(2000, -1000, 1400, REBAL_BPS, DRIFT_BPS);
+        vm.startPrank(BOB);
+        MockERC20(Currency.unwrap(currency0)).approve(address(dest), type(uint256).max);
+        MockERC20(Currency.unwrap(currency1)).approve(address(dest), type(uint256).max);
+        uint256 sb = dest.deposit(1e20, 1e20, 0);
+        vm.stopPrank();
+        uint256 perShare = FullMath.mulDiv(dest.totalValue(), 1e18, dest.totalSupply());
+        uint256 sh = _deposit(ALICE, 3e20, 1e20);
+        _migrate(vault, dest, ALICE, sh, 0);
+        assertGe(FullMath.mulDiv(dest.totalValue(), 1e18, dest.totalSupply()), perShare, "share price kept");
+        assertEq(dest.balanceOf(BOB), sb);
+    }
+
+    function test_migrate_slippage_reverts() public {
+        Vault dest = _newVault(2000, -1000, 1400, REBAL_BPS, DRIFT_BPS);
+        uint256 sh = _deposit(ALICE, 1e20, 1e20);
+        vm.prank(ALICE);
+        vm.expectRevert(Vault.Slippage.selector);
+        vault.migrate(sh, dest, type(uint256).max);
+    }
+
+    function test_migrate_drift_reverts() public {
+        Vault dest = _newVault(2000, -1000, 1400, REBAL_BPS, DRIFT_BPS);
+        uint256 sh = _deposit(ALICE, 1e20, 1e20);
+        _moveTo(TickMath.getSqrtPriceAtTick(200));
+        vm.prank(ALICE);
+        vm.expectRevert(Vault.Drift.selector);
+        vault.migrate(sh, dest, 0);
+    }
+
+    function test_migrate_tooManyShares_reverts() public {
+        Vault dest = _newVault(2000, -1000, 1400, REBAL_BPS, DRIFT_BPS);
+        uint256 sh = _deposit(ALICE, 1e20, 1e20);
+        vm.prank(ALICE);
+        vm.expectRevert(Vault.InsufficientShares.selector);
+        vault.migrate(sh + 1, dest, 0);
+    }
+
+    function test_migrateIn_notVault_reverts() public {
+        vm.prank(ALICE);
+        vm.expectRevert(Vault.NotVault.selector);
+        vault.migrateIn(ALICE, 1e18, 1e18, 0);
+    }
+
+    function test_migrateIn_self_reverts() public {
+        uint256 sh = _deposit(ALICE, 1e20, 1e20);
+        vm.prank(ALICE);
+        vm.expectRevert(Vault.NotVault.selector);
+        vault.migrate(sh, vault, 0);
+    }
+
+    function test_migrate_afterFees_chargesExitFee() public {
+        Vault dest = _newVault(2000, -1000, 1400, REBAL_BPS, DRIFT_BPS);
+        uint256 sh = _deposit(ALICE, 1e20, 1e20);
+        _noise(10, 30);
+        _step(1, 0);
+        _align();
+        (uint256 fee,,) = vault.accountant().previewExitFee(ALICE, sh);
+        (uint256 c0, uint256 c1) = _bal(CURATOR);
+        _migrate(vault, dest, ALICE, sh, 0);
+        (uint256 d0, uint256 d1) = _bal(CURATOR);
+        if (fee > 0) assertGt(d0 + d1, c0 + c1, "curator paid");
+        assertEq(_claims(vault) + _claims(dest), 0);
+        assertEq(vault.totalSupply(), 0);
+    }
 }
