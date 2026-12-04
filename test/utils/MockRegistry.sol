@@ -3,13 +3,20 @@ pragma solidity ^0.8.26;
 
 import {IUserRegistry, RoleGrant, RegistryRoles, EACRoles} from "../../src/interfaces/IENSv2.sol";
 
+interface IERC1155Receiver {
+    function onERC1155Received(address operator, address from, uint256 id, uint256 value, bytes calldata data)
+        external
+        returns (bytes4);
+}
+
 contract MockRegistry is IUserRegistry {
     error EACUnauthorizedAccountRoles(uint256 resource, uint256 roleBitmap, address account);
     error AlreadyInitialized();
     error EACInvalidRoleBitmap(uint256 roleBitmap);
-    error NameAlreadyRegistered(string label);
-    error CannotSetPastExpiration();
-    error NameExpired(uint256 anyId);
+    error LabelAlreadyRegistered(string label);
+    error CannotSetPastExpiry(uint64 expiry);
+    error LabelExpired(uint256 tokenId);
+    error ERC1155InvalidReceiver(address receiver);
     error Broken();
 
     struct Entry {
@@ -51,11 +58,12 @@ contract MockRegistry is IUserRegistry {
         _auth(0, RegistryRoles.REGISTRAR);
         _checkBitmap(roleBitmap);
         id = _key(uint256(keccak256(bytes(label))));
-        if (entries[id].expiry > block.timestamp) revert NameAlreadyRegistered(label);
-        if (expiry <= block.timestamp) revert CannotSetPastExpiration();
+        if (entries[id].expiry > block.timestamp) revert LabelAlreadyRegistered(label);
+        if (expiry <= block.timestamp) revert CannotSetPastExpiry(expiry);
         entries[id] = Entry(owner, registry, resolver, expiry);
         roles[id][owner] = roleBitmap;
         emit LabelRegistered(id, label, owner, expiry);
+        _accept(owner, id);
     }
 
     function setSubregistry(uint256 anyId, address registry) external {
@@ -102,7 +110,15 @@ contract MockRegistry is IUserRegistry {
 
     function _live(uint256 anyId) internal view returns (uint256 id) {
         id = _key(anyId);
-        if (entries[id].expiry <= block.timestamp) revert NameExpired(anyId);
+        if (entries[id].expiry <= block.timestamp) revert LabelExpired(anyId);
+    }
+
+    function _accept(address owner, uint256 id) internal {
+        if (owner.code.length == 0) return;
+        try IERC1155Receiver(owner).onERC1155Received(msg.sender, address(0), id, 1, "") returns (bytes4 r) {
+            if (r == IERC1155Receiver.onERC1155Received.selector) return;
+        } catch {}
+        revert ERC1155InvalidReceiver(owner);
     }
 
     function _auth(uint256 id, uint256 roleBitmap) internal view {

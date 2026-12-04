@@ -144,6 +144,10 @@ contract Arena {
         return seats.length;
     }
 
+    function onERC1155Received(address, address, uint256, uint256, bytes calldata) external pure returns (bytes4) {
+        return this.onERC1155Received.selector;
+    }
+
     function leader() public view returns (address) {
         address s = leaderSeat;
         return s == address(0) ? address(0) : Seat(s).curator();

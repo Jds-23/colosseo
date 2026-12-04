@@ -37,6 +37,24 @@ Addresses: `deployments/sepolia.json`. `colosseo.eth` (deployer-owned, expires 2
 - **Gas (actual):** UserRegistry proxy 903k, resolver proxy 791k, register 272k, first setText 371k, later setText ~150k, 192-byte setData 813k, link 147k, grantSetterRoles 258k, setResolver 50k, 8004 register 1.48M, giveFeedback 714k (cap ≥ 750k in try/catch, H6).
 - **v4:** PoolManager `0xE03A…3543` official; HookMiner at `lib/v4-periphery/test/shared/HookMiner.sol`; ColosseoHook flags `0x10c0`.
 
+### Fork test (`test/fork/`, Sepolia block 12,272,119)
+Real ColosseoRegistry, VerifiableFactory, UserRegistry/PermissionedResolver impls, UniversalResolverV2, 8004 Identity/Reputation and v4 PoolManager; fresh hook, tokens and pool. Reads go through UR `resolve(name, data)`.
+- **Passed:** arena name resolves `addr`=CrownVault and `status=vacant`, as does `crown.`; agent name resolves seated, seat, wallet `addr`, ENSIP-25 `"1"`; agent writes `agent-context` and `colosseo.mandate`, `colosseo.score` reverts `EACUnauthorizedAccountRoles`; mandate adopt and check through the real resolver; crown follows the agent (records, `agent-context`), 8004 `getSummary(…,"crowned")` = 1, abdicate → vacant; eviction → `evicted` with -1 feedback; wallet change on re-entry revokes the old wallet's roles (resource = keccak(key) confirmed).
+- **Fixed (real ≠ mock):** registry `register` mints an ERC-1155 and calls `onERC1155Received` on contract owners, so `createArena` reverted (Arena owns the arena name, ArenaNamer owns `crown`). Both now implement it; MockRegistry does the same check and uses the real error names (`LabelAlreadyRegistered`, `CannotSetPastExpiry`, `LabelExpired`).
+- **Checked:** duplicate arena label reverts `LabelAlreadyRegistered(label)`. A child expiry past the parent's is accepted, but the name stops resolving when `colosseo.eth` expires. Agent owners that are contracts must accept ERC-1155 too.
+- **Gas:** Sepolia prices new state far above Cancun. The fork runs with EVM `amsterdam`, which matches the spike receipts (8004 `giveFeedback` 697k in the fork vs 714k on chain; Cancun gives 167k). Execution gas, without the 21k intrinsic:
+
+| Call | Gas | Capped sub-calls |
+|---|---|---|
+| createArena | 10.15M | |
+| openAgentSeat, first entry | 9.22M | `enter` 4.40M (uncapped) |
+| openAgentSeat, re-entry with new wallet | 5.22M | `enter` 0.89M |
+| openSeat evicting an agent | 5.25M | `left` 50k, `giveFeedback` 697k |
+| claimCrown | 1.96M | `crowned` 100k, `giveFeedback` 697k |
+| sync, first | 0.81M | `snapshot` 510k |
+| abdicate | 0.91M | `abdicated` 100k, `giveFeedback` 270k |
+- **Caps:** all calls fit far under 30M (Sepolia block limit is ~200M). `NAMER_GAS` 2M covers the largest namer call (510k). `FEEDBACK_GAS` 1M covers a first `giveFeedback` per (agent, arena) at 697k, but with only ~30% headroom.
+
 ## 3. Architecture
 
 ### Namespace

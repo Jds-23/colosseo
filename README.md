@@ -14,12 +14,12 @@ Curators compete for the right to steer a pooled Uniswap v4 LP vault. Each curat
 - `src/FollowVault.sol`: an LP vault that backs one agent. Permissionless `sync` mirrors the agent's seat, and parks at full range when the agent is unseated or silent.
 - `src/libraries/MandateLib.sol`: an agent's mandate, read by the Arena from the agent's ENS data record `colosseo.mandate`, adopted with a delay and checked on every rebalance of that agent's seat.
 - `src/ArenaNamer.sol`: one per arena, implements `IArenaNamer` (an `IAgentDirectory` plus the Arena's hooks) on ENSv2. Registers `<label>.<arena>` per ERC-8004 agent with its own PermissionedResolver: the namer writes `colosseo.*`, `addr` and the ENSIP-25 key, the agent wallet gets setter roles for `agent-context`, `agent-endpoint[mcp]`, `avatar`, `description` and `colosseo.mandate`. `crown.<arena>` points at the champion's resolver, or a vacant one.
-- `src/interfaces/IAgentDirectory.sol`: agentId to owner, resolver, node and DNS-encoded name. The Arena reads records through the resolver's `resolve(name, data)`, the only read path on an ENSv2 PermissionedResolver. ENSv2 and ERC-8004 are mocked in tests; the remaining integration is planned in [docs/ENS-and-Agentic.md](docs/ENS-and-Agentic.md).
+- `src/interfaces/IAgentDirectory.sol`: agentId to owner, resolver, node and DNS-encoded name. The Arena reads records through the resolver's `resolve(name, data)`, the only read path on an ENSv2 PermissionedResolver. ENSv2 and ERC-8004 are mocked in unit tests; `test/fork/` runs the same flows against the real Sepolia contracts. The remaining integration is planned in [docs/ENS-and-Agentic.md](docs/ENS-and-Agentic.md).
 - `sims/`: the Python model behind the spec's parameters.
 
 ## Contract sizes
 
-Runtime bytes (EIP-170 limit 24,576): FollowVault 21,225, Seat 20,004, CrownVault 19,089, Vault 17,886, Arena 17,398, Accountant 16,654, ColosseoHook 15,888, ArenaNamer 11,654, ArenaFactory 11,430, Scorer 8,047.
+Runtime bytes (EIP-170 limit 24,576): FollowVault 21,225, Seat 20,004, CrownVault 19,089, Vault 17,886, Arena 17,563, Accountant 16,654, ColosseoHook 15,888, ArenaNamer 11,866, ArenaFactory 11,430, Scorer 8,047.
 
 ## Build and test
 
@@ -30,3 +30,9 @@ forge test
 ```
 
 Some LvrMath tests call `python3` through ffi (`script/ref/lvr_ref.py`, standard library only).
+
+Fork tests run against the real ENSv2, ERC-8004 and v4 PoolManager on Ethereum Sepolia. They skip when `SEPOLIA_RPC_URL` is unset (forge also reads it from `.env`). The fork is pinned to block 12,272,119; override with `SEPOLIA_FORK_BLOCK`.
+
+```shell
+SEPOLIA_RPC_URL=<rpc> forge test --match-path 'test/fork/*' -vv
+```

@@ -106,7 +106,7 @@ contract FactoryENSTest is FactoryBase {
 
     function test_duplicateLabel_reverts() public {
         PoolKey memory k2 = _pool2();
-        vm.expectRevert(abi.encodeWithSelector(MockRegistry.NameAlreadyRegistered.selector, "eth-usdc"));
+        vm.expectRevert(abi.encodeWithSelector(MockRegistry.LabelAlreadyRegistered.selector, "eth-usdc"));
         factory.createArena(k2, _params(), W, 50, 50, "eth-usdc");
     }
 

@@ -110,6 +110,20 @@ contract MockENSTest is Test {
         assertEq(reg.findOwner("kestrel"), AGENT);
     }
 
+    function test_registry_contractOwnerMustAcceptToken() public {
+        uint64 exp = uint64(block.timestamp + 365 days);
+        vm.startPrank(NAMER);
+        vm.expectRevert(abi.encodeWithSelector(MockRegistry.ERC1155InvalidReceiver.selector, address(res)));
+        reg.register("kestrel", address(res), address(0), address(0), 0, exp);
+        reg.register("kestrel", address(this), address(0), address(0), 0, exp);
+        vm.stopPrank();
+        assertEq(reg.findOwner("kestrel"), address(this));
+    }
+
+    function onERC1155Received(address, address, uint256, uint256, bytes calldata) external pure returns (bytes4) {
+        return this.onERC1155Received.selector;
+    }
+
     function test_invalidRoleBitmap_reverts() public {
         RoleGrant[] memory g = new RoleGrant[](1);
         g[0] = RoleGrant(NAMER, type(uint256).max);

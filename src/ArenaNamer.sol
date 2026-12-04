@@ -109,6 +109,10 @@ contract ArenaNamer is IArenaNamer {
         return agents[agentId].wallet;
     }
 
+    function onERC1155Received(address, address, uint256, uint256, bytes calldata) external pure returns (bytes4) {
+        return this.onERC1155Received.selector;
+    }
+
     function enter(uint256 agentId, string calldata label, address wallet, address seat) external {
         _onlyArena();
         Agent storage a = agents[agentId];

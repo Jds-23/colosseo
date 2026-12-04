@@ -66,7 +66,13 @@ abstract contract FactoryBase is Test, Deployers {
         deployMintAndApprove2Currencies();
         identity = new MockIdentity();
         reputation = new MockReputation(identity);
-        ArenaFactory.Ens memory ens = _ens();
+        _deployFactory(_ens());
+        colosseo.grantRootRoles(RegistryRoles.REGISTRAR, address(factory));
+        vm.warp(1_700_000_123);
+        _initPool();
+    }
+
+    function _deployFactory(ArenaFactory.Ens memory ens) internal {
         address predicted = vm.computeCreateAddress(address(this), vm.getNonce(address(this)) + 7);
         address target = address(HookParams.FLAGS ^ (0x4444 << 144));
         deployCodeTo("ColosseoHook.sol:ColosseoHook", HookParams.args(manager, predicted), target);
@@ -79,8 +85,9 @@ abstract contract FactoryBase is Test, Deployers {
         scorerImpl = new Scorer(hook);
         factory = new ArenaFactory(arenaImpl, cvImpl, fvImpl, scorerImpl, ens);
         assertEq(address(factory), predicted);
-        colosseo.grantRootRoles(RegistryRoles.REGISTRAR, address(factory));
-        vm.warp(1_700_000_123);
+    }
+
+    function _initPool() internal {
         (key,) = initPool(currency0, currency1, IHooks(address(hook)), 500, SQRT_PRICE_1_1);
         id = key.toId();
         modifyLiquidityRouter.modifyLiquidity(
