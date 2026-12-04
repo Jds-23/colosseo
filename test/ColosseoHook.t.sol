@@ -347,6 +347,18 @@ contract ColosseoHookTest is Test, Deployers {
         assertGt(fg1L, 0);
     }
 
+    function testFuzz_meter_matchesReference(uint256 seed) public {
+        uint256 n = bound(seed % 1000, 5, 25);
+        for (uint256 i; i < n; i++) {
+            seed = uint256(keccak256(abi.encode(seed, i)));
+            uint32 dt = uint32(seed % 1500);
+            int256 amt = int256((seed >> 32) % 2e20) - 1e20;
+            if ((seed >> 128) % 5 == 0) amt = 0;
+            _step(dt, amt);
+        }
+        _assertMatchesReference();
+    }
+
     function test_meanCrossesRegisteredTick_insideStops() public {
         _step(5, -1e21);
         (, int24 t,,) = manager.getSlot0(id);
