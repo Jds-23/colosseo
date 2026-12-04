@@ -7,6 +7,7 @@ import {TickMath} from "v4-core/src/libraries/TickMath.sol";
 import {Seat} from "../src/Seat.sol";
 import {Scorer, IValued} from "../src/Scorer.sol";
 import {ArenaBase} from "./utils/ArenaBase.sol";
+import {ScorerHarness} from "./utils/ScorerHarness.sol";
 
 contract ScorerTest is ArenaBase {
     function _alignSlot() internal {
@@ -23,9 +24,9 @@ contract ScorerTest is ArenaBase {
         assertEq(scorer.arena(), address(arena));
         assertEq(scorer.ringSize(), N / W + 2);
         vm.expectRevert(Scorer.AlreadyInitialized.selector);
-        scorer.initialize(address(this), id, IValued(address(vault)), S, W, N);
+        scorer.initialize(address(this), key, IValued(address(vault)), S, W, N);
         vm.expectRevert(Scorer.AlreadyInitialized.selector);
-        scorerImpl.initialize(address(this), id, IValued(address(vault)), S, W, N);
+        scorerImpl.initialize(address(this), key, IValued(address(vault)), S, W, N);
     }
 
     function test_resync_onlyArena() public {
@@ -65,7 +66,7 @@ contract ScorerTest is ArenaBase {
             swap(key, i % 2 == 0, -1e20, "");
             _pokeAll(ss);
         }
-        assertGt(_i(out) > 0 ? _i(out) : -_i(out), 1e14, "bench moved");
+        assertGt(_i(out) > 0 ? _i(out) : -_i(out), 1e13, "bench moved");
         assertApproxEqAbs(_i(full), 0, 1e9);
     }
 
@@ -190,6 +191,61 @@ contract ScorerTest is ArenaBase {
         (int256 s,, bool ok) = scorer.scoreN(address(a), address(0));
         assertTrue(ok);
         assertEq(s, _i(a) - i0);
+    }
+
+    function test_cut_overlap() public {
+        ScorerHarness h = new ScorerHarness(hook);
+        uint128 lV = 1e21;
+        assertEq(h.cut(lV, -1000, 1000, -1000, 1000), lV);
+        assertEq(h.cut(lV, -1000, 1000, 5000, 7000), 0);
+        assertEq(h.cut(lV, -1000, 1000, 1000, 3000), 0);
+        assertEq(h.cut(lV, -1000, 1000, -500, 1500), lV * 3 / 4);
+        assertEq(h.cut(lV, -1000, 1000, -500, 500), lV);
+        assertEq(h.cut(lV, -1000, 1000, -4000, 4000), lV / 4);
+    }
+
+    function _vaultAt(Seat crowned, Seat[] memory ss) internal returns (int256[] memory r) {
+        uint256 snap = vm.snapshotState();
+        arena.crown(address(crowned), none);
+        _slots(ss, 4, 4e19);
+        r = new int256[](ss.length);
+        for (uint256 i; i < ss.length; i++) {
+            r[i] = _i(ss[i]);
+        }
+        vm.revertToState(snap);
+    }
+
+    function test_leader_notDoubleDiluted() public {
+        Seat a = _openFunded(A, -1000, 1000);
+        Seat p = _openFunded(B, -500, 1500);
+        Seat out = _openFunded(C, 5000, 7000);
+        Seat[] memory ss = new Seat[](3);
+        ss[0] = a;
+        ss[1] = p;
+        ss[2] = out;
+        _pokeAll(ss);
+        int256[] memory inR = _vaultAt(a, ss);
+        int256[] memory away = _vaultAt(out, ss);
+        int256 lead = inR[0] - inR[2];
+        int256 ref = away[0] - away[2];
+        assertGt(ref, 1e15);
+        assertApproxEqRel(lead, ref, 0.005e18, "leader");
+        int256 part = inR[1] - inR[2];
+        int256 partRef = away[1] - away[2];
+        assertLt(part, partRef, "partial");
+        assertGt(part, partRef * 90 / 100, "partial bound");
+    }
+
+    function test_fullRange_scoresZero_vaultNarrow() public {
+        int24 ts = key.tickSpacing;
+        Seat full = _openFunded(A, TickMath.minUsableTick(ts), TickMath.maxUsableTick(ts));
+        Seat a = _openFunded(B, -1000, 1000);
+        Seat[] memory ss = _two(full, a);
+        _pokeAll(ss);
+        arena.crown(address(a), none);
+        _slots(ss, 4, 6e19);
+        assertGt(_i(a), 1e15);
+        assertApproxEqAbs(_i(full), 0, 1e9);
     }
 
     function test_gas_poke() public {

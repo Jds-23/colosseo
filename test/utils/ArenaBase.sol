@@ -81,7 +81,7 @@ abstract contract ArenaBase is Test, Deployers {
         vault.initialize(TickMath.minUsableTick(key.tickSpacing), TickMath.maxUsableTick(key.tickSpacing));
         gate.setRegistrar(address(vault), true);
         scorer = Scorer(LibClone.clone(address(scorerImpl)));
-        scorer.initialize(address(arena), id, IValued(address(vault)), S, W, N);
+        scorer.initialize(address(arena), key, IValued(address(vault)), S, W, N);
         arena.initialize(
             key,
             vault,

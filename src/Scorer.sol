@@ -3,7 +3,9 @@ pragma solidity ^0.8.26;
 
 import {FullMath} from "v4-core/src/libraries/FullMath.sol";
 import {FixedPoint128} from "v4-core/src/libraries/FixedPoint128.sol";
-import {PoolId} from "v4-core/src/types/PoolId.sol";
+import {TickMath} from "v4-core/src/libraries/TickMath.sol";
+import {PoolKey} from "v4-core/src/types/PoolKey.sol";
+import {PoolId, PoolIdLibrary} from "v4-core/src/types/PoolId.sol";
 
 import {ColosseoHook} from "./ColosseoHook.sol";
 import {Seat} from "./Seat.sol";
@@ -12,9 +14,14 @@ import {ScoreMath} from "./libraries/ScoreMath.sol";
 
 interface IValued {
     function totalValue() external view returns (uint256);
+    function liquidity() external view returns (uint128);
+    function tickLower() external view returns (int24);
+    function tickUpper() external view returns (int24);
 }
 
 contract Scorer {
+    using PoolIdLibrary for PoolKey;
+
     error AlreadyInitialized();
     error NotArena();
 
@@ -44,6 +51,7 @@ contract Scorer {
     uint32 public slot;
     uint32 public window;
     uint32 public ringSize;
+    int24 public tickSpacing;
     bool internal initialized;
 
     mapping(address => Book) public books;
@@ -56,7 +64,7 @@ contract Scorer {
 
     function initialize(
         address _arena,
-        PoolId _id,
+        PoolKey calldata _key,
         IValued _crownVault,
         uint256 _seatSize,
         uint32 _slot,
@@ -65,7 +73,8 @@ contract Scorer {
         if (initialized) revert AlreadyInitialized();
         initialized = true;
         arena = _arena;
-        id = _id;
+        id = _key.toId();
+        tickSpacing = _key.tickSpacing;
         crownVault = _crownVault;
         seatSize = _seatSize;
         slot = _slot;
@@ -142,16 +151,17 @@ contract Scorer {
         uint256 value = s.totalValue();
         (uint160 sHat,) = hook.closeState(id);
         uint128 lB = VaultMath.fullRangeLiquidity(value, sHat);
+        (uint256 cutSeat, uint256 cutBench) = _cuts(s);
         int256 netSeat;
         int256 netBench;
         unchecked {
             netSeat = ScoreMath.net(
-                ScoreMath.feesCf(a.fee - b.fee, a.perL - b.perL, l, _x(l, v)),
+                ScoreMath.feesCf(a.fee - b.fee, a.perL - b.perL, l, _x(l, v, cutSeat)),
                 FullMath.mulDivRoundingUp(l, a.lvr - b.lvr, FixedPoint128.Q128),
                 FullMath.mulDivRoundingUp(a.cost - b.cost, s.totalSupply(), FixedPoint128.Q128)
             );
             netBench = ScoreMath.net(
-                ScoreMath.feesCf(a.feeG - b.feeG, a.perLG - b.perLG, lB, _x(lB, v)),
+                ScoreMath.feesCf(a.feeG - b.feeG, a.perLG - b.perLG, lB, _x(lB, v, cutBench)),
                 FullMath.mulDivRoundingUp(lB, a.lvrG - b.lvrG, FixedPoint128.Q128),
                 0
             );
@@ -159,8 +169,27 @@ contract Scorer {
         a.i = b.i + ScoreMath.step(netSeat, netBench, value);
     }
 
-    function _x(uint128 l, uint256 v) internal view returns (uint128) {
+    function _x(uint128 l, uint256 v, uint256 cut) internal view returns (uint128) {
         uint256 x = FullMath.mulDiv(l, v, seatSize);
+        x = x > cut ? x - cut : 0;
         return x > type(uint128).max ? type(uint128).max : uint128(x);
+    }
+
+    function _cuts(Seat s) internal view returns (uint256 cutSeat, uint256 cutBench) {
+        IValued c = crownVault;
+        uint128 lV = c.liquidity();
+        if (lV == 0) return (0, 0);
+        int24 vlo = c.tickLower();
+        int24 vhi = c.tickUpper();
+        int24 ts = tickSpacing;
+        cutSeat = _cut(lV, vlo, vhi, s.tickLower(), s.tickUpper());
+        cutBench = _cut(lV, vlo, vhi, TickMath.minUsableTick(ts), TickMath.maxUsableTick(ts));
+    }
+
+    function _cut(uint128 lV, int24 vlo, int24 vhi, int24 lo, int24 hi) internal pure returns (uint256) {
+        int24 a = lo > vlo ? lo : vlo;
+        int24 b = hi < vhi ? hi : vhi;
+        if (b <= a) return 0;
+        return FullMath.mulDiv(lV, uint24(b - a), uint24(hi - lo));
     }
 }
