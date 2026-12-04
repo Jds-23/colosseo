@@ -8,15 +8,25 @@ import {ColosseoHook} from "./ColosseoHook.sol";
 import {Accountant} from "./Accountant.sol";
 import {Vault} from "./Vault.sol";
 
+interface ISeatArena {
+    function seatSize() external view returns (uint256);
+    function leaderSeat() external view returns (address);
+}
+
 contract Seat is Vault {
     error PerfNotZero();
     error AlreadyFunded();
     error SeatTooNarrow();
+    error SeatTooSmall(uint256 value, uint256 size);
     error RebalanceTooSoon(uint256 next);
+    error NotArena();
+    error IsLeader();
 
     int24 public constant MIN_HALF_WIDTH = 100;
 
     uint64 public lastRebalance;
+    uint64 public fundedAt;
+    address public arena;
 
     constructor(IPoolManager _poolManager, ColosseoHook _hook, Accountant _accountantImpl)
         Vault(_poolManager, _hook, _accountantImpl)
@@ -26,6 +36,7 @@ contract Seat is Vault {
         if (perfBps() != 0) revert PerfNotZero();
         _requireWidth(_tickLower, _tickUpper);
         super.initialize(_tickLower, _tickUpper);
+        arena = msg.sender;
     }
 
     function deposit(uint256 amount0Max, uint256 amount1Max, uint256 minShares)
@@ -34,8 +45,21 @@ contract Seat is Vault {
         returns (uint256 shares)
     {
         if (msg.sender != curator()) revert NotCurator();
-        if (totalSupply != 0) revert AlreadyFunded();
+        if (fundedAt != 0) revert AlreadyFunded();
         shares = super.deposit(amount0Max, amount1Max, minShares);
+        uint256 size = ISeatArena(arena).seatSize();
+        if (shares < size) revert SeatTooSmall(shares, size);
+        fundedAt = uint64(block.timestamp);
+    }
+
+    function withdraw(uint256 shares, address to) public override returns (uint256, uint256) {
+        _requireNotLeader();
+        return super.withdraw(shares, to);
+    }
+
+    function emergencyWithdraw(uint256 shares, address to) public override returns (uint256, uint256) {
+        _requireNotLeader();
+        return super.emergencyWithdraw(shares, to);
     }
 
     function rebalance(int24 lo, int24 hi, SwapParams calldata swap) public override returns (uint256 cost) {
@@ -44,6 +68,14 @@ contract Seat is Vault {
         if (block.timestamp < next) revert RebalanceTooSoon(next);
         lastRebalance = uint64(block.timestamp);
         cost = super.rebalance(lo, hi, swap);
+    }
+
+    function _authRebalance() internal view override {
+        if (msg.sender != arena) revert NotArena();
+    }
+
+    function _requireNotLeader() internal view {
+        if (ISeatArena(arena).leaderSeat() == address(this)) revert IsLeader();
     }
 
     function _requireWidth(int24 lo, int24 hi) internal pure {

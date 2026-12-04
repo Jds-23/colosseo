@@ -165,13 +165,13 @@ contract Vault is ERC20, IUnlockCallback {
         );
     }
 
-    function withdraw(uint256 shares, address to) external returns (uint256 amount0, uint256 amount1) {
+    function withdraw(uint256 shares, address to) public virtual returns (uint256 amount0, uint256 amount1) {
         (amount0, amount1) = abi.decode(
             poolManager.unlock(abi.encode(WITHDRAW, abi.encode(msg.sender, shares, to))), (uint256, uint256)
         );
     }
 
-    function emergencyWithdraw(uint256 shares, address to) external returns (uint256 amount0, uint256 amount1) {
+    function emergencyWithdraw(uint256 shares, address to) public virtual returns (uint256 amount0, uint256 amount1) {
         (amount0, amount1) = abi.decode(
             poolManager.unlock(abi.encode(EMERGENCY, abi.encode(msg.sender, shares, to))), (uint256, uint256)
         );

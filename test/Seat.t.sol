@@ -38,6 +38,9 @@ contract SeatTest is Test, Deployers {
     address constant CURATOR = address(0xC0FFEE);
     address constant ALICE = address(0xA11CE);
 
+    uint256 public seatSize;
+    address public leaderSeat;
+
     function setUp() public {
         deployFreshManagerAndRouters();
         deployMintAndApprove2Currencies();
@@ -91,7 +94,6 @@ contract SeatTest is Test, Deployers {
 
     function _rebalance(int24 lo, int24 hi) internal returns (uint256 cost) {
         SwapParams memory sp;
-        vm.prank(CURATOR);
         cost = seat.rebalance(lo, hi, sp);
     }
 
@@ -160,7 +162,6 @@ contract SeatTest is Test, Deployers {
         _deposit(CURATOR);
         _step(W, 0);
         SwapParams memory sp;
-        vm.prank(CURATOR);
         vm.expectRevert(Seat.SeatTooNarrow.selector);
         seat.rebalance(-100, 90, sp);
     }
@@ -172,7 +173,6 @@ contract SeatTest is Test, Deployers {
         uint256 next = block.timestamp + W;
         _step(W - 1, 0);
         SwapParams memory sp;
-        vm.prank(CURATOR);
         vm.expectRevert(abi.encodeWithSelector(Seat.RebalanceTooSoon.selector, next));
         seat.rebalance(LO, HI, sp);
     }

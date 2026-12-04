@@ -16,6 +16,10 @@ library HookParams {
         return abi.encode(manager, WINDOW_LOW, WINDOW_HIGH, MIN_HOLD_FLOOR, ADMIN);
     }
 
+    function args(IPoolManager manager, address admin) internal pure returns (bytes memory) {
+        return abi.encode(manager, WINDOW_LOW, WINDOW_HIGH, MIN_HOLD_FLOOR, admin);
+    }
+
     function args(IPoolManager manager, uint32 windowLow, uint32 windowHigh, uint32 minHoldFloor)
         internal
         pure
