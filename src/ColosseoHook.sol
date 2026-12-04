@@ -70,6 +70,8 @@ contract ColosseoHook is IHooks {
         uint256 lvrOutsideX128;
         uint64 secondsOutside;
         uint32 refs;
+        uint256 rawFeeOutside;
+        uint256 rawFeePerLOutsideX128;
     }
 
     struct Growth {
@@ -197,7 +199,7 @@ contract ColosseoHook is IHooks {
             packed := tload(slot)
         }
         uint128 startL = uint128(packed);
-        (,, uint24 protocolFee,) = poolManager.getSlot0(id);
+        (, int24 tick, uint24 protocolFee,) = poolManager.getSlot0(id);
         uint256 fee = _lpFee(id, key.fee, params.zeroForOne, delta, protocolFee);
         if (fee != 0 && startL != 0) {
             RawFee storage r = rawFee[id];
@@ -206,6 +208,7 @@ contract ColosseoHook is IHooks {
                 r.rawFeePerLGlobalX128 += (fee << 128) / startL;
             }
         }
+        _crossRegistered(id, key.tickSpacing, int24(uint24(packed >> 128)), tick, true);
         return (IHooks.afterSwap.selector, 0);
     }
 
@@ -297,7 +300,7 @@ contract ColosseoHook is IHooks {
         }
         g.secondsGlobal += W;
 
-        _crossRegistered(id, tickSpacing, LvrMath.floorTick(prevQ8), LvrMath.floorTick(newQ8));
+        _crossRegistered(id, tickSpacing, LvrMath.floorTick(prevQ8), LvrMath.floorTick(newQ8), false);
 
         Bench storage b = _accrueFees(id, c.lastMeanSqrtPX96);
         unchecked {
@@ -337,16 +340,15 @@ contract ColosseoHook is IHooks {
         return r > type(uint96).max ? type(uint96).max : uint96(r);
     }
 
-    function _crossRegistered(PoolId id, int24 tickSpacing, int24 tPrev, int24 tNew) internal {
+    function _crossRegistered(PoolId id, int24 tickSpacing, int24 tPrev, int24 tNew, bool fees) internal {
         if (tNew == tPrev) return;
         mapping(int16 => uint256) storage bm = regBitmap[id];
-        Growth memory g = growth[id];
         if (tNew > tPrev) {
             int24 cur = tPrev;
             while (true) {
                 (int24 next, bool init) = bm.nextInitializedTickWithinOneWord(cur, tickSpacing, false);
                 if (next > tNew) break;
-                if (init) _cross(id, next, g);
+                if (init) _cross(id, next, fees);
                 cur = next;
                 if (cur >= TickMath.MAX_TICK) break;
             }
@@ -355,18 +357,25 @@ contract ColosseoHook is IHooks {
             while (true) {
                 (int24 next, bool init) = bm.nextInitializedTickWithinOneWord(cur, tickSpacing, true);
                 if (next <= tNew) break;
-                if (init) _cross(id, next, g);
+                if (init) _cross(id, next, fees);
                 cur = next - 1;
                 if (cur <= TickMath.MIN_TICK) break;
             }
         }
     }
 
-    function _cross(PoolId id, int24 t, Growth memory g) internal {
+    function _cross(PoolId id, int24 t, bool fees) internal {
         TickOut storage o = ticks[id][t];
         unchecked {
-            o.lvrOutsideX128 = g.lvrGlobalX128 + 2 - o.lvrOutsideX128;
-            o.secondsOutside = g.secondsGlobal - o.secondsOutside;
+            if (fees) {
+                RawFee memory f = rawFee[id];
+                o.rawFeeOutside = f.rawFeeGlobal - o.rawFeeOutside;
+                o.rawFeePerLOutsideX128 = f.rawFeePerLGlobalX128 - o.rawFeePerLOutsideX128;
+            } else {
+                Growth memory g = growth[id];
+                o.lvrOutsideX128 = g.lvrGlobalX128 + 2 - o.lvrOutsideX128;
+                o.secondsOutside = g.secondsGlobal - o.secondsOutside;
+            }
         }
     }
 
@@ -382,6 +391,12 @@ contract ColosseoHook is IHooks {
             }
             unchecked {
                 o.lvrOutsideX128 = lvrOut + 1;
+            }
+            (, int24 tick,,) = poolManager.getSlot0(id);
+            if (t <= tick) {
+                RawFee memory f = rawFee[id];
+                o.rawFeeOutside = f.rawFeeGlobal;
+                o.rawFeePerLOutsideX128 = f.rawFeePerLGlobalX128;
             }
         }
         o.refs += 1;
@@ -435,6 +450,41 @@ contract ColosseoHook is IHooks {
                 lvrInsideX128 = g.lvrGlobalX128 - a.lvrOutsideX128 - b.lvrOutsideX128 + 2;
                 secondsInside = g.secondsGlobal - a.secondsOutside - b.secondsOutside;
             }
+        }
+    }
+
+    function rawFeeInside(PoolId id, int24 lo, int24 hi) external view returns (uint256) {
+        (TickOut memory a, TickOut memory b, int24 cur) = _registeredPair(id, lo, hi);
+        return _insideLive(cur, lo, hi, rawFee[id].rawFeeGlobal, a.rawFeeOutside, b.rawFeeOutside);
+    }
+
+    function rawFeePerLInside(PoolId id, int24 lo, int24 hi) external view returns (uint256) {
+        (TickOut memory a, TickOut memory b, int24 cur) = _registeredPair(id, lo, hi);
+        return
+            _insideLive(cur, lo, hi, rawFee[id].rawFeePerLGlobalX128, a.rawFeePerLOutsideX128, b.rawFeePerLOutsideX128);
+    }
+
+    function _registeredPair(PoolId id, int24 lo, int24 hi)
+        internal
+        view
+        returns (TickOut memory a, TickOut memory b, int24 cur)
+    {
+        a = ticks[id][lo];
+        b = ticks[id][hi];
+        if (a.refs == 0) revert NotRegistered(lo);
+        if (b.refs == 0) revert NotRegistered(hi);
+        (, cur,,) = poolManager.getSlot0(id);
+    }
+
+    function _insideLive(int24 cur, int24 lo, int24 hi, uint256 global, uint256 aOut, uint256 bOut)
+        internal
+        pure
+        returns (uint256)
+    {
+        unchecked {
+            if (cur < lo) return aOut - bOut;
+            if (cur >= hi) return bOut - aOut;
+            return global - aOut - bOut;
         }
     }
 

@@ -10,6 +10,7 @@ import {PoolKey} from "v4-core/src/types/PoolKey.sol";
 import {PoolId, PoolIdLibrary} from "v4-core/src/types/PoolId.sol";
 import {ModifyLiquidityParams, SwapParams} from "v4-core/src/types/PoolOperation.sol";
 import {BalanceDelta} from "v4-core/src/types/BalanceDelta.sol";
+import {PoolSwapTest} from "v4-core/src/test/PoolSwapTest.sol";
 
 import {LPFeeLibrary} from "v4-core/src/libraries/LPFeeLibrary.sol";
 import {TickMath} from "v4-core/src/libraries/TickMath.sol";
@@ -406,21 +407,21 @@ contract ColosseoHookTest is Test, Deployers {
     }
 
     function test_registration_refcount_and_deregister() public {
-        (,, uint32 refs) = hook.ticks(id, LO);
+        (,, uint32 refs,,) = hook.ticks(id, LO);
         assertEq(refs, 1);
 
         vm.expectEmit(true, false, false, true, address(hook));
         emit ColosseoHook.RangeRegistered(id, LO, 3000);
         hook.register(key, LO, 3000);
-        (,, refs) = hook.ticks(id, LO);
+        (,, refs,,) = hook.ticks(id, LO);
         assertEq(refs, 2);
 
         vm.expectEmit(true, false, false, true, address(hook));
         emit ColosseoHook.RangeDeregistered(id, LO, HI);
         hook.deregister(key, LO, HI);
-        (,, refs) = hook.ticks(id, LO);
+        (,, refs,,) = hook.ticks(id, LO);
         assertEq(refs, 1);
-        (,, refs) = hook.ticks(id, HI);
+        (,, refs,,) = hook.ticks(id, HI);
         assertEq(refs, 0);
         vm.expectRevert(abi.encodeWithSelector(ColosseoHook.NotRegistered.selector, HI));
         hook.lvrGrowthInside(id, LO, HI);
@@ -504,5 +505,146 @@ contract ColosseoHookTest is Test, Deployers {
         (uint256 raw, uint256 perL) = hook.rawFee(kid);
         assertEq(raw, 0);
         assertEq(perL, 0);
+    }
+
+    function _rawSwap(bool zeroForOne, int256 amountIn) internal returns (uint256 fee, uint256 feePerL) {
+        (uint256 g, uint256 gl) = hook.rawFee(id);
+        swap(key, zeroForOne, -amountIn, "");
+        (uint256 g2, uint256 gl2) = hook.rawFee(id);
+        fee = g2 - g;
+        feePerL = gl2 - gl;
+    }
+
+    function _tick() internal view returns (int24 t) {
+        (, t,,) = manager.getSlot0(id);
+    }
+
+    function test_rawFeeInside_inRangeCollectsAll() public {
+        hook.register(key, 2000, 3000);
+        hook.register(key, -3000, -2000);
+        _rawSwap(false, 1e18);
+        _rawSwap(true, 3e18);
+        assertGt(_tick(), LO);
+        assertLt(_tick(), HI);
+        (uint256 g, uint256 gl) = hook.rawFee(id);
+        assertGt(g, 0);
+        assertEq(hook.rawFeeInside(id, LO, HI), g);
+        assertEq(hook.rawFeePerLInside(id, LO, HI), gl);
+        assertEq(hook.rawFeeInside(id, 2000, 3000), 0);
+        assertEq(hook.rawFeePerLInside(id, 2000, 3000), 0);
+        assertEq(hook.rawFeeInside(id, -3000, -2000), 0);
+        assertEq(hook.rawFeePerLInside(id, -3000, -2000), 0);
+    }
+
+    function test_rawFeeInside_crossingSwapGoesToStartRange() public {
+        hook.register(key, HI, 3000);
+        (uint256 up, uint256 upL) = _rawSwap(false, 1e20);
+        assertGt(_tick(), HI);
+        assertLt(_tick(), 3000);
+        assertEq(hook.rawFeeInside(id, LO, HI), up);
+        assertEq(hook.rawFeePerLInside(id, LO, HI), upL);
+        assertEq(hook.rawFeeInside(id, HI, 3000), 0);
+
+        (uint256 small,) = _rawSwap(false, 1e18);
+        assertEq(hook.rawFeeInside(id, LO, HI), up);
+        assertEq(hook.rawFeeInside(id, HI, 3000), small);
+
+        (uint256 down,) = _rawSwap(true, 1e20);
+        assertLt(_tick(), HI);
+        assertGe(_tick(), LO);
+        assertEq(hook.rawFeeInside(id, LO, HI), up);
+        assertEq(hook.rawFeeInside(id, HI, 3000), small + down);
+
+        (uint256 last,) = _rawSwap(true, 1e18);
+        assertEq(hook.rawFeeInside(id, LO, HI), up + last);
+        assertEq(hook.rawFeeInside(id, HI, 3000), small + down);
+        (uint256 g,) = hook.rawFee(id);
+        assertEq(g, up + small + down + last);
+    }
+
+    function test_rawFeeInside_registerAfterSwapsStartsAtZero() public {
+        _rawSwap(false, 1e18);
+        _rawSwap(true, 5e18);
+        hook.register(key, -3000, 3000);
+        hook.register(key, -5000, -3000);
+        hook.register(key, 3000, 5000);
+        assertEq(hook.rawFeeInside(id, -3000, 3000), 0);
+        assertEq(hook.rawFeePerLInside(id, -3000, 3000), 0);
+        assertEq(hook.rawFeeInside(id, -5000, -3000), 0);
+        assertEq(hook.rawFeeInside(id, 3000, 5000), 0);
+        (uint256 f, uint256 fl) = _rawSwap(false, 2e18);
+        assertEq(hook.rawFeeInside(id, -3000, 3000), f);
+        assertEq(hook.rawFeePerLInside(id, -3000, 3000), fl);
+        assertEq(hook.rawFeeInside(id, -5000, -3000), 0);
+        assertEq(hook.rawFeeInside(id, 3000, 5000), 0);
+    }
+
+    function test_rawFeeInside_deregisterReregister() public {
+        (uint256 f1,) = _rawSwap(false, 1e18);
+        hook.register(key, LO, 3000);
+        assertEq(hook.rawFeeInside(id, LO, 3000), f1);
+        (uint256 f2,) = _rawSwap(true, 1e18);
+        assertEq(hook.rawFeeInside(id, LO, HI), f1 + f2);
+        assertEq(hook.rawFeeInside(id, LO, 3000), f1 + f2);
+
+        hook.deregister(key, LO, HI);
+        vm.expectRevert(abi.encodeWithSelector(ColosseoHook.NotRegistered.selector, HI));
+        hook.rawFeeInside(id, LO, HI);
+        vm.expectRevert(abi.encodeWithSelector(ColosseoHook.NotRegistered.selector, HI));
+        hook.rawFeePerLInside(id, LO, HI);
+        assertEq(hook.rawFeeInside(id, LO, 3000), f1 + f2);
+
+        (uint256 f3,) = _rawSwap(false, 1e18);
+        assertEq(hook.rawFeeInside(id, LO, 3000), f1 + f2 + f3);
+        hook.register(key, LO, HI);
+        uint256 base = hook.rawFeeInside(id, LO, HI);
+        uint256 baseL = hook.rawFeePerLInside(id, LO, HI);
+        (uint256 f4, uint256 f4L) = _rawSwap(true, 1e18);
+        assertEq(hook.rawFeeInside(id, LO, HI) - base, f4);
+        assertEq(hook.rawFeePerLInside(id, LO, HI) - baseL, f4L);
+        assertEq(hook.rawFeeInside(id, LO, 3000), f1 + f2 + f3 + f4);
+
+        hook.deregister(key, LO, HI);
+        hook.deregister(key, LO, 3000);
+        hook.register(key, LO, HI);
+        assertEq(hook.rawFeeInside(id, LO, HI), 0);
+        assertEq(hook.rawFeePerLInside(id, LO, HI), 0);
+    }
+
+    function test_rawFeeInside_zeroLiquiditySwapStillCrosses() public {
+        (key, id) = initPool(currency0, currency1, IHooks(address(hook)), 100, SQRT_PRICE_1_1);
+        modifyLiquidityRouter.modifyLiquidity(
+            key, ModifyLiquidityParams({tickLower: -400, tickUpper: 200, liquidityDelta: 1e21, salt: 0}), ""
+        );
+        modifyLiquidityRouter.modifyLiquidity(
+            key, ModifyLiquidityParams({tickLower: 600, tickUpper: 1200, liquidityDelta: 1e21, salt: 0}), ""
+        );
+        hook.register(key, -400, 500);
+        hook.register(key, 500, 1000);
+
+        (uint256 gBefore,) = hook.rawFee(id);
+        swapRouter.swap(
+            key,
+            SwapParams({
+                zeroForOne: false, amountSpecified: -1e24, sqrtPriceLimitX96: TickMath.getSqrtPriceAtTick(400)
+            }),
+            PoolSwapTest.TestSettings({takeClaims: false, settleUsingBurn: false}),
+            ""
+        );
+        (uint256 fA,) = hook.rawFee(id);
+        fA -= gBefore;
+        assertEq(_tick(), 400);
+        assertEq(manager.getLiquidity(id), 0);
+
+        (uint256 fB,) = _rawSwap(false, 1e18);
+        assertEq(fB, 0);
+        assertGt(_tick(), 600);
+        assertLt(_tick(), 1000);
+
+        (uint256 fC,) = _rawSwap(false, 1e18);
+        assertGt(fA, 0);
+        assertGt(fC, 0);
+        assertEq(hook.rawFeeInside(id, -400, 500), fA);
+        assertEq(hook.rawFeeInside(id, 500, 1000), fC);
     }
 }
