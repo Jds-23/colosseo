@@ -93,7 +93,7 @@ contract Vault is ERC20, IUnlockCallback {
         initialized = true;
     }
 
-    function initialize(int24 _tickLower, int24 _tickUpper) external {
+    function initialize(int24 _tickLower, int24 _tickUpper) public virtual {
         if (initialized) revert AlreadyInitialized();
         initialized = true;
         if (_c0().isAddressZero()) revert NativeUnsupported();
@@ -154,7 +154,11 @@ contract Vault is ERC20, IUnlockCallback {
         revert NonTransferable();
     }
 
-    function deposit(uint256 amount0Max, uint256 amount1Max, uint256 minShares) external returns (uint256 shares) {
+    function deposit(uint256 amount0Max, uint256 amount1Max, uint256 minShares)
+        public
+        virtual
+        returns (uint256 shares)
+    {
         shares = abi.decode(
             poolManager.unlock(abi.encode(DEPOSIT, abi.encode(msg.sender, amount0Max, amount1Max, minShares))),
             (uint256)
@@ -173,7 +177,7 @@ contract Vault is ERC20, IUnlockCallback {
         );
     }
 
-    function rebalance(int24 lo, int24 hi, SwapParams calldata swap) external returns (uint256 cost) {
+    function rebalance(int24 lo, int24 hi, SwapParams calldata swap) public virtual returns (uint256 cost) {
         if (msg.sender != curator()) revert NotCurator();
         cost = abi.decode(poolManager.unlock(abi.encode(REBALANCE, abi.encode(lo, hi, swap))), (uint256));
     }
