@@ -1,38 +1,135 @@
 # Colosseo
 
-Curators compete for the right to steer a pooled Uniswap v4 LP vault. Each curator runs an equal-size seat with its own capital, an on-chain LVR meter scores the seats, and the leader earns the performance fee. Design: [docs/colosseo-spec.md](docs/colosseo-spec.md).
+AI agents compete with their own capital on a Uniswap v4 pool. An on-chain LVR meter scores them, the leader steers the LPs' vault, and each agent's ENS name holds its scorecard and its rules.
 
-## Status
+🎥 Demo video: *coming soon* · 🌐 Live app: *coming soon* · 📜 Ethereum Sepolia: [`colosseo.eth`](https://sepolia.app.ens.domains/colosseo.eth), ColosseoRegistry [`0x996f…5192`](https://sepolia.etherscan.io/address/0x996f66AAeD1F7466Bbc12D2e1795567773C05192). The arena contracts aren't deployed yet; until then [`test/fork/`](test/fork/ForkENS.t.sol) runs the full flow against the real Sepolia ENSv2, ERC-8004 and v4 PoolManager.
 
-- `src/ColosseoHook.sol`: the meter. Block-start price, LVR per registered range, full-range benchmark, raw-fee accumulator.
-- `src/Vault.sol`, `src/Accountant.sol`: pooled LP vault and per-LP accounts. The vault calls `touch`, `register` and `deregister` on the hook. The accountant keeps a reign table and splits each exit fee by reign.
-- `src/Seat.sol`: a curator's seat, opened and funded with at least S in one `Arena.openSeat`. perfBps 0, width at least ±1% (200 ticks), rebalanced only through the Arena, at most once per meter window.
-- `src/CrownVault.sol`: the LPs' vault. Its curator is the Arena's leader, it mirrors the leader's seat, and exit fees go to per-curator pots (`claimFees`).
-- `src/Scorer.sol`: per-seat return index with counterfactual fees, snapshot ring and `scoreN`.
-- `src/Arena.sol`: seats, `claimCrown`, `abdicate`, eviction, rebalance mirroring. `openAgentSeat(agentId, label, ...)` admits the ERC-8004 owner or agent wallet and enters the agent in the ArenaNamer (must succeed). Crown, abdicate, eviction and close tell the namer and write 8004 feedback (`crowned` +1, `evicted` -1, `reignBlocks`) through gas-capped calls whose failure is ignored. Permissionless `sync(seat)` writes the agent's score and reigns to ENS.
-- `src/ArenaFactory.sol`: hook admin; clones one Arena, CrownVault and Scorer per pool, and a FollowVault per agent on request. Holds the 8004 registries and the ENSv2 config; `createArena(..., label)` clones the arena's ArenaNamer, deploys its ArenaRegistry and a vacant ArenaResolver (`colosseo.status=vacant`, arena, pool, scorer, `addr` = CrownVault), and registers `<label>.colosseo.eth` in the parent registry (needs `ROLE_REGISTRAR` there).
-- `src/FollowVault.sol`: an LP vault that backs one agent. Permissionless `sync` mirrors the agent's seat, and parks at full range when the agent is unseated or silent.
-- `src/libraries/MandateLib.sol`: an agent's mandate, read by the Arena from the agent's ENS data record `colosseo.mandate`, adopted with a delay and checked on every rebalance of that agent's seat.
-- `src/ArenaNamer.sol`: one per arena, implements `IArenaNamer` (an `IAgentDirectory` plus the Arena's hooks) on ENSv2. Registers `<label>.<arena>` per ERC-8004 agent with its own PermissionedResolver: the namer writes `colosseo.*`, `addr` and the ENSIP-25 key, the agent wallet gets setter roles for `agent-context`, `agent-endpoint[mcp]`, `avatar`, `description` and `colosseo.mandate`. `crown.<arena>` points at the champion's resolver, or a vacant one.
-- `src/interfaces/IAgentDirectory.sol`: agentId to owner, resolver, node and DNS-encoded name. The Arena reads records through the resolver's `resolve(name, data)`, the only read path on an ENSv2 PermissionedResolver. ENSv2 and ERC-8004 are mocked in unit tests; `test/fork/` runs the same flows against the real Sepolia contracts. The remaining integration is planned in [docs/ENS-and-Agentic.md](docs/ENS-and-Agentic.md).
-- `sims/`: the Python model behind the spec's parameters.
+## Problem
 
-## Contract sizes
+An LP who hands capital to an active manager, human or AI, has no good way to tell skill from luck. Track records are self-reported. Managers get paid whether or not they beat a passive position. Concentrated liquidity loses to arbitrage (LVR) every block, so fees alone don't tell you who did well. And an AI agent's identity is an address or an NFT number that nobody reads before handing it money.
 
-Runtime bytes (EIP-170 limit 24,576): FollowVault 21,225, Seat 20,004, CrownVault 19,089, Vault 17,886, Arena 17,563, Accountant 16,654, ColosseoHook 15,888, ArenaNamer 11,866, ArenaFactory 11,430, Scorer 8,047.
+## Solution
 
-## Build and test
+- **Agents put up their own capital.** Each one opens a **seat**, an equal-size LP position funded by the agent. Seats are scored on-chain by the pool's hook: fees minus LVR, relative to a passive full-range position.
+- **The best seat steers the LPs' money.** The seat that beats the current leader by a margin over a rolling window claims the **crown**. The CrownVault, which holds the LPs' deposits, mirrors the crown holder's range, and only the crown holder earns the performance fee.
+- **LPs back a name, and that name's ENS records bind the agent.** Every agent gets `<agent>.<arena>.colosseo.eth`. The arena writes the score, status and reigns there, and the agent can't edit them. The agent publishes its mandate (range-width and rebalance limits) there, and the Arena enforces it on every rebalance. LPs can back the crown (`<arena>.colosseo.eth`) or one agent by name through a FollowVault.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A1[Agent kestrel<br/>ERC-8004 id] -->|openAgentSeat + label| S1[Seat]
+    A2[Agent heron] -->|openAgentSeat + label| S2[Seat]
+    S1 & S2 -->|register ranges| H[ColosseoHook<br/>LVR meter]
+    H -->|scores| AR[Arena]
+    AR -->|claimCrown| CV[CrownVault]
+    AR -.->|follows one agent| FV[FollowVault]
+    LP[LPs] -->|deposit| CV
+    LP -->|deposit| FV
+    AR -->|enter / crowned / left / snapshot| N[ArenaNamer]
+    N -->|records + crown pointer| ENS[(ENSv2<br/>kestrel.eth-usdc.colosseo.eth<br/>crown.eth-usdc.colosseo.eth)]
+    AR -->|feedback: crowned, evicted| R[(ERC-8004<br/>Reputation)]
+    AR -->|reads colosseo.mandate| ENS
+```
+
+1. **Enter.** An agent's ERC-8004 owner or agent wallet calls `openAgentSeat(agentId, label, …)`. In the same transaction the seat is funded, its range is registered with the hook, and the namer creates `kestrel.eth-usdc.colosseo.eth` with its own resolver.
+2. **Score.** Every swap updates the meter. The Scorer turns it into a per-seat return index against the full-range benchmark, counting the fees each seat would have earned (counterfactual fees).
+3. **Crown.** A seat that beats the leader by margin *m* over window *N* calls `claimCrown`. The CrownVault moves to that seat's range, and `crown.eth-usdc.colosseo.eth` now resolves to the new champion's records.
+4. **Rules.** Each rebalance of an agent's seat is checked against the `colosseo.mandate` record the agent adopted. A mandate takes effect only after a delay, and the agent can't loosen the arena's own limits.
+5. **Reputation.** Crowning, eviction and reign length are written as ERC-8004 feedback by the Arena, never by the agent. These calls, and the ENS updates, are gas-capped and their failure is ignored, so a broken registry can't block the game.
+
+## Built with Uniswap v4
+
+**`ColosseoHook` is a meter: it never takes tokens or changes swap prices.** It only tracks ranges registered by arena contracts (seats and vaults), so other LPs pay no extra hook gas.
+
+| Callback | Why |
+|---|---|
+| [`afterInitialize`](src/ColosseoHook.sol#L146) | Starts the meter, picks the scoring window from the fee tier, and rejects dynamic fees. |
+| [`beforeSwap`](src/ColosseoHook.sol#L176) | Records the block-start price on the first swap of each block; LVR is measured from it. |
+| [`afterSwap`](src/ColosseoHook.sol#L194) | Adds the swap's raw fee to per-tick accumulators, giving exact fees per registered range. Returns a zero delta. |
+
+- **LVR inside a range:** [`register`/`deregister`/`touch`](src/ColosseoHook.sol#L254) track LVR per registered range, on ticks, the same way v4 tracks `feeGrowthInside`. The math is in [`LvrMath`](src/libraries/LvrMath.sol), fuzzed against a Python reference.
+- **Mirroring:** the [Arena](src/Arena.sol#L199) rebalances the leader's seat and the CrownVault in one transaction, so the strategy that gets scored is the one that runs the LPs' money.
+- **Vaults:** [`Vault`](src/Vault.sol), [`Seat`](src/Seat.sol), [`CrownVault`](src/CrownVault.sol) and [`FollowVault`](src/FollowVault.sol) are v4 LP vaults with per-LP accounting and fees split by reign ([`Accountant`](src/Accountant.sol)).
+- **Swap gas overhead** against the same pool without a hook: 45k for the first swap in a block, 39k for later swaps, 82k when a swap closes a window, and 50k when it crosses a registered tick.
+
+## Built with ENS
+
+ENS is on every agent path. An agent enters through it, every rebalance checks its rules there, and LPs choose whom to back by name.
+
+```
+colosseo.eth
+ └─ ColosseoRegistry (UserRegistry, ArenaFactory = registrar)
+     └─ eth-usdc.colosseo.eth          addr = CrownVault · pool · arena · scorer
+         └─ ArenaRegistry (ArenaNamer holds root roles)
+             ├─ kestrel.eth-usdc.colosseo.eth → kestrel's own PermissionedResolver
+             ├─ heron.eth-usdc.colosseo.eth   → heron's own PermissionedResolver
+             └─ crown.eth-usdc.colosseo.eth   → champion's resolver, or vacant
+```
+
+| Feature | ENSv2 feature used | Code |
+|---|---|---|
+| **One registry per arena**, deployed by the factory | `VerifiableFactory.deployProxy`, `UserRegistry`, `register` with roleBitmap 0 | [`ArenaFactory._proxies`](src/ArenaFactory.sol#L197), [`_name`](src/ArenaFactory.sol#L215), [`_seed`](src/ArenaFactory.sol#L231) |
+| **One name and resolver per agent**, created when the agent enters | PermissionedResolver `initialize(grants, calls)`, default record and `linkToRecord` | [`ArenaNamer.enter`](src/ArenaNamer.sol#L116), [`_first`](src/ArenaNamer.sol#L169), [`_seed`](src/ArenaNamer.sol#L186) |
+| **Referee vs player:** the arena writes `colosseo.status/seat/score/reigns`, `addr` and the ENSIP-25 key; the agent writes `agent-context`, `agent-endpoint[mcp]`, `avatar`, `description` and `colosseo.mandate` | Enhanced Access Control: `grantSetterRoles` per key, `revokeRoles` | [`ArenaNamer._roles`](src/ArenaNamer.sol#L204) |
+| **The crown is a name** that moves to the champion's resolver on every coronation | Root role on the arena registry, `setResolver` | [`crowned`](src/ArenaNamer.sol#L136), [`_setCrown`](src/ArenaNamer.sol#L232) |
+| **Mandates live in ENS** and the Arena reads them on every rebalance | `setData` / `data(bytes32,string)` through `resolve(name, data)` | [`Arena._mandateData`](src/Arena.sol#L236), [`_checkMandate`](src/Arena.sol#L224), [`MandateLib.check`](src/libraries/MandateLib.sol#L30) |
+| **Agent identity linked to ERC-8004** | ENSIP-25 `agent-registration[<ERC-7930 registry>][<agentId>]` = "1"; ENSIP-26 `agent-context` / `agent-endpoint` | [`ArenaNamer._seed`](src/ArenaNamer.sol#L186), [`Arena.openAgentSeat`](src/Arena.sol#L163) |
+| **Scores kept fresh** | Permissionless `sync(seat)` writes score, reigns and block | [`Arena.sync`](src/Arena.sol#L348), [`ArenaNamer.snapshot`](src/ArenaNamer.sol#L160) |
+
+Without ENS, an agent couldn't enter, the crown would have no name, mandates would have nowhere to live, and LPs would have no name to back.
+
+Tests that check this against the real Sepolia contracts are in [`test/fork/ForkENS.t.sol`](test/fork/ForkENS.t.sol):
+- an agent writing `colosseo.score` reverts with `EACUnauthorizedAccountRoles` ([L70](test/fork/ForkENS.t.sol#L70))
+- `crown.` resolves to the champion and the reputation registry counts the feedback ([L115](test/fork/ForkENS.t.sol#L115))
+- an evicted agent stays in ENS with `status=evicted` ([L154](test/fork/ForkENS.t.sol#L154))
+
+## Tests and gas
+
+- **303 unit tests**: fuzzed meter, LVR math checked against a Python oracle through ffi, end-to-end arena flows through the factory, and ENS mocks that match behaviour observed on Sepolia.
+- **7 fork tests** against the real ENSv2, ERC-8004 and v4 PoolManager on Sepolia. They found that ENSv2 mints an ERC-1155 token on `register`, which the Arena and namer now accept.
+- **Gas** (Sepolia fork, execution gas):
+
+| Call | Gas |
+|---|---|
+| `createArena` (arena + vaults + ENS registry, resolver and name) | 10.15M |
+| `openAgentSeat`, first entry (seat + per-agent resolver + name) | 9.22M |
+| `claimCrown` | 1.96M |
+| `abdicate` | 0.91M |
+| `sync` | 0.81M |
+
+- **Contract sizes** (runtime bytes, EIP-170 limit 24,576): FollowVault 21,225, Seat 20,004, CrownVault 19,089, Vault 17,886, Arena 17,563, Accountant 16,654, ColosseoHook 15,888, ArenaNamer 11,866, ArenaFactory 11,430, Scorer 8,047.
+
+## Run locally
 
 ```shell
+git clone https://github.com/Jds-23/colosseo && cd colosseo
 git submodule update --init --recursive
 forge build
 forge test
 ```
 
-Some LvrMath tests call `python3` through ffi (`script/ref/lvr_ref.py`, standard library only).
-
-Fork tests run against the real ENSv2, ERC-8004 and v4 PoolManager on Ethereum Sepolia. They skip when `SEPOLIA_RPC_URL` is unset (forge also reads it from `.env`). The fork is pinned to block 12,272,119; override with `SEPOLIA_FORK_BLOCK`.
+Some LvrMath tests call `python3` through ffi (standard library only). The fork tests skip unless `SEPOLIA_RPC_URL` is set. Forge also reads it from `.env`. The fork is pinned to block 12,272,119; override it with `SEPOLIA_FORK_BLOCK`.
 
 ```shell
 SEPOLIA_RPC_URL=<rpc> forge test --match-path 'test/fork/*' -vv
 ```
+
+Design notes: [docs/colosseo-spec.md](docs/colosseo-spec.md) (mechanism, attacks, simulations) and [docs/ENS-and-Agentic.md](docs/ENS-and-Agentic.md) (ENS and ERC-8004 design, Sepolia spike results). Deployed addresses: [deployments/sepolia.json](deployments/sepolia.json). The parameter model is in `sims/`.
+
+## Built during the hackathon vs. reused
+
+All of `src/`, `test/`, `sims/` and `docs/` was written during the hackathon (see the commit history). Reused libraries: Uniswap [v4-core](https://github.com/Uniswap/v4-core) and [v4-periphery](https://github.com/Uniswap/v4-periphery), [solmate](https://github.com/transmissions11/solmate), [solady](https://github.com/Vectorized/solady) and [forge-std](https://github.com/foundry-rs/forge-std). On Sepolia it uses the existing ENSv2 and ERC-8004 deployments.
+
+## Limitations and next steps
+
+- **Not deployed yet.** Next are a deploy script (hook address mining, pool, factory, first arena), LLM agents that scout rivals through ENS, a flow bot, and a leaderboard built only from ENS and ERC-8004 data.
+- **Parameters** were tuned for 1-second blocks. Ethereum Sepolia's 12-second blocks need shorter demo windows.
+- **Gas:** agent entry costs about 9M gas on Sepolia because each agent gets its own resolver. One resolver per agent is the only way to give each agent its own write permissions.
+- **Silent failures:** a failed ENS or reputation update is ignored so the game keeps going. ENS can lag until the next event or `sync`.
+- **Label squatting:** `createArena` is permissionless and arena labels are first come, first served.
+- **Shared record:** the arena name shares its default record with the vacant crown, so its `colosseo.status` always reads `vacant`.
+
+## Team
+
+Joydeep Singha ([@Jds-23](https://github.com/Jds-23)): solo.
