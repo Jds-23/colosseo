@@ -72,11 +72,7 @@ library VaultMath {
         fee = FullMath.mulDiv(FullMath.mulDiv(m, lRem, lBefore), perfBps, 10_000);
     }
 
-    function splitFee(uint256 fee, uint256 w0, uint256 w1, uint160 sX96)
-        internal
-        pure
-        returns (uint256 t0, uint256 t1)
-    {
+    function splitFee(uint256 fee, uint256 w0, uint256 w1, uint160 sX96) internal pure returns (uint256 t0, uint256 t1) {
         if (fee == 0) return (0, 0);
         uint256 v = value0(w0, sX96, true) + w1;
         if (v == 0) return (0, 0);

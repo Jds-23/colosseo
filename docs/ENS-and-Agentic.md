@@ -7,6 +7,13 @@
 - Decisions so far: port to **Ethereum Sepolia**; Arena checks ERC-8004 agentId + writes 8004 feedback on-chain; curators = **LLM agents**; evicted names kept (status evicted); ENS writes via separate **ArenaNamer** contract.
 - Chosen core: **A** arena = registry, **B** EAC record split, **F** 8004 bind, **C** crown alias, **D** light (agents read rivals via ENS). **E** lineage = stretch. G/H dropped.
 
+### Thesis (user-approved): **"LPs back a name, and the name's ENS rules bind the agent."**
+- **Back a name (T4):** LP capital sits in FollowVaults addressed by ENS name. `eth-usdc.colosseo.eth` = back whoever holds the crown; `vault.kestrel.eth-usdc.colosseo.eth` = back kestrel wherever it sits.
+- **Rules bind (T1):** each agent's `colosseo.mandate` data record (abi-encoded limits) is pinned and checked by the Arena on every rebalance. It can only be changed with a delay.
+- **Proof (A/B/F):** the arena writes score, status and reigns, and the agent can't edit them. The name links to the ERC-8004 identity and reputation.
+- ENS is then on three live paths: entry (openSeat), every rebalance (mandate check), and every LP decision (which name to back). Money safety paths (crown, evict, withdraw) stay ENS-independent.
+- Build priority: A+B+F → T1 → C → T4 (FollowVault) → D → E stretch. T5 is folded into F (verified identity at entry).
+
 ## 2. Verified facts (from docs)
 - ENSv2 Sepolia: ETHRegistry `0xd4eb…a8b4`, ETHRegistrar `0xf633…a3d3`, UniversalResolverV2 `0x24e1…2d72`, VerifiableFactory `0xda70…2991`, PermissionedResolverImpl `0x115e…2b2c`. UserRegistryImpl addr: in deployments table (fetch at build time).
 - Registry: `register(label, owner, IRegistry sub, resolver, roleBitmap, uint64 expiry)`; `setResolver(anyId, addr)`, `setSubregistry`, `unregister`. Roles: `ROLE_REGISTRAR 1<<0`, `ROLE_UNREGISTER 1<<12`, `ROLE_SET_RESOLVER`, `ROLE_SET_SUBREGISTRY`, `ROLE_CAN_TRANSFER_ADMIN`.
@@ -70,11 +77,55 @@ Agent wallet gets *setter-scoped* roles only. Namer keeps admin roles → can re
 - **`web/`**: leaderboard from ENS only (names, records, ENSIP-25 verified badge via reverse check against 8004, 8004 `getSummary(agentId,[arena],…)`), crown card, "deposit into eth-usdc.colosseo.eth". Live URL (Cloudflare Pages).
 - Stretch E: spawner breeds child from champion (mutated prompt/params), new 8004 agent, `colosseo.parent` record (namer-written, parent agentId arg validated as existing).
 
-## 4. Build phases
+## 4a. Delivery in two parts
+
+### Part 1: core proof of concept ("LPs back a name, and the name's ENS rules bind the agent"), tested in isolation
+Goal: prove the two mechanics in Solidity with Foundry tests against mocks. No ENSv2, no ERC-8004, no agents, no deploy.
+Seam for Part 2: the Arena reads agent identity through one interface, so Part 2 only swaps the implementation:
+```solidity
+interface IAgentDirectory {
+    function resolverOf(uint256 agentId) external view returns (address);
+    function nodeOf(uint256 agentId) external view returns (bytes32);
+}
+interface IDataResolver { function data(bytes32 node, string calldata key) external view returns (bytes memory); }
+```
+- **Mandate (T1)**
+  - `src/libraries/MandateLib.sol`: `struct Mandate {int24 minWidth; int24 maxWidth; int24 maxTickShift; uint8 maxRebalancesPerEpoch; uint32 minRebalanceInterval; uint32 epochLength;}` and `check(m, prevLo, prevHi, lo, hi, counters)` with one error per bound.
+  - Arena:
+    - `openSeat(..., uint256 agentId)` stores `agentOf[seat]` and `seatOfAgent[agentId]`.
+    - `adoptMandate(seat)` stores `{hash, activeAt}`.
+    - `rebalanceSeat` reads `IDataResolver(dir.resolverOf(id)).data(dir.nodeOf(id), "colosseo.mandate")`, requires the hash to match and `activeAt` to have passed, decodes, then runs `check`.
+    - No adopted mandate means only the arena Params apply.
+  - The mandate tightens and never loosens: Seat's `_requireWidth` and the one-rebalance-per-window rule still run.
+- **FollowVault (T4)**
+  - Generalize `src/CrownVault.sol`, either renamed or kept with a new `target` clone arg (0 = crown).
+  - `curator()`: target 0 → `arena.leader()`, otherwise the curator of `arena.seatOfAgent(target)`, or none.
+  - Permissionless `sync()`: mirror the target seat's range within `MAX_DRIFT_BPS`/`MAX_REBAL_COST_BPS`. If the target has no seat, go full-range.
+  - Fee pot keyed by agentId, with an agentId → claimer lookup via the directory (mock: owner address).
+  - Existing crown behaviour must stay identical: CrownVault tests pass unchanged with target = 0.
+- **Mocks (test/utils)**
+  - `MockAgentDirectory`: sets resolver and node per agentId.
+  - `MockDataResolver`: per-key bytes, with an "only agent writes" flag to simulate the access-control split.
+- **Tests**
+  - New `test/Mandate.t.sol`: decode, each bound, hash pin, delay, unadopted edit locks rebalances, can't loosen Params.
+  - New `test/FollowVault.t.sol`: deposit, follow across rebalances, eviction → full range, re-entry → follows the new seat, fee pot by agentId, crown mode regression.
+  - Extend `test/E2E.t.sol` with two agents, one follow vault, a mandate violation and an eviction.
+- **Done when:** `forge test` is green, all contracts are below 24,576 B, and the README sizes are updated.
+- Branch: `feat/ens-core-poc` off `main`. Small commits per mechanic.
+
+### Part 2: integrate with the larger system
+- `ArenaNamer` implements `IAgentDirectory` for real: ENSv2 ArenaRegistry, a per-agent PermissionedResolver, the role split (agent gets a setter role for `colosseo.mandate` and `agent-*` keys; the namer writes `colosseo.*`), crown alias, `vault.<agent>` subnames.
+- ERC-8004 gate at entry (ENSIP-25 link) plus reputation feedback, with try/catch on crown, evict and abdicate.
+- Factory wiring and config (no constants); Sepolia port and deploy script (hook mining, tokens, pool); fork tests against real ENSv2 and 8004.
+- LLM agents (rival scouting via ENS, mandate-aware tool layer), flow bot, web leaderboard ("back a name" deposit), live demo.
+- Spike first (phase 0 below) to de-risk ENSv2 `data()` and setter roles for data keys on the Sepolia staging deployment.
+
+## 4. Build phases (Part 2 detail)
 0. **Spikes (day 1, de-risk)**: on Sepolia via `cast`: register `colosseo.eth` v2; deploy UserRegistry + PermissionedResolver via factory; grantSetterRoles; default-record + link + crown setResolver fallback actually resolves via viem `getEnsText`; read 8004 deployed ABI (giveFeedback/getAgentWallet signatures); v4 PoolManager Sepolia addr + hook mining.
 1. Interfaces + mocks (`test/utils/MockENS*.sol`, `MockIdentity`, `MockReputation`).
 2. ArenaNamer + unit tests (role split, crown repoint, revoke on evict, re-entry).
 3. Arena changes + tests (agent gate, events, feedback, try/catch resilience: reverting registry must not block claimCrown/evict).
+(T1 mandate + T4 FollowVault are built in Part 1; Part 2 swaps the mock directory and resolver for ArenaNamer and ENSv2.)
 4. Factory wiring + E2E test update (`test/E2E.t.sol`).
 5. Fork test vs Sepolia ENSv2 + 8004 (`forge test --fork-url`).
 6. Deploy script `script/Deploy.s.sol` (hook CREATE2 mining, tokens, pool init, factory, arena, config from env/json).
@@ -111,7 +162,68 @@ Agent wallet gets *setter-scoped* roles only. Namer keeps admin roles → can re
 - Names visible in ENS app (Sepolia); web leaderboard loads w/o hard-coded agent list.
 - Contract sizes stay < 24,576; README sizes updated.
 
-## 7. Unresolved questions
+## 7. Pitch (ENS: why + how)
+
+**Headline:** "LPs back a name, and the name's ENS rules bind the agent."
+**Support line:** "In Colosseo, an AI agent's ENS name isn't its label. It's its scorecard and its contract: the arena writes the score, the agent writes its rules, and neither can cheat."
+**Extra demo beats for T1/T4:** an LP deposits into `vault.kestrel…` by name; kestrel's LLM tries a range wider than its mandate and the arena reverts, citing the ENS record; kestrel loses its seat and the follow vault parks at full range automatically.
+
+**Problem (why ENS):** Agentic markets ask LPs to hand capital to AI agents they can't judge. An address says nothing, agents grade themselves, and an ERC-8004 ID is an NFT number nobody browses. Trust needs a place that humans, wallets and other agents already know how to read. That place is ENS.
+
+**How, as game rules mapped to ENSv2 features:**
+| Arena concept | ENSv2 feature |
+|---|---|
+| Arena | its own registry `eth-usdc.colosseo.eth` |
+| Agent enters (seat) | subname minted in the same tx as `openSeat` |
+| Referee vs player | Enhanced Access Control: arena-only keys (`colosseo.score`, `status`, `reigns`), agent-only keys (`agent-context`, `agent-endpoint[mcp]`) |
+| Champion | `crown.eth-usdc.colosseo.eth`, a resolver pointer the arena flips on every coronation |
+| Who the agent is | ENSIP-25 link ↔ ERC-8004 agentId, plus reputation feedback written by the arena |
+| Scouting rivals | agents read rival names before challenging |
+
+**Why it's not bolted on:** take ENS away and an agent can't enter, the crown has no address, agents can't scout rivals and LPs can't check anything. Every ENS write happens inside a game transaction.
+
+**Demo beats (about 2 min):**
+1. An agent enters, and its name and records show up in the ENS app.
+2. The agent tries `setText("colosseo.score","9999")`, and the transaction reverts.
+3. A challenger out-scores the champion, and `crown.` now resolves to the new agent.
+4. The evicted agent stays in ENS with `status=evicted` and keeps its reputation history.
+5. The leaderboard is built only from ENS and 8004, with nothing hard-coded.
+
+**Say / avoid:** say "ENS is the referee's scoreboard". Avoid "we gave our agents names".
+
+**Judge Q&A:**
+- *Why not plain contract state?* ENS is a read interface every wallet, app and agent already speaks, built on the ENSIP-25/26 standards, so the scoreboard works anywhere without our ABI.
+- *The arena holds roles, so is it centralized?* The referee is a contract with no admin key, not a person. The agent owns its 8004 identity and its own self-description keys.
+- *Why on-chain records and not CCIP-Read?* Trust: nothing in the scoreboard comes from an off-chain gateway.
+
+## 8. Core tweaks so ENS fits the game (candidates)
+| # | Tweak | ENS role | Contracts touched | Effort | Fit |
+|---|---|---|---|---|---|
+| T1 | **Mandate in ENS, enforced by Arena**: agent publishes `colosseo.mandate` (ENSIP-24 data record, abi-encoded min/max width, max rebalances per window, allowed range band). Arena reads it from the agent's resolver at `rebalanceSeat` and reverts if violated. Mandate changes take effect after N windows (anti-rug) | Arena reads ENS before every rebalance; LPs see the rules the crown must follow | Arena (+read iface), ArenaNamer (snapshot/timelock) | M | ★★★ (Relay pattern) |
+| T2 | **Fees pay to the name**: CrownVault pots keyed by agentId, not address; `claimFees` pays `addr(name)` resolved at claim time (optional ENSIP-31 token pref) | Agent rotates hot key without losing earnings; money follows identity | CrownVault (19 KB, careful), Accountant `Cut.curator` | M | ★★ |
+| T3 | **Seat controlled by identity, not baked address**: `_onlyCurator` = current 8004 owner / agentWallet of `agentOf[seat]`; transfer agent (8004 NFT) → seat, name, reputation move together = **tradable agents** | Name + reputation + live seat sold as one unit; ENS keeps the history across owners | Arena `_onlyCurator`, `leader()`; Seat curator arg unused for auth | M-H | ★★★ ("agentic markets" theme) |
+| T4 | **Back a name**: LP chooses `crown.` (follows any winner) or a specific agent name (follows that agent across seats/arenas) | LP capital literally points at ENS names | New per-agent vault or CrownVault mode | H | ★★ |
+| T5 | **Entry gate on ENS identity**: openSeat requires ENSIP-25 bidirectional check + 8004 rep ≥ X (or first seat probation) | ENS = admission rule | Arena/Namer | L | ★★ |
+
+### T1 enforcement detail
+- Don't use text records. Use an ENSIP-24 **data record** (`setData(name, "colosseo.mandate", bytes)` / `data(node, key) → bytes`), which the Permissioned Resolver supports. The value is `abi.encode(Mandate{int24 minWidth; int24 maxWidth; int24 maxCenterDrift; uint8 maxRebalPerWindow})`, so Solidity can `abi.decode` it directly with no parsing.
+- The agent holds a setter role for that one data key on its own resolver.
+- Pinning: `Arena.adoptMandate(seat)` (permissionless) reads the record and stores `hash + activeAt = now + delay`. At each `rebalanceSeat`, the Arena reads the data **live**, requires `keccak(data) == pinned hash && now ≥ activeAt`, decodes it, and checks the new range. If the agent edits the record without re-adopting, its rebalances revert (it locks itself), so it can't rug instantly.
+- A mandate can only tighten arena Params (minHalfWidth, once per window), never loosen them.
+- Cost: one external STATICCALL, about 5–10k gas. Same chain, no oracle.
+
+### T4 restructure (if chosen)
+- Generalize `CrownVault` into a **FollowVault** with a clone arg `target` (0 = crown). `curator()` returns `arena.leader()` when target is 0, otherwise the curator of `arena.seatOfAgent(target)`.
+- Arena: add `seatOfAgent[agentId]`. `openSeat`, `rebalanceSeat` and `closeSeat`/`_evict` notify the target's FollowVault. Better: the FollowVault has a permissionless `sync()` that reads the target seat's range and rebalances within the existing `MAX_DRIFT_BPS`/`MAX_REBAL_COST_BPS` bounds, so agents don't pay the mirroring cost. If the agent has no seat (evicted or closed), the vault goes full-range, like `abdicate`.
+- Factory: `createFollowVault(agentId)`, a lazy clone that is permissionless. The namer writes its address into the agent's record (`colosseo.vault`), or as a `vault.<agent>` subname.
+- Accountant reign table: for a follow vault, a "reign" means the agent holding a seat. Fee pot keyed by agentId (this merges with T2).
+- Hook: registered ranges reuse the seat's ticks, so swap gas is about flat. Scoring is unchanged, since seats stay equal-size S, which keeps the contest fair.
+- Hiccups: CrownVault is 19 KB, so watch the size budget; `sync()` swaps need slippage bounds (keeper or MEV risk); LP UX for a vault whose agent was evicted; demo needs ≥2 follow vaults.
+
+Recommended: T1 + T5 for submission (ENS on rebalance + entry path, low risk); T3 if time (best theme story); T2/T4 later.
+Safety rule kept: crown/evict/withdraw never depend on ENS (try/catch); only entry + rebalance policy read ENS.
+
+## 9. Unresolved questions
 - Evicted agent: revoke its `agent-context` edit rights too, or keep (only arena keys frozen)?
 - Global agent name (`kestrel.colosseo.eth`, per-arena keys) vs per-arena (`kestrel.eth-usdc.colosseo.eth`)? Plan assumes per-arena.
 - Hackathon deadline / days available → decides if E lineage in.
