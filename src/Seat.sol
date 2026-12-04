@@ -23,6 +23,7 @@ contract Seat is Vault {
     error IsLeader();
 
     int24 public constant MIN_HALF_WIDTH = 100;
+    uint8 internal constant FUND = 4;
 
     uint64 public lastRebalance;
     uint64 public fundedAt;
@@ -39,17 +40,23 @@ contract Seat is Vault {
         arena = msg.sender;
     }
 
-    function deposit(uint256 amount0Max, uint256 amount1Max, uint256 minShares)
-        public
-        override
-        returns (uint256 shares)
-    {
-        if (msg.sender != curator()) revert NotCurator();
+    function deposit(uint256, uint256, uint256) public pure override returns (uint256) {
+        revert NotArena();
+    }
+
+    function fund(uint256 amount0Max, uint256 amount1Max, uint256 minShares) external returns (uint256 shares) {
+        if (msg.sender != arena) revert NotArena();
         if (fundedAt != 0) revert AlreadyFunded();
-        shares = super.deposit(amount0Max, amount1Max, minShares);
+        idle0 += amount0Max;
+        idle1 += amount1Max;
+        shares =
+            abi.decode(poolManager.unlock(abi.encode(FUND, abi.encode(amount0Max, amount1Max, minShares))), (uint256));
         uint256 size = ISeatArena(arena).seatSize();
         if (shares < size) revert SeatTooSmall(shares, size);
         fundedAt = uint64(block.timestamp);
+        _send(idle0, idle1, curator());
+        idle0 = 0;
+        idle1 = 0;
     }
 
     function withdraw(uint256 shares, address to) public override returns (uint256, uint256) {
@@ -68,6 +75,12 @@ contract Seat is Vault {
         if (block.timestamp < next) revert RebalanceTooSoon(next);
         lastRebalance = uint64(block.timestamp);
         cost = super.rebalance(lo, hi, swap);
+    }
+
+    function _unlockOther(uint8 action, bytes memory args) internal override returns (bytes memory) {
+        if (action != FUND) revert();
+        (uint256 a0, uint256 a1, uint256 minShares) = abi.decode(args, (uint256, uint256, uint256));
+        return abi.encode(_deposit(curator(), address(this), a0, a1, minShares));
     }
 
     function _authRebalance() internal view override {

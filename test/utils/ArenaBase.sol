@@ -115,15 +115,9 @@ abstract contract ArenaBase is Test, Deployers {
     }
 
     function _open(address who, int24 lo, int24 hi) internal returns (Seat s) {
+        _fund(who, address(arena));
         vm.prank(who);
-        s = Seat(arena.openSeat(lo, hi));
-        _fund(who, address(s));
-    }
-
-    function _openFunded(address who, int24 lo, int24 hi) internal returns (Seat s) {
-        s = _open(who, lo, hi);
-        vm.prank(who);
-        s.deposit(1e20, 1e20, 0);
+        s = Seat(arena.openSeat(lo, hi, 1e20, 1e20, 0));
     }
 
     function _step(uint32 dt) internal {

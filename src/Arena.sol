@@ -7,6 +7,8 @@ import {PoolKey} from "v4-core/src/types/PoolKey.sol";
 import {PoolId, PoolIdLibrary} from "v4-core/src/types/PoolId.sol";
 import {Currency} from "v4-core/src/types/Currency.sol";
 import {SwapParams} from "v4-core/src/types/PoolOperation.sol";
+import {ERC20} from "solmate/src/tokens/ERC20.sol";
+import {SafeTransferLib} from "solmate/src/utils/SafeTransferLib.sol";
 import {LibClone} from "solady/utils/LibClone.sol";
 
 import {ColosseoHook} from "./ColosseoHook.sol";
@@ -20,6 +22,7 @@ interface IRegistrarGate {
 
 contract Arena {
     using PoolIdLibrary for PoolKey;
+    using SafeTransferLib for ERC20;
 
     error AlreadyInitialized();
     error NotCurator();
@@ -104,11 +107,17 @@ contract Arena {
         return s == address(0) ? address(0) : Seat(s).curator();
     }
 
-    function openSeat(int24 lo, int24 hi) external returns (address seat) {
+    function openSeat(int24 lo, int24 hi, uint256 amount0Max, uint256 amount1Max, uint256 minShares)
+        external
+        returns (address seat)
+    {
         if (seats.length >= params.maxSeats) _evict();
         seat = LibClone.clone(address(seatImpl), _seatArgs(msg.sender));
         Seat(seat).initialize(lo, hi);
         gate.setRegistrar(seat, true);
+        ERC20(Currency.unwrap(key.currency0)).safeTransferFrom(msg.sender, seat, amount0Max);
+        ERC20(Currency.unwrap(key.currency1)).safeTransferFrom(msg.sender, seat, amount1Max);
+        Seat(seat).fund(amount0Max, amount1Max, minShares);
         seats.push(seat);
         openedAt[seat] = uint64(block.timestamp);
         emit SeatOpened(seat, msg.sender, lo, hi);
@@ -141,7 +150,7 @@ contract Arena {
         if (seat == l) revert IsLeader();
         Params memory p = params;
         uint256 f = Seat(seat).fundedAt();
-        if (f == 0 || Seat(seat).totalSupply() == 0 || block.timestamp - f < p.minAge) revert TooYoung();
+        if (Seat(seat).totalSupply() == 0 || block.timestamp - f < p.minAge) revert TooYoung();
         if (l != address(0) && block.timestamp - reignStart < p.minReign) revert ReignTooYoung();
         scorer.poke(seat);
         if (l != address(0)) scorer.poke(l);

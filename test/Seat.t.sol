@@ -80,9 +80,16 @@ contract SeatTest is Test, Deployers {
         vm.stopPrank();
     }
 
-    function _deposit(address who) internal returns (uint256 shares) {
-        vm.prank(who);
-        shares = seat.deposit(1e20, 1e20, 0);
+    function _give(uint256 a0, uint256 a1) internal {
+        vm.startPrank(CURATOR);
+        MockERC20(Currency.unwrap(currency0)).transfer(address(seat), a0);
+        MockERC20(Currency.unwrap(currency1)).transfer(address(seat), a1);
+        vm.stopPrank();
+    }
+
+    function _deposit() internal returns (uint256 shares) {
+        _give(1e20, 1e20);
+        shares = seat.fund(1e20, 1e20, 0);
     }
 
     function _step(uint32 dt, int256 amount) internal {
@@ -111,7 +118,7 @@ contract SeatTest is Test, Deployers {
 
     function test_seat_happyPath() public {
         (uint256 b0, uint256 b1) = (currency0.balanceOf(CURATOR), currency1.balanceOf(CURATOR));
-        uint256 sh = _deposit(CURATOR);
+        uint256 sh = _deposit();
         assertEq(seat.balanceOf(CURATOR), sh);
         assertEq(seat.totalSupply(), sh);
         _step(60, 4e19);
@@ -132,24 +139,46 @@ contract SeatTest is Test, Deployers {
     }
 
     function test_seat_sharesNonTransferable() public {
-        uint256 sh = _deposit(CURATOR);
+        uint256 sh = _deposit();
         vm.prank(CURATOR);
         vm.expectRevert(Vault.NonTransferable.selector);
         seat.transfer(ALICE, sh);
     }
 
-    function test_seat_nonCuratorDeposit_reverts() public {
-        vm.prank(ALICE);
-        vm.expectRevert(Vault.NotCurator.selector);
+    function test_seat_directDeposit_reverts() public {
+        vm.prank(CURATOR);
+        vm.expectRevert(Seat.NotArena.selector);
         seat.deposit(1e20, 1e20, 0);
     }
 
-    function test_seat_secondDeposit_reverts() public {
-        _deposit(CURATOR);
-        _step(1, 0);
+    function test_seat_fundNonArena_reverts() public {
         vm.prank(CURATOR);
+        vm.expectRevert(Seat.NotArena.selector);
+        seat.fund(1e20, 1e20, 0);
+    }
+
+    function test_seat_secondFund_reverts() public {
+        _deposit();
+        _step(1, 0);
         vm.expectRevert(Seat.AlreadyFunded.selector);
-        seat.deposit(1e20, 1e20, 0);
+        seat.fund(0, 0, 0);
+    }
+
+    function test_seat_fund_refundsUnused() public {
+        uint256 b1 = currency1.balanceOf(CURATOR);
+        _give(1e20, 3e20);
+        uint256 sh = seat.fund(1e20, 3e20, 0);
+        assertEq(seat.balanceOf(CURATOR), sh);
+        assertEq(seat.idle0() + seat.idle1(), 0);
+        assertEq(currency0.balanceOf(address(seat)) + currency1.balanceOf(address(seat)), 0);
+        assertGt(currency1.balanceOf(CURATOR), b1 - 3e20 + 1e20);
+    }
+
+    function test_seat_fundTooSmall_reverts() public {
+        seatSize = 1e20;
+        _give(1e18, 1e18);
+        vm.expectPartialRevert(Seat.SeatTooSmall.selector);
+        seat.fund(1e18, 1e18, 0);
     }
 
     function test_seat_tooNarrowAtInit_reverts() public {
@@ -159,7 +188,7 @@ contract SeatTest is Test, Deployers {
     }
 
     function test_seat_tooNarrowAtRebalance_reverts() public {
-        _deposit(CURATOR);
+        _deposit();
         _step(W, 0);
         SwapParams memory sp;
         vm.expectRevert(Seat.SeatTooNarrow.selector);
@@ -167,7 +196,7 @@ contract SeatTest is Test, Deployers {
     }
 
     function test_seat_rebalanceWithinWindow_reverts() public {
-        _deposit(CURATOR);
+        _deposit();
         _step(W, 0);
         _rebalance(-800, 1200);
         uint256 next = block.timestamp + W;

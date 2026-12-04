@@ -3,8 +3,11 @@ pragma solidity ^0.8.26;
 
 import {console} from "forge-std/Test.sol";
 import {TickMath} from "v4-core/src/libraries/TickMath.sol";
+import {Currency} from "v4-core/src/types/Currency.sol";
+import {MockERC20} from "solmate/src/test/utils/mocks/MockERC20.sol";
 
 import {Accountant} from "../src/Accountant.sol";
+import {Vault} from "../src/Vault.sol";
 import {Seat} from "../src/Seat.sol";
 import {CrownVault} from "../src/CrownVault.sol";
 import {Arena} from "../src/Arena.sol";
@@ -12,7 +15,13 @@ import {ArenaBase} from "./utils/ArenaBase.sol";
 
 contract ArenaTest is ArenaBase {
     function test_openSeat_fund() public {
-        Seat s = _open(A, -1000, 1000);
+        _fund(A, address(arena));
+        (uint256 b0, uint256 b1) = (_bal(0, A), _bal(1, A));
+        vm.prank(A);
+        uint256 g = gasleft();
+        Seat s = Seat(arena.openSeat(-1000, 1000, 1e20, 2e20, 0));
+        g -= gasleft();
+        console.log("gas openSeat (open + fund)", g);
         assertEq(arena.seatCount(), 1);
         assertEq(arena.seats(0), address(s));
         assertEq(arena.openedAt(address(s)), block.timestamp);
@@ -20,32 +29,57 @@ contract ArenaTest is ArenaBase {
         assertEq(s.arena(), address(arena));
         assertEq(s.perfBps(), 0);
         assertTrue(hook.registrar(address(s)));
-        _step(5);
-        vm.prank(A);
-        uint256 sh = s.deposit(1e20, 1e20, 0);
+        uint256 sh = s.balanceOf(A);
+        assertEq(s.totalSupply(), sh);
         assertGe(sh, S);
         assertGe(s.totalValue(), S);
         assertEq(s.fundedAt(), block.timestamp);
+        assertEq(s.idle0() + s.idle1(), 0);
+        assertEq(_bal(0, address(s)) + _bal(1, address(s)), 0);
+        assertEq(_bal(0, address(arena)) + _bal(1, address(arena)), 0);
+        assertApproxEqRel(b0 - _bal(0, A) + b1 - _bal(1, A), s.totalValue(), 1e15);
+        assertLt(b1 - _bal(1, A), 2e20);
     }
 
-    function test_deposit_underfunded_reverts() public {
-        Seat s = _open(A, -1000, 1000);
+    function test_openSeat_underfunded_reverts() public {
+        _fund(A, address(arena));
         vm.prank(A);
         vm.expectPartialRevert(Seat.SeatTooSmall.selector);
-        s.deposit(1e19, 1e19, 0);
+        arena.openSeat(-1000, 1000, 1e19, 1e19, 0);
+    }
+
+    function test_openSeat_slippage_reverts() public {
+        _fund(A, address(arena));
+        vm.prank(A);
+        vm.expectRevert(Vault.Slippage.selector);
+        arena.openSeat(-1000, 1000, 1e20, 1e20, 1e30);
+    }
+
+    function test_seat_directFunding_reverts() public {
+        Seat s = _open(A, -1000, 1000);
+        vm.startPrank(A);
+        vm.expectRevert(Seat.NotArena.selector);
+        s.deposit(1e20, 1e20, 0);
+        vm.expectRevert(Seat.NotArena.selector);
+        s.fund(1e20, 1e20, 0);
+        vm.stopPrank();
+    }
+
+    function _bal(uint256 i, address who) internal view returns (uint256) {
+        return MockERC20(Currency.unwrap(i == 0 ? currency0 : currency1)).balanceOf(who);
     }
 
     function test_openSeat_cap() public {
         for (uint256 i; i < K; i++) {
-            _openFunded(A, -1000, 1000);
+            _open(A, -1000, 1000);
         }
         vm.prank(B);
         vm.expectRevert(Arena.SeatsFull.selector);
-        arena.openSeat(-1000, 1000);
+        arena.openSeat(-1000, 1000, 1e20, 1e20, 0);
     }
 
     function test_rebalanceSeat_nonCurator_reverts() public {
-        Seat s = _openFunded(A, -1000, 1000);
+        Seat s = _open(A, -1000, 1000);
         _step(W);
         vm.prank(B);
         vm.expectRevert(Arena.NotCurator.selector);
@@ -53,7 +87,7 @@ contract ArenaTest is ArenaBase {
     }
 
     function test_seatRebalance_direct_reverts() public {
-        Seat s = _openFunded(A, -1000, 1000);
+        Seat s = _open(A, -1000, 1000);
         _step(W);
         vm.prank(A);
         vm.expectRevert(Seat.NotArena.selector);
@@ -61,8 +95,8 @@ contract ArenaTest is ArenaBase {
     }
 
     function test_mirror_onlyLeader() public {
-        Seat sa = _openFunded(A, -1000, 1000);
-        Seat sb = _openFunded(B, -2000, 2000);
+        Seat sa = _open(A, -1000, 1000);
+        Seat sb = _open(B, -2000, 2000);
         arena.crown(address(sa), none);
         assertEq(arena.leader(), A);
         assertEq(arena.leaderSeat(), address(sa));
@@ -94,7 +128,7 @@ contract ArenaTest is ArenaBase {
     }
 
     function test_leader_cannotCloseOrWithdraw() public {
-        Seat s = _openFunded(A, -1000, 1000);
+        Seat s = _open(A, -1000, 1000);
         arena.crown(address(s), none);
         uint256 sh = s.balanceOf(A);
         vm.startPrank(A);
@@ -108,7 +142,7 @@ contract ArenaTest is ArenaBase {
     }
 
     function test_abdicate() public {
-        Seat s = _openFunded(A, -1000, 1000);
+        Seat s = _open(A, -1000, 1000);
         arena.crown(address(s), none);
         Accountant acc = vault.accountant();
         uint256 n = acc.reignCount();
@@ -169,8 +203,8 @@ contract ArenaTest is ArenaBase {
     }
 
     function _inOut() internal returns (Seat a, Seat b) {
-        a = _openFunded(A, -1000, 1000);
-        b = _openFunded(B, 5000, 7000);
+        a = _open(A, -1000, 1000);
+        b = _open(B, 5000, 7000);
         _pokeAll(_two(a, b));
     }
 
@@ -253,8 +287,8 @@ contract ArenaTest is ArenaBase {
     }
 
     function test_claimCrown_marginNotMet() public {
-        Seat a = _openFunded(A, -1000, 1000);
-        Seat a2 = _openFunded(B, -1000, 1000);
+        Seat a = _open(A, -1000, 1000);
+        Seat a2 = _open(B, -1000, 1000);
         _pokeAll(_two(a, a2));
         arena.crown(address(a2), none);
         _slots(_two(a, a2), 4, 4e19);
@@ -266,7 +300,7 @@ contract ArenaTest is ArenaBase {
     }
 
     function test_claimCrown_noWindow() public {
-        Seat a = _openFunded(A, -1000, 1000);
+        Seat a = _open(A, -1000, 1000);
         _noise(10, 4e19);
         _noise(10, 4e19);
         _noise(10, 4e19);
@@ -286,9 +320,9 @@ contract ArenaTest is ArenaBase {
     }
 
     function _trio() internal returns (Seat a, Seat b, Seat c) {
-        a = _openFunded(A, -1000, 1000);
-        b = _openFunded(B, 5000, 7000);
-        c = _openFunded(C, -3000, 3000);
+        a = _open(A, -1000, 1000);
+        b = _open(B, 5000, 7000);
+        c = _open(C, -3000, 3000);
         _pokeAll(_three(a, b, c));
     }
 
@@ -326,7 +360,7 @@ contract ArenaTest is ArenaBase {
         _slots(_three(a, b, c), 2, 4e19);
         vm.prank(D);
         vm.expectRevert(Arena.SeatsFull.selector);
-        arena.openSeat(-1000, 1000);
+        arena.openSeat(-1000, 1000, 1e20, 1e20, 0);
     }
 
     function test_evict_emptyFirst() public {
@@ -346,14 +380,15 @@ contract ArenaTest is ArenaBase {
         for (uint256 i; i < k; i++) {
             address who = address(uint160(0x1000 + i));
             int24 h = int24(int256(1000 + 200 * i));
-            ss[i] = _openFunded(who, -h, h);
+            ss[i] = _open(who, -h, h);
         }
         _pokeAll(ss);
         _slots(ss, 4, 4e19);
         _noise(10, 4e19);
+        _fund(D, address(arena));
         vm.prank(D);
         uint256 g = gasleft();
-        arena.openSeat(-1000, 1000);
+        arena.openSeat(-1000, 1000, 1e20, 1e20, 0);
         g -= gasleft();
         console.log("gas openSeat with eviction, K =", k, g);
         assertFalse(_has(address(ss[k - 1])));
@@ -368,8 +403,8 @@ contract ArenaTest is ArenaBase {
     }
 
     function test_e2e_twoReigns_feeSplit() public {
-        Seat a = _openFunded(A, -1000, 1000);
-        Seat b = _openFunded(B, -300, 300);
+        Seat a = _open(A, -1000, 1000);
+        Seat b = _open(B, -300, 300);
         Seat[] memory ss = _two(a, b);
         _pokeAll(ss);
         _slots(ss, 4, 6e19);

@@ -30,20 +30,23 @@ contract ScorerTest is ArenaBase {
     }
 
     function test_resync_onlyArena() public {
-        Seat s = _openFunded(A, -1000, 1000);
+        Seat s = _open(A, -1000, 1000);
         vm.expectRevert(Scorer.NotArena.selector);
         scorer.resync(address(s));
     }
 
-    function test_poke_unfunded_noop() public {
+    function test_poke_empty_noop() public {
         Seat s = _open(A, -1000, 1000);
+        uint256 sh = s.balanceOf(A);
+        vm.prank(A);
+        s.withdraw(sh, A);
         scorer.poke(address(s));
         (, uint64 ts,,,,,,,) = scorer.books(address(s));
         assertEq(ts, 0);
     }
 
     function test_poke_startsLazily() public {
-        Seat s = _openFunded(A, -1000, 1000);
+        Seat s = _open(A, -1000, 1000);
         _step(5);
         scorer.poke(address(s));
         (int256 i, uint64 ts,,,,,,,) = scorer.books(address(s));
@@ -55,8 +58,8 @@ contract ScorerTest is ArenaBase {
 
     function test_fullRange_scoresZero() public {
         int24 ts = key.tickSpacing;
-        Seat full = _openFunded(A, TickMath.minUsableTick(ts), TickMath.maxUsableTick(ts));
-        Seat out = _openFunded(B, 5000, 7000);
+        Seat full = _open(A, TickMath.minUsableTick(ts), TickMath.maxUsableTick(ts));
+        Seat out = _open(B, 5000, 7000);
         Seat[] memory ss = _two(full, out);
         _pokeAll(ss);
         _slots(ss, 4, 6e19);
@@ -71,8 +74,8 @@ contract ScorerTest is ArenaBase {
     }
 
     function test_inRange_beats_outOfRange() public {
-        Seat inr = _openFunded(A, -1000, 1000);
-        Seat out = _openFunded(B, 5000, 7000);
+        Seat inr = _open(A, -1000, 1000);
+        Seat out = _open(B, 5000, 7000);
         Seat[] memory ss = _two(inr, out);
         _pokeAll(ss);
         _slots(ss, 4, 4e19);
@@ -85,8 +88,8 @@ contract ScorerTest is ArenaBase {
     }
 
     function test_lvrHeavy_narrowLoses() public {
-        Seat narrow = _openFunded(A, -100, 100);
-        Seat wide = _openFunded(B, -3000, 3000);
+        Seat narrow = _open(A, -100, 100);
+        Seat wide = _open(B, -3000, 3000);
         Seat[] memory ss = _two(narrow, wide);
         _pokeAll(ss);
         for (uint256 i; i < 6; i++) {
@@ -100,8 +103,8 @@ contract ScorerTest is ArenaBase {
     }
 
     function test_rebalance_cost_charged() public {
-        Seat s = _openFunded(A, -1000, 1000);
-        Seat t = _openFunded(B, -1000, 1000);
+        Seat s = _open(A, -1000, 1000);
+        Seat t = _open(B, -1000, 1000);
         Seat[] memory ss = _two(s, t);
         _pokeAll(ss);
         _step(W);
@@ -119,7 +122,7 @@ contract ScorerTest is ArenaBase {
     }
 
     function test_scoreN_noWindow() public {
-        Seat s = _openFunded(A, -1000, 1000);
+        Seat s = _open(A, -1000, 1000);
         scorer.poke(address(s));
         (,, bool ok) = scorer.scoreN(address(s), address(0));
         assertFalse(ok);
@@ -143,8 +146,8 @@ contract ScorerTest is ArenaBase {
     }
 
     function test_scoreN_commonSlot() public {
-        Seat a = _openFunded(A, -1000, 1000);
-        Seat b = _openFunded(B, 5000, 7000);
+        Seat a = _open(A, -1000, 1000);
+        Seat b = _open(B, 5000, 7000);
         uint256 k0 = _history(a, b, 5, type(uint256).max);
         uint256 k = (block.timestamp - N) / W;
         assertEq(k, k0 + 1);
@@ -161,8 +164,8 @@ contract ScorerTest is ArenaBase {
     }
 
     function test_scoreN_missingSlot_longerWindow() public {
-        Seat a = _openFunded(A, -1000, 1000);
-        Seat b = _openFunded(B, 5000, 7000);
+        Seat a = _open(A, -1000, 1000);
+        Seat b = _open(B, 5000, 7000);
         uint256 k0 = _history(a, b, 5, 1);
         (, int192 ia) = _snap(a, k0);
         (, int192 ib) = _snap(b, k0);
@@ -177,7 +180,7 @@ contract ScorerTest is ArenaBase {
     }
 
     function test_scoreN_lateSnapInSlot_usesEarlier() public {
-        Seat a = _openFunded(A, -1000, 1000);
+        Seat a = _open(A, -1000, 1000);
         _alignSlot();
         uint256 k0 = block.timestamp / W;
         scorer.poke(address(a));
@@ -216,9 +219,9 @@ contract ScorerTest is ArenaBase {
     }
 
     function test_leader_notDoubleDiluted() public {
-        Seat a = _openFunded(A, -1000, 1000);
-        Seat p = _openFunded(B, -500, 1500);
-        Seat out = _openFunded(C, 5000, 7000);
+        Seat a = _open(A, -1000, 1000);
+        Seat p = _open(B, -500, 1500);
+        Seat out = _open(C, 5000, 7000);
         Seat[] memory ss = new Seat[](3);
         ss[0] = a;
         ss[1] = p;
@@ -238,8 +241,8 @@ contract ScorerTest is ArenaBase {
 
     function test_fullRange_scoresZero_vaultNarrow() public {
         int24 ts = key.tickSpacing;
-        Seat full = _openFunded(A, TickMath.minUsableTick(ts), TickMath.maxUsableTick(ts));
-        Seat a = _openFunded(B, -1000, 1000);
+        Seat full = _open(A, TickMath.minUsableTick(ts), TickMath.maxUsableTick(ts));
+        Seat a = _open(B, -1000, 1000);
         Seat[] memory ss = _two(full, a);
         _pokeAll(ss);
         arena.crown(address(a), none);
@@ -249,7 +252,7 @@ contract ScorerTest is ArenaBase {
     }
 
     function test_gas_poke() public {
-        Seat a = _openFunded(A, -1000, 1000);
+        Seat a = _open(A, -1000, 1000);
         scorer.poke(address(a));
         _slots(_one(a), 6, 4e19);
         _noise(1, 4e19);

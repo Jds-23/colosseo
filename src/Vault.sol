@@ -193,7 +193,7 @@ contract Vault is ERC20, IUnlockCallback {
         if (action == DEPOSIT) {
             (address lp, uint256 a0, uint256 a1, uint256 minShares) =
                 abi.decode(args, (address, uint256, uint256, uint256));
-            return abi.encode(_deposit(lp, a0, a1, minShares));
+            return abi.encode(_deposit(lp, lp, a0, a1, minShares));
         }
         if (action == REBALANCE) {
             (int24 lo, int24 hi, SwapParams memory sp) = abi.decode(args, (int24, int24, SwapParams));
@@ -293,11 +293,14 @@ contract Vault is ERC20, IUnlockCallback {
         (lvrInsideSnapX128, secondsInsideSnap) = hook.lvrGrowthInside(id(), tickLower, tickUpper);
     }
 
-    function _deposit(address lp, uint256 a0Max, uint256 a1Max, uint256 minShares) internal returns (uint256 shares) {
+    function _deposit(address lp, address from, uint256 a0Max, uint256 a1Max, uint256 minShares)
+        internal
+        returns (uint256 shares)
+    {
         uint160 s = _sHat();
         _requireNoDrift(s);
         uint256 vBefore = _vaultValue(s);
-        (uint256 x0, uint256 y0) = _addLiquidity(lp, a0Max, a1Max);
+        (uint256 x0, uint256 y0) = _addLiquidity(from, a0Max, a1Max);
         uint256 v = VaultMath.value0(x0, s, false) + y0;
         shares = totalSupply == 0 ? v : FullMath.mulDiv(v, totalSupply, vBefore);
         if (shares == 0) revert ZeroShares();
