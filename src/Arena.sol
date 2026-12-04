@@ -12,6 +12,7 @@ import {LibClone} from "solady/utils/LibClone.sol";
 import {ColosseoHook} from "./ColosseoHook.sol";
 import {CrownVault} from "./CrownVault.sol";
 import {Seat} from "./Seat.sol";
+import {Scorer} from "./Scorer.sol";
 
 interface IRegistrarGate {
     function setRegistrar(address who, bool allowed) external;
@@ -26,9 +27,14 @@ contract Arena {
     error IsLeader();
     error SeatsFull();
     error UnknownSeat();
+    error TooYoung();
+    error ReignTooYoung();
+    error NoWindow();
+    error MarginNotMet();
 
     event SeatOpened(address indexed seat, address indexed curator, int24 tickLower, int24 tickUpper);
     event SeatClosed(address indexed seat);
+    event SeatEvicted(address indexed seat);
     event Crowned(address indexed seat, address indexed curator);
     event Abdicated(address indexed seat);
 
@@ -51,6 +57,7 @@ contract Arena {
     PoolId public id;
     CrownVault public crownVault;
     IRegistrarGate public gate;
+    Scorer public scorer;
     Params public params;
 
     address[] public seats;
@@ -67,15 +74,20 @@ contract Arena {
         initialized = true;
     }
 
-    function initialize(PoolKey calldata _key, CrownVault _crownVault, IRegistrarGate _gate, Params calldata _params)
-        external
-    {
+    function initialize(
+        PoolKey calldata _key,
+        CrownVault _crownVault,
+        IRegistrarGate _gate,
+        Scorer _scorer,
+        Params calldata _params
+    ) external {
         if (initialized) revert AlreadyInitialized();
         initialized = true;
         key = _key;
         id = _key.toId();
         crownVault = _crownVault;
         gate = _gate;
+        scorer = _scorer;
         params = _params;
     }
 
@@ -93,7 +105,7 @@ contract Arena {
     }
 
     function openSeat(int24 lo, int24 hi) external returns (address seat) {
-        if (seats.length >= params.maxSeats) revert SeatsFull();
+        if (seats.length >= params.maxSeats) _evict();
         seat = LibClone.clone(address(seatImpl), _seatArgs(msg.sender));
         Seat(seat).initialize(lo, hi);
         gate.setRegistrar(seat, true);
@@ -110,13 +122,61 @@ contract Arena {
         SwapParams calldata vaultSwap
     ) external {
         _onlyCurator(seat);
+        scorer.poke(seat);
         Seat(seat).rebalance(lo, hi, seatSwap);
+        scorer.resync(seat);
         if (seat == leaderSeat) crownVault.rebalance(lo, hi, vaultSwap);
     }
 
     function closeSeat(address seat) external {
         _onlyCurator(seat);
         if (seat == leaderSeat) revert IsLeader();
+        _remove(seat);
+        emit SeatClosed(seat);
+    }
+
+    function claimCrown(address seat, SwapParams calldata vaultSwap) external {
+        if (openedAt[seat] == 0) revert UnknownSeat();
+        address l = leaderSeat;
+        if (seat == l) revert IsLeader();
+        Params memory p = params;
+        uint256 f = Seat(seat).fundedAt();
+        if (f == 0 || Seat(seat).totalSupply() == 0 || block.timestamp - f < p.minAge) revert TooYoung();
+        if (l != address(0) && block.timestamp - reignStart < p.minReign) revert ReignTooYoung();
+        scorer.poke(seat);
+        if (l != address(0)) scorer.poke(l);
+        (int256 a, int256 b, bool ok) = scorer.scoreN(seat, l);
+        if (!ok) revert NoWindow();
+        if (a <= b + int256(uint256(p.marginBps)) * 1e14) revert MarginNotMet();
+        _crown(seat, vaultSwap);
+    }
+
+    function _evict() internal {
+        address victim;
+        int256 low = type(int256).max;
+        uint256 n = seats.length;
+        for (uint256 i; i < n; i++) {
+            address s = seats[i];
+            if (s == leaderSeat) continue;
+            if (Seat(s).totalSupply() == 0) {
+                victim = s;
+                break;
+            }
+            if (block.timestamp - Seat(s).fundedAt() < params.minAge) continue;
+            scorer.poke(s);
+            (int256 sc,, bool ok) = scorer.scoreN(s, address(0));
+            if (!ok) sc = type(int256).min;
+            if (sc < low) {
+                low = sc;
+                victim = s;
+            }
+        }
+        if (victim == address(0)) revert SeatsFull();
+        _remove(victim);
+        emit SeatEvicted(victim);
+    }
+
+    function _remove(address seat) internal {
         delete openedAt[seat];
         uint256 last = seats.length - 1;
         for (uint256 i; i < last; i++) {
@@ -126,7 +186,6 @@ contract Arena {
             }
         }
         seats.pop();
-        emit SeatClosed(seat);
     }
 
     function abdicate(SwapParams calldata vaultSwap) external {
