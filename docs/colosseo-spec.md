@@ -4,7 +4,7 @@ Principle: **curators have to earn their keep.** A curator is paid 20% of (fees 
 
 Colosseo turns curation into a contest. Curators compete with **seats**: equal-size positions funded with their own capital and scored on-chain by an LVR meter in the pool's hook. The curator whose seat leads holds the **crown**. Only the crown holder steers the pooled LP vault and earns the performance fee. A challenger whose seat beats the leader's by a margin over a rolling window can claim the crown.
 
-Status: `ColosseoHook`, `Vault`, `Accountant` (without the reign table) and Seat are implemented; `CrownVault`, `Arena` and `ArenaFactory` are not written yet. Numbers marked *(sim)* come from the model in §7 and are not final.
+Status: every contract in §6 is implemented, plus `Scorer` (split out of the Arena for size); `test/E2E.t.sol` runs the whole flow through the factory. Numbers marked *(sim)* come from the model in §7 and are not final.
 
 ## 0. Decisions so far
 
@@ -246,3 +246,7 @@ Caveats: a model, not chain data. Concentrated positions lose heavily here becau
 
 - `afterSwap` accumulator (§2.1): how much error from attributing a tick-crossing swap to its start range. Needs a fork test, not this model. Its gas per swap (§2.1) is high and worth cutting.
 - Ethereum Sepolia port (later): 12 s blocks need W ≥ 60 s for the demo; check meter accuracy at 12 s.
+- Counterfactual fee approximation (§2.1): the Scorer uses the fee-weighted harmonic depth per snapshot interval, which overstates seat fees when depth varies inside an interval: by at most ((√k−1)/(√k+1))² for a depth ratio k (11% at k = 4, 27% at k = 10). Vault liquidity is subtracted by tick overlap, which is exact for the leader's range and for disjoint ranges and approximate for partial overlaps.
+- LVR lag: the meter books a move's LVR when its window closes, so right after a reversal an idle off-range seat can beat a leader that has just taken the move's LVR.
+- Demo sizing: with S = 1e20 against 1e21 pool liquidity, re-centring a seat costs about 1.5% and hits the 50 bps rebalance cap. The tests use S = 1e19.
+- `ArenaFactory.createArena` is permissionless with one arena per pool, so a pool can be squatted with bad parameters. `Arena.Params.minHalfWidth` is unused; Seat has a constant ±100 ticks.
