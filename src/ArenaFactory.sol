@@ -14,7 +14,8 @@ import {Arena, IRegistrarGate} from "./Arena.sol";
 import {CrownVault} from "./CrownVault.sol";
 import {FollowVault} from "./FollowVault.sol";
 import {Scorer, IValued} from "./Scorer.sol";
-import {IAgentDirectory} from "./interfaces/IAgentDirectory.sol";
+import {IArenaNamer} from "./interfaces/IArenaNamer.sol";
+import {IIdentityRegistry, IReputationRegistry} from "./interfaces/IERC8004.sol";
 
 contract ArenaFactory is IRegistrarGate {
     using PoolIdLibrary for PoolKey;
@@ -42,7 +43,8 @@ contract ArenaFactory is IRegistrarGate {
     FollowVault public immutable followVaultImpl;
     Scorer public immutable scorerImpl;
     address public immutable owner;
-    IAgentDirectory public immutable directory;
+    IIdentityRegistry public immutable identity;
+    IReputationRegistry public immutable reputation;
 
     mapping(PoolId => address) public arenaOf;
     mapping(address => bool) public isArena;
@@ -53,7 +55,8 @@ contract ArenaFactory is IRegistrarGate {
         CrownVault _crownVaultImpl,
         FollowVault _followVaultImpl,
         Scorer _scorerImpl,
-        IAgentDirectory _directory
+        IIdentityRegistry _identity,
+        IReputationRegistry _reputation
     ) {
         ColosseoHook h = _arenaImpl.hook();
         if (
@@ -67,7 +70,8 @@ contract ArenaFactory is IRegistrarGate {
         followVaultImpl = _followVaultImpl;
         scorerImpl = _scorerImpl;
         owner = msg.sender;
-        directory = _directory;
+        identity = _identity;
+        reputation = _reputation;
     }
 
     function setFeeWindow(uint24 fee, uint16 window) external {
@@ -85,14 +89,10 @@ contract ArenaFactory is IRegistrarGate {
         Arena.Params calldata params,
         uint32 slot,
         uint16 maxRebalCostBps,
-        uint16 maxDriftBps
+        uint16 maxDriftBps,
+        IArenaNamer namer
     ) external returns (Arena arena, CrownVault crownVault, Scorer scorer) {
-        if (address(key.hooks) != address(hook)) revert WrongHook();
-        PoolId id = key.toId();
-        (uint160 sqrtP,,,) = poolManager.getSlot0(id);
-        if (sqrtP == 0) revert PoolNotInitialized();
-        if (arenaOf[id] != address(0)) revert ArenaExists();
-        if (params.maxSeats == 0 || slot == 0 || params.window < slot) revert BadParams();
+        PoolId id = _check(key, params, slot);
 
         arena = Arena(LibClone.clone(address(arenaImpl)));
         crownVault = CrownVault(
@@ -104,7 +104,7 @@ contract ArenaFactory is IRegistrarGate {
         hook.setRegistrar(address(crownVault), true);
         scorer = Scorer(LibClone.clone(address(scorerImpl)));
         scorer.initialize(address(arena), key, IValued(address(crownVault)), params.seatSize, slot, params.window);
-        arena.initialize(key, crownVault, this, scorer, params, directory);
+        arena.initialize(key, crownVault, this, scorer, params, namer, identity, reputation);
 
         arenaOf[id] = address(arena);
         isArena[address(arena)] = true;
@@ -114,7 +114,6 @@ contract ArenaFactory is IRegistrarGate {
     function createFollowVault(PoolId id, uint256 agentId) external returns (FollowVault vault) {
         address arena = arenaOf[id];
         if (arena == address(0)) revert NoArena();
-        if (agentId == 0) revert BadParams();
         if (followVaultOf[id][agentId] != address(0)) revert FollowVaultExists();
         bytes memory args = LibClone.argsOnClone(address(Arena(arena).crownVault()));
         vault = FollowVault(LibClone.clone(address(followVaultImpl), abi.encodePacked(args, agentId)));
@@ -123,6 +122,15 @@ contract ArenaFactory is IRegistrarGate {
         hook.setRegistrar(address(vault), true);
         followVaultOf[id][agentId] = address(vault);
         emit FollowVaultCreated(id, agentId, address(vault));
+    }
+
+    function _check(PoolKey calldata key, Arena.Params calldata params, uint32 slot) internal view returns (PoolId id) {
+        if (address(key.hooks) != address(hook)) revert WrongHook();
+        id = key.toId();
+        (uint160 sqrtP,,,) = poolManager.getSlot0(id);
+        if (sqrtP == 0) revert PoolNotInitialized();
+        if (arenaOf[id] != address(0)) revert ArenaExists();
+        if (params.maxSeats == 0 || slot == 0 || params.window < slot) revert BadParams();
     }
 
     function _vaultArgs(PoolKey calldata key, address arena, uint16 perfBps, uint16 maxRebalCostBps, uint16 maxDriftBps)

@@ -23,6 +23,8 @@ import {Scorer} from "../../src/Scorer.sol";
 import {ArenaFactory} from "../../src/ArenaFactory.sol";
 import {HookParams} from "./HookParams.sol";
 import {MockAgentDirectory} from "./MockAgentDirectory.sol";
+import {MockIdentity, MockReputation} from "./MockERC8004.sol";
+import {IArenaNamer} from "../../src/interfaces/IArenaNamer.sol";
 
 abstract contract FactoryBase is Test, Deployers {
     using PoolIdLibrary for PoolKey;
@@ -31,6 +33,8 @@ abstract contract FactoryBase is Test, Deployers {
     ColosseoHook hook;
     ArenaFactory factory;
     MockAgentDirectory directory;
+    MockIdentity identity;
+    MockReputation reputation;
     Arena arenaImpl;
     CrownVault cvImpl;
     FollowVault fvImpl;
@@ -48,6 +52,8 @@ abstract contract FactoryBase is Test, Deployers {
         deployFreshManagerAndRouters();
         deployMintAndApprove2Currencies();
         directory = new MockAgentDirectory();
+        identity = new MockIdentity();
+        reputation = new MockReputation(identity);
         address predicted = vm.computeCreateAddress(address(this), vm.getNonce(address(this)) + 7);
         address target = address(HookParams.FLAGS ^ (0x4444 << 144));
         deployCodeTo("ColosseoHook.sol:ColosseoHook", HookParams.args(manager, predicted), target);
@@ -58,7 +64,7 @@ abstract contract FactoryBase is Test, Deployers {
         cvImpl = new CrownVault(manager, hook, acc);
         fvImpl = new FollowVault(manager, hook, acc);
         scorerImpl = new Scorer(hook);
-        factory = new ArenaFactory(arenaImpl, cvImpl, fvImpl, scorerImpl, directory);
+        factory = new ArenaFactory(arenaImpl, cvImpl, fvImpl, scorerImpl, identity, reputation);
         assertEq(address(factory), predicted);
         vm.warp(1_700_000_123);
         (key,) = initPool(currency0, currency1, IHooks(address(hook)), 500, SQRT_PRICE_1_1);
@@ -82,7 +88,11 @@ abstract contract FactoryBase is Test, Deployers {
     }
 
     function _create() internal returns (Arena, CrownVault, Scorer) {
-        return factory.createArena(key, _params(), W, 50, 50);
+        return _create(directory);
+    }
+
+    function _create(IArenaNamer namer) internal returns (Arena, CrownVault, Scorer) {
+        return factory.createArena(key, _params(), W, 50, 50, namer);
     }
 
     function _fund(address who, address spender) internal {

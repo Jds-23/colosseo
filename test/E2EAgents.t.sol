@@ -10,49 +10,50 @@ import {FollowVault} from "../src/FollowVault.sol";
 import {Arena} from "../src/Arena.sol";
 import {Scorer} from "../src/Scorer.sol";
 import {MandateLib, Mandate} from "../src/libraries/MandateLib.sol";
+import {ArenaNamer} from "../src/ArenaNamer.sol";
 import {FactoryBase} from "./utils/FactoryBase.sol";
-import {MockDataResolver} from "./utils/MockDataResolver.sol";
+import {NamerKit} from "./utils/NamerKit.sol";
+import {MockPermissionedResolver} from "./utils/MockPermissionedResolver.sol";
 
-contract E2EAgentsTest is FactoryBase {
+contract E2EAgentsTest is FactoryBase, NamerKit {
     address constant KESTREL = address(0xC1);
     address constant HERON = address(0xC2);
     address constant ALICE = address(0xA11CE);
-    uint256 constant K_ID = 1;
-    uint256 constant H_ID = 2;
-    bytes constant K_NAME = "kestrel.eth-usdc.colosseo.eth";
-    bytes constant H_NAME = "heron.eth-usdc.colosseo.eth";
-    bytes32 constant K_NODE = keccak256(K_NAME);
-    bytes32 constant H_NODE = keccak256(H_NAME);
+    uint256 constant K_ID = 0;
+    uint256 constant H_ID = 1;
     string constant KEY = "colosseo.mandate";
     int256 constant AMT = 6e19;
 
     Arena arena;
     CrownVault vault;
     Scorer scorer;
-    MockDataResolver res;
+    ArenaNamer namer;
     SwapParams none;
 
     function setUp() public override {
         super.setUp();
-        (arena, vault, scorer) = _create();
-        res = new MockDataResolver();
-        directory.set(K_ID, KESTREL, address(res), K_NAME);
-        directory.set(H_ID, HERON, address(res), H_NAME);
+        identity.set(K_ID, KESTREL, address(0));
+        identity.set(H_ID, HERON, address(0));
+        namer = _deployNamer(address(factory), identity);
+        (arena, vault, scorer) = _create(namer);
+        assertEq(namer.arena(), address(arena));
     }
 
     function test_e2e_agents() public {
-        res.setData(K_NODE, KEY, abi.encode(Mandate(400, 4000, 1500, 0, 0, 0)));
-        arena.adoptMandate(K_ID);
-
         FollowVault fv = factory.createFollowVault(id, K_ID);
         _fund(ALICE, address(fv));
         vm.prank(ALICE);
         fv.deposit(1e19, 1e19, 0);
 
-        Seat k = _openAgent(KESTREL, K_ID, -1000, 1000);
-        Seat h = _openAgent(HERON, H_ID, -2000, 2000);
+        Seat k = _openAgent(KESTREL, K_ID, "kestrel", -1000, 1000);
+        Seat h = _openAgent(HERON, H_ID, "heron", -2000, 2000);
         assertEq(arena.seatOfAgent(K_ID), address(k));
         assertEq(arena.seatOfAgent(H_ID), address(h));
+        assertEq(_ensText(namer.resolverOf(K_ID), "kestrel", "colosseo.status"), "seated");
+        assertEq(_ensText(namer.resolverOf(H_ID), "heron", "colosseo.status"), "seated");
+
+        _mandate(Mandate(400, 4000, 1500, 0, 0, 0));
+        arena.adoptMandate(K_ID);
 
         fv.sync(none);
         assertEq(fv.curator(), KESTREL);
@@ -71,7 +72,7 @@ contract E2EAgentsTest is FactoryBase {
         vm.prank(HERON);
         arena.rebalanceSeat(address(h), -9000, 9000, none, none);
 
-        res.setData(K_NODE, KEY, abi.encode(Mandate(0, 0, 0, 0, 0, 0)));
+        _mandate(Mandate(0, 0, 0, 0, 0, 0));
         _windows(1);
         vm.prank(KESTREL);
         vm.expectRevert(Arena.MandateChanged.selector);
@@ -92,6 +93,7 @@ contract E2EAgentsTest is FactoryBase {
         arena.closeSeat(address(k));
         assertEq(arena.seatOfAgent(K_ID), address(0));
         assertEq(fv.curator(), address(0));
+        assertEq(_ensText(namer.resolverOf(K_ID), "kestrel", "colosseo.status"), "closed");
         fv.sync(none);
         _assertRange(fv, TickMath.minUsableTick(key.tickSpacing), TickMath.maxUsableTick(key.tickSpacing));
 
@@ -103,10 +105,19 @@ contract E2EAgentsTest is FactoryBase {
         assertEq(fv.totalSupply(), 0);
     }
 
-    function _openAgent(address who, uint256 agentId, int24 lo, int24 hi) internal returns (Seat s) {
+    function _openAgent(address who, uint256 agentId, string memory label, int24 lo, int24 hi)
+        internal
+        returns (Seat s)
+    {
         _fund(who, address(arena));
         vm.prank(who);
-        s = Seat(arena.openAgentSeat(agentId, lo, hi, 1e19, 1e19, 0));
+        s = Seat(arena.openAgentSeat(agentId, label, lo, hi, 1e19, 1e19, 0));
+    }
+
+    function _mandate(Mandate memory m) internal {
+        MockPermissionedResolver r = MockPermissionedResolver(namer.resolverOf(K_ID));
+        vm.prank(KESTREL);
+        r.setData(_ensName("kestrel"), KEY, abi.encode(m));
     }
 
     function _windows(uint256 n) internal {

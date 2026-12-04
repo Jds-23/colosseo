@@ -159,7 +159,6 @@ contract FollowVaultTest is ArenaBase {
         vm.prank(A);
         arena.closeSeat(address(s));
         follow.sync(none);
-        directory.set(AGENT, B, address(0), "");
         Seat s2 = _openAgent(B, AGENT, -500, 1500);
         assertEq(follow.seat(), address(s2));
         assertEq(follow.curator(), B);
@@ -174,7 +173,6 @@ contract FollowVaultTest is ArenaBase {
         Seat s = _seated();
         vm.prank(A);
         arena.closeSeat(address(s));
-        directory.set(AGENT, B, address(0), "");
         _openAgent(B, AGENT, -1000, 1000);
         uint128 l = follow.liquidity();
         follow.sync(none);
@@ -355,19 +353,27 @@ contract FollowVaultFactoryTest is FactoryBase {
         factory.createFollowVault(id, 7);
     }
 
-    function test_createFollowVault_zeroAgent_reverts() public {
-        _create();
-        vm.expectRevert(ArenaFactory.BadParams.selector);
-        factory.createFollowVault(id, 0);
+    function test_createFollowVault_agentZero() public {
+        (Arena arena,,) = _create();
+        FollowVault fv = factory.createFollowVault(id, 0);
+        assertEq(factory.followVaultOf(id, 0), address(fv));
+        assertEq(fv.target(), 0);
+        assertEq(fv.seat(), address(0));
+        identity.set(0, address(0xA), address(0));
+        _fund(address(0xA), address(arena));
+        vm.prank(address(0xA));
+        address s = arena.openAgentSeat(0, "zero", -1000, 1000, 1e19, 1e19, 0);
+        assertEq(fv.seat(), s);
+        assertEq(fv.curator(), address(0xA));
     }
 
     function test_createFollowVault_followsAgent() public {
         (Arena arena,,) = _create();
         FollowVault fv = factory.createFollowVault(id, 7);
-        directory.set(7, address(0xA), address(0), "");
+        identity.set(7, address(0xA), address(0));
         _fund(address(0xA), address(arena));
         vm.prank(address(0xA));
-        address s = arena.openAgentSeat(7, -1000, 1000, 1e19, 1e19, 0);
+        address s = arena.openAgentSeat(7, "agent7", -1000, 1000, 1e19, 1e19, 0);
         _fund(address(0xB0B), address(fv));
         vm.prank(address(0xB0B));
         fv.deposit(1e19, 1e19, 0);

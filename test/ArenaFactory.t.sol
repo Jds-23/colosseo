@@ -24,7 +24,7 @@ contract ArenaFactoryTest is FactoryBase {
 
     function test_constructor_wrongAdmin_reverts() public {
         vm.expectRevert(ArenaFactory.BadImpl.selector);
-        new ArenaFactory(arenaImpl, cvImpl, fvImpl, scorerImpl, directory);
+        new ArenaFactory(arenaImpl, cvImpl, fvImpl, scorerImpl, identity, reputation);
     }
 
     function test_createArena() public {
@@ -68,31 +68,31 @@ contract ArenaFactoryTest is FactoryBase {
         PoolKey memory k = key;
         k.hooks = IHooks(address(0));
         vm.expectRevert(ArenaFactory.WrongHook.selector);
-        factory.createArena(k, _params(), W, 50, 50);
+        factory.createArena(k, _params(), W, 50, 50, directory);
     }
 
     function test_createArena_uninitialized_reverts() public {
         PoolKey memory k = key;
         k.fee = 3000;
         vm.expectRevert(ArenaFactory.PoolNotInitialized.selector);
-        factory.createArena(k, _params(), W, 50, 50);
+        factory.createArena(k, _params(), W, 50, 50, directory);
     }
 
     function test_createArena_badParams_reverts() public {
         Arena.Params memory p = _params();
         p.maxSeats = 0;
         vm.expectRevert(ArenaFactory.BadParams.selector);
-        factory.createArena(key, p, W, 50, 50);
+        factory.createArena(key, p, W, 50, 50, directory);
         vm.expectRevert(ArenaFactory.BadParams.selector);
-        factory.createArena(key, _params(), 0, 50, 50);
+        factory.createArena(key, _params(), 0, 50, 50, directory);
         vm.expectRevert(ArenaFactory.BadParams.selector);
-        factory.createArena(key, _params(), N + 1, 50, 50);
+        factory.createArena(key, _params(), N + 1, 50, 50, directory);
         p = _params();
         p.perfBps = 3001;
         vm.expectRevert(abi.encodeWithSelector(Vault.PerfTooHigh.selector, 3001));
-        factory.createArena(key, p, W, 50, 50);
+        factory.createArena(key, p, W, 50, 50, directory);
         vm.expectRevert(abi.encodeWithSelector(Vault.RebalCapTooHigh.selector, 1001));
-        factory.createArena(key, _params(), W, 1001, 50);
+        factory.createArena(key, _params(), W, 1001, 50, directory);
     }
 
     function test_setRegistrar_onlyArena() public {

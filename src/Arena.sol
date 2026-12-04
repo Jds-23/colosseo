@@ -15,7 +15,8 @@ import {ColosseoHook} from "./ColosseoHook.sol";
 import {CrownVault} from "./CrownVault.sol";
 import {Seat} from "./Seat.sol";
 import {Scorer} from "./Scorer.sol";
-import {IAgentDirectory} from "./interfaces/IAgentDirectory.sol";
+import {IArenaNamer} from "./interfaces/IArenaNamer.sol";
+import {IIdentityRegistry, IReputationRegistry} from "./interfaces/IERC8004.sol";
 import {IDataResolver} from "./interfaces/IDataResolver.sol";
 import {IExtendedResolver} from "./interfaces/IExtendedResolver.sol";
 import {MandateLib, Mandate, Usage} from "./libraries/MandateLib.sol";
@@ -42,6 +43,7 @@ contract Arena {
     error AgentSeated();
     error MandateChanged();
     error MandateNotActive();
+    error LowGas();
 
     event SeatOpened(address indexed seat, address indexed curator, int24 tickLower, int24 tickUpper);
     event SeatClosed(address indexed seat);
@@ -67,7 +69,14 @@ contract Arena {
         uint64 activeAt;
     }
 
+    struct Tally {
+        uint128 reigns;
+        uint128 reignBlocks;
+    }
+
     string public constant MANDATE_KEY = "colosseo.mandate";
+    uint256 public constant NAMER_GAS = 2_000_000;
+    uint256 public constant FEEDBACK_GAS = 1_000_000;
 
     IPoolManager public immutable poolManager;
     ColosseoHook public immutable hook;
@@ -79,16 +88,21 @@ contract Arena {
     IRegistrarGate public gate;
     Scorer public scorer;
     Params public params;
-    IAgentDirectory public directory;
+    IArenaNamer public namer;
+    IIdentityRegistry public identity;
+    IReputationRegistry public reputation;
 
     address[] public seats;
     mapping(address => uint64) public openedAt;
     address public leaderSeat;
     uint64 public reignStart;
+    uint32 public reignBlock;
     mapping(address => uint256) public agentOf;
+    mapping(address => bool) public isAgentSeat;
     mapping(uint256 => address) public seatOfAgent;
     mapping(uint256 => Pin) public mandateOf;
     mapping(address => Usage) public usageOf;
+    mapping(uint256 => Tally) public tallyOf;
 
     bool internal initialized;
 
@@ -105,7 +119,9 @@ contract Arena {
         IRegistrarGate _gate,
         Scorer _scorer,
         Params calldata _params,
-        IAgentDirectory _directory
+        IArenaNamer _namer,
+        IIdentityRegistry _identity,
+        IReputationRegistry _reputation
     ) external {
         if (initialized) revert AlreadyInitialized();
         initialized = true;
@@ -115,7 +131,9 @@ contract Arena {
         gate = _gate;
         scorer = _scorer;
         params = _params;
-        directory = _directory;
+        namer = _namer;
+        identity = _identity;
+        reputation = _reputation;
     }
 
     function seatSize() external view returns (uint256) {
@@ -140,17 +158,21 @@ contract Arena {
 
     function openAgentSeat(
         uint256 agentId,
+        string calldata label,
         int24 lo,
         int24 hi,
         uint256 amount0Max,
         uint256 amount1Max,
         uint256 minShares
     ) external returns (address seat) {
-        if (directory.ownerOf(agentId) != msg.sender) revert NotAgentOwner();
+        address wallet = identity.getAgentWallet(agentId);
+        if (identity.ownerOf(agentId) != msg.sender && wallet != msg.sender) revert NotAgentOwner();
         if (seatOfAgent[agentId] != address(0)) revert AgentSeated();
         seat = _open(lo, hi, amount0Max, amount1Max, minShares);
         agentOf[seat] = agentId;
+        isAgentSeat[seat] = true;
         seatOfAgent[agentId] = seat;
+        namer.enter(agentId, label, wallet == address(0) ? msg.sender : wallet, seat);
         emit AgentSeatOpened(seat, agentId);
     }
 
@@ -178,8 +200,7 @@ contract Arena {
         SwapParams calldata vaultSwap
     ) external {
         _onlyCurator(seat);
-        uint256 agentId = agentOf[seat];
-        if (agentId != 0) _checkMandate(agentId, seat, lo, hi);
+        if (isAgentSeat[seat]) _checkMandate(agentOf[seat], seat, lo, hi);
         scorer.poke(seat);
         Seat(seat).rebalance(lo, hi, seatSwap);
         scorer.resync(seat);
@@ -209,9 +230,9 @@ contract Arena {
     }
 
     function _mandateData(uint256 agentId) internal view returns (bytes memory) {
-        IAgentDirectory dir = directory;
-        bytes memory r = IExtendedResolver(dir.resolverOf(agentId))
-            .resolve(dir.nameOf(agentId), abi.encodeCall(IDataResolver.data, (dir.nodeOf(agentId), MANDATE_KEY)));
+        IArenaNamer n = namer;
+        bytes memory r = IExtendedResolver(n.resolverOf(agentId))
+            .resolve(n.nameOf(agentId), abi.encodeCall(IDataResolver.data, (n.nodeOf(agentId), MANDATE_KEY)));
         return abi.decode(r, (bytes));
     }
 
@@ -219,6 +240,7 @@ contract Arena {
         _onlyCurator(seat);
         if (seat == leaderSeat) revert IsLeader();
         _remove(seat);
+        if (isAgentSeat[seat]) _notify(abi.encodeCall(IArenaNamer.left, (agentOf[seat], "closed")));
         emit SeatClosed(seat);
     }
 
@@ -260,13 +282,17 @@ contract Arena {
         }
         if (victim == address(0)) revert SeatsFull();
         _remove(victim);
+        if (isAgentSeat[victim]) {
+            uint256 agentId = agentOf[victim];
+            _notify(abi.encodeCall(IArenaNamer.left, (agentId, "evicted")));
+            _feedback(agentId, -1, "evicted");
+        }
         emit SeatEvicted(victim);
     }
 
     function _remove(address seat) internal {
         delete openedAt[seat];
-        uint256 agentId = agentOf[seat];
-        if (agentId != 0) delete seatOfAgent[agentId];
+        if (isAgentSeat[seat]) delete seatOfAgent[agentOf[seat]];
         uint256 last = seats.length - 1;
         for (uint256 i; i < last; i++) {
             if (seats[i] == seat) {
@@ -280,8 +306,13 @@ contract Arena {
     function abdicate(SwapParams calldata vaultSwap) external {
         address s = leaderSeat;
         if (s == address(0) || msg.sender != Seat(s).curator()) revert NotLeader();
+        if (isAgentSeat[s]) {
+            _endReign(agentOf[s]);
+            _notify(abi.encodeCall(IArenaNamer.abdicated, (agentOf[s])));
+        }
         leaderSeat = address(0);
         reignStart = uint64(block.timestamp);
+        reignBlock = uint32(block.number);
         crownVault.checkpoint(address(0));
         int24 ts = key.tickSpacing;
         crownVault.rebalance(TickMath.minUsableTick(ts), TickMath.maxUsableTick(ts), vaultSwap);
@@ -290,11 +321,62 @@ contract Arena {
 
     function _crown(address seat, SwapParams memory vaultSwap) internal {
         address c = Seat(seat).curator();
+        address prev = leaderSeat;
+        bool agent = isAgentSeat[seat];
+        if (prev != address(0) && isAgentSeat[prev]) {
+            _endReign(agentOf[prev]);
+            if (!agent) _notify(abi.encodeCall(IArenaNamer.abdicated, (agentOf[prev])));
+        }
         leaderSeat = seat;
         reignStart = uint64(block.timestamp);
+        reignBlock = uint32(block.number);
         crownVault.checkpoint(c);
         crownVault.rebalance(Seat(seat).tickLower(), Seat(seat).tickUpper(), vaultSwap);
+        if (agent) {
+            uint256 agentId = agentOf[seat];
+            tallyOf[agentId].reigns++;
+            _notify(abi.encodeCall(IArenaNamer.crowned, (agentId)));
+            _feedback(agentId, 1, "crowned");
+        }
         emit Crowned(seat, c);
+    }
+
+    function sync(address seat) external {
+        if (openedAt[seat] == 0) revert UnknownSeat();
+        if (!isAgentSeat[seat]) return;
+        scorer.poke(seat);
+        (int256 sc,, bool ok) = scorer.scoreN(seat, address(0));
+        if (!ok) revert NoWindow();
+        uint256 agentId = agentOf[seat];
+        Tally memory t = tallyOf[agentId];
+        uint256 blocks = t.reignBlocks;
+        if (seat == leaderSeat) blocks += block.number - reignBlock;
+        _notify(abi.encodeCall(IArenaNamer.snapshot, (agentId, sc / 1e14, t.reigns, blocks)));
+    }
+
+    function _endReign(uint256 agentId) internal {
+        uint256 n = block.number - reignBlock;
+        tallyOf[agentId].reignBlocks += uint128(n);
+        _feedback(agentId, int128(int256(n)), "reignBlocks");
+    }
+
+    function _feedback(uint256 agentId, int128 value, string memory tag) internal {
+        _call(
+            address(reputation),
+            FEEDBACK_GAS,
+            abi.encodeCall(IReputationRegistry.giveFeedback, (agentId, value, 0, tag, "", "", "", 0))
+        );
+    }
+
+    function _notify(bytes memory data) internal {
+        _call(address(namer), NAMER_GAS, data);
+    }
+
+    function _call(address to, uint256 cap, bytes memory data) internal {
+        if (gasleft() < cap + cap / 63 + 10_000) revert LowGas();
+        assembly ("memory-safe") {
+            pop(call(cap, to, 0, add(data, 32), mload(data), 0, 0))
+        }
     }
 
     function _onlyCurator(address seat) internal view {

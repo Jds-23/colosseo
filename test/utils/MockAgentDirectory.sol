@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.26;
 
-import {IAgentDirectory} from "../../src/interfaces/IAgentDirectory.sol";
+import {IArenaNamer} from "../../src/interfaces/IArenaNamer.sol";
 
-contract MockAgentDirectory is IAgentDirectory {
+contract MockAgentDirectory is IArenaNamer {
     mapping(uint256 => address) public ownerOf;
     mapping(uint256 => address) public resolverOf;
     mapping(uint256 => bytes32) public nodeOf;
@@ -15,4 +15,10 @@ contract MockAgentDirectory is IAgentDirectory {
         nodeOf[agentId] = keccak256(name);
         nameOf[agentId] = name;
     }
+
+    function enter(uint256, string calldata, address, address) external {}
+    function crowned(uint256) external {}
+    function abdicated(uint256) external {}
+    function left(uint256, string calldata) external {}
+    function snapshot(uint256, int256, uint256, uint256) external {}
 }

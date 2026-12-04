@@ -12,10 +12,10 @@ import {
     EACRoles
 } from "./interfaces/IENSv2.sol";
 import {IIdentityRegistry} from "./interfaces/IERC8004.sol";
-import {IAgentDirectory} from "./interfaces/IAgentDirectory.sol";
+import {IArenaNamer} from "./interfaces/IArenaNamer.sol";
 import {DnsName} from "./libraries/DnsName.sol";
 
-contract ArenaNamer is IAgentDirectory {
+contract ArenaNamer is IArenaNamer {
     error AlreadyInitialized();
     error NotArena();
     error NotEntered();
@@ -153,7 +153,7 @@ contract ArenaNamer is IAgentDirectory {
         _text(r, STATUS, status);
     }
 
-    function snapshot(uint256 agentId, uint256 score, uint256 reigns, uint256 reignBlocks) external {
+    function snapshot(uint256 agentId, int256 score, uint256 reigns, uint256 reignBlocks) external {
         _onlyArena();
         address r = _resolver(agentId);
         _text(r, "colosseo.score", LibString.toString(score));
