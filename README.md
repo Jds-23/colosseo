@@ -5,7 +5,9 @@ Curators compete for the right to steer a pooled Uniswap v4 LP vault. Each curat
 ## Status
 
 - `src/ColosseoHook.sol`: the meter. Block-start price, LVR per registered range, full-range benchmark, raw-fee accumulator.
-- Vault, Seat, Arena, CrownVault, Accountant, ArenaFactory: not written yet.
+- `src/Vault.sol`, `src/Accountant.sol`: pooled LP vault and per-LP accounts, ported from Net. The vault calls `touch`, `register` and `deregister` on the hook.
+- `src/Seat.sol`: a curator's seat. Curator-only single deposit, perfBps 0, width at least ±1% (200 ticks), at most one rebalance per meter window.
+- Arena, CrownVault, ArenaFactory: not written yet. The reign table and fee split (spec §4) are not in the Accountant yet.
 - `sims/`: the Python model behind the spec's parameters.
 
 ## Build and test

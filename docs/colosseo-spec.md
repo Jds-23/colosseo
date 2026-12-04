@@ -4,7 +4,7 @@ Principle: **curators have to earn their keep.** A curator is paid 20% of (fees 
 
 Colosseo turns curation into a contest. Curators compete with **seats**: equal-size positions funded with their own capital and scored on-chain by an LVR meter in the pool's hook. The curator whose seat leads holds the **crown**. Only the crown holder steers the pooled LP vault and earns the performance fee. A challenger whose seat beats the leader's by a margin over a rolling window can claim the crown.
 
-Status: `ColosseoHook` is implemented (`src/ColosseoHook.sol`); the other contracts in §6 are not written yet. Numbers marked *(sim)* come from the model in §7 and are not final.
+Status: `ColosseoHook`, `Vault`, `Accountant` (without the reign table) and Seat are implemented; `CrownVault`, `Arena` and `ArenaFactory` are not written yet. Numbers marked *(sim)* come from the model in §7 and are not final.
 
 ## 0. Decisions so far
 
