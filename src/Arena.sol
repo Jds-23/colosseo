@@ -16,6 +16,8 @@ import {CrownVault} from "./CrownVault.sol";
 import {Seat} from "./Seat.sol";
 import {Scorer} from "./Scorer.sol";
 import {IAgentDirectory} from "./interfaces/IAgentDirectory.sol";
+import {IDataResolver} from "./interfaces/IDataResolver.sol";
+import {MandateLib, Mandate, Usage} from "./libraries/MandateLib.sol";
 
 interface IRegistrarGate {
     function setRegistrar(address who, bool allowed) external;
@@ -37,6 +39,8 @@ contract Arena {
     error MarginNotMet();
     error NotAgentOwner();
     error AgentSeated();
+    error MandateChanged();
+    error MandateNotActive();
 
     event SeatOpened(address indexed seat, address indexed curator, int24 tickLower, int24 tickUpper);
     event SeatClosed(address indexed seat);
@@ -44,6 +48,7 @@ contract Arena {
     event Crowned(address indexed seat, address indexed curator);
     event Abdicated(address indexed seat);
     event AgentSeatOpened(address indexed seat, uint256 indexed agentId);
+    event MandateAdopted(uint256 indexed agentId, bytes32 hash, uint64 activeAt);
 
     struct Params {
         uint256 seatSize;
@@ -55,6 +60,13 @@ contract Arena {
         int24 minHalfWidth;
         uint16 perfBps;
     }
+
+    struct Pin {
+        bytes32 hash;
+        uint64 activeAt;
+    }
+
+    string public constant MANDATE_KEY = "colosseo.mandate";
 
     IPoolManager public immutable poolManager;
     ColosseoHook public immutable hook;
@@ -74,6 +86,8 @@ contract Arena {
     uint64 public reignStart;
     mapping(address => uint256) public agentOf;
     mapping(uint256 => address) public seatOfAgent;
+    mapping(uint256 => Pin) public mandateOf;
+    mapping(address => Usage) public usageOf;
 
     bool internal initialized;
 
@@ -163,10 +177,39 @@ contract Arena {
         SwapParams calldata vaultSwap
     ) external {
         _onlyCurator(seat);
+        uint256 agentId = agentOf[seat];
+        if (agentId != 0) _checkMandate(agentId, seat, lo, hi);
         scorer.poke(seat);
         Seat(seat).rebalance(lo, hi, seatSwap);
         scorer.resync(seat);
         if (seat == leaderSeat) crownVault.rebalance(lo, hi, vaultSwap);
+    }
+
+    function adoptMandate(uint256 agentId) external {
+        bytes32 h = keccak256(_mandateData(agentId));
+        Pin storage p = mandateOf[agentId];
+        if (p.activeAt != 0 && p.hash == h) return;
+        uint64 at = uint64(block.timestamp + params.window);
+        p.hash = h;
+        p.activeAt = at;
+        emit MandateAdopted(agentId, h, at);
+    }
+
+    function _checkMandate(uint256 agentId, address seat, int24 lo, int24 hi) internal {
+        Pin memory p = mandateOf[agentId];
+        if (p.activeAt == 0) return;
+        bytes memory d = _mandateData(agentId);
+        if (keccak256(d) != p.hash) revert MandateChanged();
+        if (block.timestamp < p.activeAt) revert MandateNotActive();
+        if (d.length == 0) return;
+        usageOf[seat] = MandateLib.check(
+            MandateLib.decode(d), usageOf[seat], Seat(seat).tickLower(), Seat(seat).tickUpper(), lo, hi
+        );
+    }
+
+    function _mandateData(uint256 agentId) internal view returns (bytes memory) {
+        IAgentDirectory dir = directory;
+        return IDataResolver(dir.resolverOf(agentId)).data(dir.nodeOf(agentId), MANDATE_KEY);
     }
 
     function closeSeat(address seat) external {
