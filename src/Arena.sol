@@ -1,0 +1,240 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.26;
+
+import {IPoolManager} from "v4-core/src/interfaces/IPoolManager.sol";
+import {TickMath} from "v4-core/src/libraries/TickMath.sol";
+import {PoolKey} from "v4-core/src/types/PoolKey.sol";
+import {PoolId, PoolIdLibrary} from "v4-core/src/types/PoolId.sol";
+import {Currency} from "v4-core/src/types/Currency.sol";
+import {SwapParams} from "v4-core/src/types/PoolOperation.sol";
+import {ERC20} from "solmate/src/tokens/ERC20.sol";
+import {SafeTransferLib} from "solmate/src/utils/SafeTransferLib.sol";
+import {LibClone} from "solady/utils/LibClone.sol";
+
+import {ColosseoHook} from "./ColosseoHook.sol";
+import {CrownVault} from "./CrownVault.sol";
+import {Seat} from "./Seat.sol";
+import {Scorer} from "./Scorer.sol";
+
+interface IRegistrarGate {
+    function setRegistrar(address who, bool allowed) external;
+}
+
+contract Arena {
+    using PoolIdLibrary for PoolKey;
+    using SafeTransferLib for ERC20;
+
+    error AlreadyInitialized();
+    error NotCurator();
+    error NotLeader();
+    error IsLeader();
+    error SeatsFull();
+    error UnknownSeat();
+    error TooYoung();
+    error ReignTooYoung();
+    error NoWindow();
+    error MarginNotMet();
+
+    event SeatOpened(address indexed seat, address indexed curator, int24 tickLower, int24 tickUpper);
+    event SeatClosed(address indexed seat);
+    event SeatEvicted(address indexed seat);
+    event Crowned(address indexed seat, address indexed curator);
+    event Abdicated(address indexed seat);
+
+    struct Params {
+        uint256 seatSize;
+        uint8 maxSeats;
+        uint32 window;
+        uint32 minAge;
+        uint32 minReign;
+        uint16 marginBps;
+        int24 minHalfWidth;
+        uint16 perfBps;
+    }
+
+    IPoolManager public immutable poolManager;
+    ColosseoHook public immutable hook;
+    Seat public immutable seatImpl;
+
+    PoolKey public key;
+    PoolId public id;
+    CrownVault public crownVault;
+    IRegistrarGate public gate;
+    Scorer public scorer;
+    Params public params;
+
+    address[] public seats;
+    mapping(address => uint64) public openedAt;
+    address public leaderSeat;
+    uint64 public reignStart;
+
+    bool internal initialized;
+
+    constructor(IPoolManager _poolManager, ColosseoHook _hook, Seat _seatImpl) {
+        poolManager = _poolManager;
+        hook = _hook;
+        seatImpl = _seatImpl;
+        initialized = true;
+    }
+
+    function initialize(
+        PoolKey calldata _key,
+        CrownVault _crownVault,
+        IRegistrarGate _gate,
+        Scorer _scorer,
+        Params calldata _params
+    ) external {
+        if (initialized) revert AlreadyInitialized();
+        initialized = true;
+        key = _key;
+        id = _key.toId();
+        crownVault = _crownVault;
+        gate = _gate;
+        scorer = _scorer;
+        params = _params;
+    }
+
+    function seatSize() external view returns (uint256) {
+        return params.seatSize;
+    }
+
+    function seatCount() external view returns (uint256) {
+        return seats.length;
+    }
+
+    function leader() public view returns (address) {
+        address s = leaderSeat;
+        return s == address(0) ? address(0) : Seat(s).curator();
+    }
+
+    function openSeat(int24 lo, int24 hi, uint256 amount0Max, uint256 amount1Max, uint256 minShares)
+        external
+        returns (address seat)
+    {
+        if (seats.length >= params.maxSeats) _evict();
+        seat = LibClone.clone(address(seatImpl), _seatArgs(msg.sender));
+        Seat(seat).initialize(lo, hi);
+        gate.setRegistrar(seat, true);
+        ERC20(Currency.unwrap(key.currency0)).safeTransferFrom(msg.sender, seat, amount0Max);
+        ERC20(Currency.unwrap(key.currency1)).safeTransferFrom(msg.sender, seat, amount1Max);
+        Seat(seat).fund(amount0Max, amount1Max, minShares);
+        seats.push(seat);
+        openedAt[seat] = uint64(block.timestamp);
+        emit SeatOpened(seat, msg.sender, lo, hi);
+    }
+
+    function rebalanceSeat(
+        address seat,
+        int24 lo,
+        int24 hi,
+        SwapParams calldata seatSwap,
+        SwapParams calldata vaultSwap
+    ) external {
+        _onlyCurator(seat);
+        scorer.poke(seat);
+        Seat(seat).rebalance(lo, hi, seatSwap);
+        scorer.resync(seat);
+        if (seat == leaderSeat) crownVault.rebalance(lo, hi, vaultSwap);
+    }
+
+    function closeSeat(address seat) external {
+        _onlyCurator(seat);
+        if (seat == leaderSeat) revert IsLeader();
+        _remove(seat);
+        emit SeatClosed(seat);
+    }
+
+    function claimCrown(address seat, SwapParams calldata vaultSwap) external {
+        if (openedAt[seat] == 0) revert UnknownSeat();
+        address l = leaderSeat;
+        if (seat == l) revert IsLeader();
+        Params memory p = params;
+        uint256 f = Seat(seat).fundedAt();
+        if (Seat(seat).totalSupply() == 0 || block.timestamp - f < p.minAge) revert TooYoung();
+        if (l != address(0) && block.timestamp - reignStart < p.minReign) revert ReignTooYoung();
+        scorer.poke(seat);
+        if (l != address(0)) scorer.poke(l);
+        (int256 a, int256 b, bool ok) = scorer.scoreN(seat, l);
+        if (!ok) revert NoWindow();
+        if (a <= b + int256(uint256(p.marginBps)) * 1e14) revert MarginNotMet();
+        _crown(seat, vaultSwap);
+    }
+
+    function _evict() internal {
+        address victim;
+        int256 low = type(int256).max;
+        uint256 n = seats.length;
+        for (uint256 i; i < n; i++) {
+            address s = seats[i];
+            if (s == leaderSeat) continue;
+            if (Seat(s).totalSupply() == 0) {
+                victim = s;
+                break;
+            }
+            if (block.timestamp - Seat(s).fundedAt() < params.minAge) continue;
+            scorer.poke(s);
+            (int256 sc,, bool ok) = scorer.scoreN(s, address(0));
+            if (!ok) sc = type(int256).min;
+            if (sc < low) {
+                low = sc;
+                victim = s;
+            }
+        }
+        if (victim == address(0)) revert SeatsFull();
+        _remove(victim);
+        emit SeatEvicted(victim);
+    }
+
+    function _remove(address seat) internal {
+        delete openedAt[seat];
+        uint256 last = seats.length - 1;
+        for (uint256 i; i < last; i++) {
+            if (seats[i] == seat) {
+                seats[i] = seats[last];
+                break;
+            }
+        }
+        seats.pop();
+    }
+
+    function abdicate(SwapParams calldata vaultSwap) external {
+        address s = leaderSeat;
+        if (s == address(0) || msg.sender != Seat(s).curator()) revert NotLeader();
+        leaderSeat = address(0);
+        reignStart = uint64(block.timestamp);
+        crownVault.checkpoint(address(0));
+        int24 ts = key.tickSpacing;
+        crownVault.rebalance(TickMath.minUsableTick(ts), TickMath.maxUsableTick(ts), vaultSwap);
+        emit Abdicated(s);
+    }
+
+    function _crown(address seat, SwapParams memory vaultSwap) internal {
+        address c = Seat(seat).curator();
+        leaderSeat = seat;
+        reignStart = uint64(block.timestamp);
+        crownVault.checkpoint(c);
+        crownVault.rebalance(Seat(seat).tickLower(), Seat(seat).tickUpper(), vaultSwap);
+        emit Crowned(seat, c);
+    }
+
+    function _onlyCurator(address seat) internal view {
+        if (openedAt[seat] == 0) revert UnknownSeat();
+        if (msg.sender != Seat(seat).curator()) revert NotCurator();
+    }
+
+    function _seatArgs(address curator) internal view returns (bytes memory) {
+        PoolKey memory k = key;
+        CrownVault v = crownVault;
+        return abi.encodePacked(
+            curator,
+            id,
+            Currency.unwrap(k.currency0),
+            Currency.unwrap(k.currency1),
+            k.fee,
+            k.tickSpacing,
+            uint16(0),
+            v.MAX_REBAL_COST_BPS(),
+            v.MAX_DRIFT_BPS()
+        );
+    }
+}

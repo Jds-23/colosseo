@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.26;
+
+import {IPoolManager} from "v4-core/src/interfaces/IPoolManager.sol";
+import {StateLibrary} from "v4-core/src/libraries/StateLibrary.sol";
+import {TickMath} from "v4-core/src/libraries/TickMath.sol";
+import {PoolKey} from "v4-core/src/types/PoolKey.sol";
+import {PoolId, PoolIdLibrary} from "v4-core/src/types/PoolId.sol";
+import {Currency} from "v4-core/src/types/Currency.sol";
+import {LibClone} from "solady/utils/LibClone.sol";
+
+import {ColosseoHook} from "./ColosseoHook.sol";
+import {Arena, IRegistrarGate} from "./Arena.sol";
+import {CrownVault} from "./CrownVault.sol";
+import {Scorer, IValued} from "./Scorer.sol";
+
+contract ArenaFactory is IRegistrarGate {
+    using PoolIdLibrary for PoolKey;
+    using StateLibrary for IPoolManager;
+
+    error NotOwner();
+    error NotArena();
+    error BadImpl();
+    error WrongHook();
+    error PoolNotInitialized();
+    error ArenaExists();
+    error BadParams();
+
+    event ArenaCreated(
+        PoolId indexed id, address indexed arena, address crownVault, address scorer, Arena.Params params
+    );
+
+    IPoolManager public immutable poolManager;
+    ColosseoHook public immutable hook;
+    Arena public immutable arenaImpl;
+    CrownVault public immutable crownVaultImpl;
+    Scorer public immutable scorerImpl;
+    address public immutable owner;
+
+    mapping(PoolId => address) public arenaOf;
+    mapping(address => bool) public isArena;
+
+    constructor(Arena _arenaImpl, CrownVault _crownVaultImpl, Scorer _scorerImpl) {
+        ColosseoHook h = _arenaImpl.hook();
+        if (h.admin() != address(this) || _crownVaultImpl.hook() != h || _scorerImpl.hook() != h) revert BadImpl();
+        poolManager = _arenaImpl.poolManager();
+        hook = h;
+        arenaImpl = _arenaImpl;
+        crownVaultImpl = _crownVaultImpl;
+        scorerImpl = _scorerImpl;
+        owner = msg.sender;
+    }
+
+    function setFeeWindow(uint24 fee, uint16 window) external {
+        if (msg.sender != owner) revert NotOwner();
+        hook.setFeeWindow(fee, window);
+    }
+
+    function setRegistrar(address who, bool allowed) external {
+        if (!isArena[msg.sender]) revert NotArena();
+        hook.setRegistrar(who, allowed);
+    }
+
+    function createArena(
+        PoolKey calldata key,
+        Arena.Params calldata params,
+        uint32 slot,
+        uint16 maxRebalCostBps,
+        uint16 maxDriftBps
+    ) external returns (Arena arena, CrownVault crownVault, Scorer scorer) {
+        if (address(key.hooks) != address(hook)) revert WrongHook();
+        PoolId id = key.toId();
+        (uint160 sqrtP,,,) = poolManager.getSlot0(id);
+        if (sqrtP == 0) revert PoolNotInitialized();
+        if (arenaOf[id] != address(0)) revert ArenaExists();
+        if (params.maxSeats == 0 || slot == 0 || params.window < slot) revert BadParams();
+
+        arena = Arena(LibClone.clone(address(arenaImpl)));
+        crownVault = CrownVault(
+            LibClone.clone(
+                address(crownVaultImpl), _vaultArgs(key, address(arena), params.perfBps, maxRebalCostBps, maxDriftBps)
+            )
+        );
+        crownVault.initialize(TickMath.minUsableTick(key.tickSpacing), TickMath.maxUsableTick(key.tickSpacing));
+        hook.setRegistrar(address(crownVault), true);
+        scorer = Scorer(LibClone.clone(address(scorerImpl)));
+        scorer.initialize(address(arena), key, IValued(address(crownVault)), params.seatSize, slot, params.window);
+        arena.initialize(key, crownVault, this, scorer, params);
+
+        arenaOf[id] = address(arena);
+        isArena[address(arena)] = true;
+        emit ArenaCreated(id, address(arena), address(crownVault), address(scorer), params);
+    }
+
+    function _vaultArgs(PoolKey calldata key, address arena, uint16 perfBps, uint16 maxRebalCostBps, uint16 maxDriftBps)
+        internal
+        pure
+        returns (bytes memory)
+    {
+        return abi.encodePacked(
+            arena,
+            key.toId(),
+            Currency.unwrap(key.currency0),
+            Currency.unwrap(key.currency1),
+            key.fee,
+            key.tickSpacing,
+            perfBps,
+            maxRebalCostBps,
+            maxDriftBps
+        );
+    }
+}
