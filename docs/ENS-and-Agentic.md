@@ -24,6 +24,19 @@
 - ENSIP-25 key `agent-registration[<ERC-7930 addr>][<agentId>]="1"`; ENSIP-26 `agent-context`, `agent-endpoint[mcp|a2a|web]`.
 - Contract sizes: Arena 9,832 B (room); Seat 20,004 B (don't touch).
 
+## 2a. Sepolia spikes (2026-12-05, all passed)
+Addresses: `deployments/sepolia.json`. `colosseo.eth` (deployer-owned, expires 2029-12-04) now has subregistry `0x996f…5192` (UserRegistry). Test resolver `0xA667…A9f3` serves `kestrel.colosseo.eth` and `crown.colosseo.eth`; test 8004 agentId 11640.
+- **Read path:** PermissionedResolver has no `text`/`addr`/`data` view. The only read is `resolve(dnsName, call)`; the node inside `call` is ignored. Arena now reads mandates this way (`IExtendedResolver`, `IAgentDirectory.nameOf`).
+- **Role split holds:** `grantSetterRoles(setText(_, "agent-context", _), agent)` lets the agent write that key only. Writing `colosseo.score` reverts `EACUnauthorizedAccountRoles` (0x4b27a133). A grant covers that key on every name the resolver serves → one resolver per agent (H3 confirmed).
+- **Records:** default record = name `0x00`. A first write to an unlinked name creates a new record that hides the default one, so link every name (agent, crown) to the record before granting the agent (H5 confirmed).
+- **Locked names:** names registered with roleBitmap 0 can't be changed by their owner, and admin roles can't be added later. Root roles on the subregistry can still repoint them (crown repoint verified both ways).
+- **IDs:** tokenId/resource carry version bits in the low 32 bits and change on every grant/revoke. Use the labelhash; use `findOwner`, not `ownerOf(tokenId)`.
+- **Factory:** CREATE2 salt = `keccak(sender, salt)`; reusing (sender, salt) reverts with no data. Resolver `initialize(grants, calls)` runs `calls` with role checks skipped, so records and links can be seeded in the deploy tx.
+- **8004 (H10 resolved):** v2.0.0 UUPS proxies, owner-upgradeable. `giveFeedback(agentId, int128 value, uint8 decimals, tag1, tag2, endpoint, uri, hash)` takes no signature. `getAgentWallet` exists; it is cleared on NFT transfer and re-set needs an EIP-712 sig from the new wallet. Owner and operators can't give feedback; unknown agentId reverts; `getSummary` needs a non-empty client list and returns (count, average, decimals). **agentIds start at 0** → 0 is not a sentinel.
+- **ENSIP-25 key:** `agent-registration[0x0001000003aa36a7148004a818bfb912233c491871b3d84c89a494bd9e][<agentId>]`.
+- **Gas (actual):** UserRegistry proxy 903k, resolver proxy 791k, register 272k, first setText 371k, later setText ~150k, 192-byte setData 813k, link 147k, grantSetterRoles 258k, setResolver 50k, 8004 register 1.48M, giveFeedback 714k (cap ≥ 750k in try/catch, H6).
+- **v4:** PoolManager `0xE03A…3543` official; HookMiner at `lib/v4-periphery/test/shared/HookMiner.sol`; ColosseoHook flags `0x10c0`.
+
 ## 3. Architecture
 
 ### Namespace
