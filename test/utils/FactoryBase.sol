@@ -17,6 +17,7 @@ import {ColosseoHook} from "../../src/ColosseoHook.sol";
 import {Accountant} from "../../src/Accountant.sol";
 import {Seat} from "../../src/Seat.sol";
 import {CrownVault} from "../../src/CrownVault.sol";
+import {FollowVault} from "../../src/FollowVault.sol";
 import {Arena} from "../../src/Arena.sol";
 import {Scorer} from "../../src/Scorer.sol";
 import {ArenaFactory} from "../../src/ArenaFactory.sol";
@@ -32,6 +33,7 @@ abstract contract FactoryBase is Test, Deployers {
     MockAgentDirectory directory;
     Arena arenaImpl;
     CrownVault cvImpl;
+    FollowVault fvImpl;
     Scorer scorerImpl;
     PoolId id;
 
@@ -46,7 +48,7 @@ abstract contract FactoryBase is Test, Deployers {
         deployFreshManagerAndRouters();
         deployMintAndApprove2Currencies();
         directory = new MockAgentDirectory();
-        address predicted = vm.computeCreateAddress(address(this), vm.getNonce(address(this)) + 6);
+        address predicted = vm.computeCreateAddress(address(this), vm.getNonce(address(this)) + 7);
         address target = address(HookParams.FLAGS ^ (0x4444 << 144));
         deployCodeTo("ColosseoHook.sol:ColosseoHook", HookParams.args(manager, predicted), target);
         hook = ColosseoHook(target);
@@ -54,8 +56,9 @@ abstract contract FactoryBase is Test, Deployers {
         Seat seatImpl = new Seat(manager, hook, acc);
         arenaImpl = new Arena(manager, hook, seatImpl);
         cvImpl = new CrownVault(manager, hook, acc);
+        fvImpl = new FollowVault(manager, hook, acc);
         scorerImpl = new Scorer(hook);
-        factory = new ArenaFactory(arenaImpl, cvImpl, scorerImpl, directory);
+        factory = new ArenaFactory(arenaImpl, cvImpl, fvImpl, scorerImpl, directory);
         assertEq(address(factory), predicted);
         vm.warp(1_700_000_123);
         (key,) = initPool(currency0, currency1, IHooks(address(hook)), 500, SQRT_PRICE_1_1);

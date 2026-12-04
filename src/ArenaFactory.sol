@@ -12,6 +12,7 @@ import {LibClone} from "solady/utils/LibClone.sol";
 import {ColosseoHook} from "./ColosseoHook.sol";
 import {Arena, IRegistrarGate} from "./Arena.sol";
 import {CrownVault} from "./CrownVault.sol";
+import {FollowVault} from "./FollowVault.sol";
 import {Scorer, IValued} from "./Scorer.sol";
 import {IAgentDirectory} from "./interfaces/IAgentDirectory.sol";
 
@@ -26,29 +27,44 @@ contract ArenaFactory is IRegistrarGate {
     error PoolNotInitialized();
     error ArenaExists();
     error BadParams();
+    error NoArena();
+    error FollowVaultExists();
 
     event ArenaCreated(
         PoolId indexed id, address indexed arena, address crownVault, address scorer, Arena.Params params
     );
+    event FollowVaultCreated(PoolId indexed id, uint256 indexed agentId, address vault);
 
     IPoolManager public immutable poolManager;
     ColosseoHook public immutable hook;
     Arena public immutable arenaImpl;
     CrownVault public immutable crownVaultImpl;
+    FollowVault public immutable followVaultImpl;
     Scorer public immutable scorerImpl;
     address public immutable owner;
     IAgentDirectory public immutable directory;
 
     mapping(PoolId => address) public arenaOf;
     mapping(address => bool) public isArena;
+    mapping(PoolId => mapping(uint256 => address)) public followVaultOf;
 
-    constructor(Arena _arenaImpl, CrownVault _crownVaultImpl, Scorer _scorerImpl, IAgentDirectory _directory) {
+    constructor(
+        Arena _arenaImpl,
+        CrownVault _crownVaultImpl,
+        FollowVault _followVaultImpl,
+        Scorer _scorerImpl,
+        IAgentDirectory _directory
+    ) {
         ColosseoHook h = _arenaImpl.hook();
-        if (h.admin() != address(this) || _crownVaultImpl.hook() != h || _scorerImpl.hook() != h) revert BadImpl();
+        if (
+            h.admin() != address(this) || _crownVaultImpl.hook() != h || _followVaultImpl.hook() != h
+                || _scorerImpl.hook() != h
+        ) revert BadImpl();
         poolManager = _arenaImpl.poolManager();
         hook = h;
         arenaImpl = _arenaImpl;
         crownVaultImpl = _crownVaultImpl;
+        followVaultImpl = _followVaultImpl;
         scorerImpl = _scorerImpl;
         owner = msg.sender;
         directory = _directory;
@@ -93,6 +109,20 @@ contract ArenaFactory is IRegistrarGate {
         arenaOf[id] = address(arena);
         isArena[address(arena)] = true;
         emit ArenaCreated(id, address(arena), address(crownVault), address(scorer), params);
+    }
+
+    function createFollowVault(PoolId id, uint256 agentId) external returns (FollowVault vault) {
+        address arena = arenaOf[id];
+        if (arena == address(0)) revert NoArena();
+        if (agentId == 0) revert BadParams();
+        if (followVaultOf[id][agentId] != address(0)) revert FollowVaultExists();
+        bytes memory args = LibClone.argsOnClone(address(Arena(arena).crownVault()));
+        vault = FollowVault(LibClone.clone(address(followVaultImpl), abi.encodePacked(args, agentId)));
+        (,,, int24 ts,) = Arena(arena).key();
+        vault.initialize(TickMath.minUsableTick(ts), TickMath.maxUsableTick(ts));
+        hook.setRegistrar(address(vault), true);
+        followVaultOf[id][agentId] = address(vault);
+        emit FollowVaultCreated(id, agentId, address(vault));
     }
 
     function _vaultArgs(PoolKey calldata key, address arena, uint16 perfBps, uint16 maxRebalCostBps, uint16 maxDriftBps)
