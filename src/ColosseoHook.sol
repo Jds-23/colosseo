@@ -4,6 +4,7 @@ pragma solidity ^0.8.26;
 import {IHooks} from "v4-core/src/interfaces/IHooks.sol";
 import {IPoolManager} from "v4-core/src/interfaces/IPoolManager.sol";
 import {Hooks} from "v4-core/src/libraries/Hooks.sol";
+import {StateLibrary} from "v4-core/src/libraries/StateLibrary.sol";
 import {LPFeeLibrary} from "v4-core/src/libraries/LPFeeLibrary.sol";
 import {PoolKey} from "v4-core/src/types/PoolKey.sol";
 import {PoolId, PoolIdLibrary} from "v4-core/src/types/PoolId.sol";
@@ -15,6 +16,7 @@ import {LvrMath} from "./libraries/LvrMath.sol";
 
 contract ColosseoHook is IHooks {
     using PoolIdLibrary for PoolKey;
+    using StateLibrary for IPoolManager;
 
     error NotPoolManager();
     error HookNotImplemented();
@@ -22,10 +24,13 @@ contract ColosseoHook is IHooks {
     error BadTimeParams();
     error NotAdmin();
 
+    event WindowClosed(PoolId indexed id, uint32 windowId, int40 meanQ8, uint256 lvrIncrementX128);
     event FeeWindowSet(uint24 indexed fee, uint16 window);
 
     uint32 public immutable WINDOW_LOW_FEE;
     uint32 public immutable WINDOW_HIGH_FEE;
+    uint256 public constant RATE_N_LOW = 144;
+    uint256 public constant RATE_N_HIGH = 24;
     uint32 public immutable MIN_HOLD_FLOOR;
 
     IPoolManager public immutable poolManager;
@@ -46,8 +51,14 @@ contract ColosseoHook is IHooks {
         uint96 rateX32;
     }
 
+    struct Growth {
+        uint256 lvrGlobalX128;
+        uint64 secondsGlobal;
+    }
+
     mapping(PoolId => Meter) public meter;
     mapping(PoolId => Close) public closeState;
+    mapping(PoolId => Growth) public growth;
     mapping(uint24 => uint16) public feeWindow;
 
     constructor(IPoolManager _poolManager, uint32 windowLow, uint32 windowHigh, uint32 minHoldFloor, address _admin) {
@@ -110,11 +121,12 @@ contract ColosseoHook is IHooks {
         return IHooks.afterInitialize.selector;
     }
 
-    function beforeSwap(address, PoolKey calldata, SwapParams calldata, bytes calldata)
+    function beforeSwap(address, PoolKey calldata key, SwapParams calldata, bytes calldata)
         external
         onlyPoolManager
         returns (bytes4, BeforeSwapDelta, uint24)
     {
+        _touch(key);
         return (IHooks.beforeSwap.selector, BeforeSwapDeltaLibrary.ZERO_DELTA, 0);
     }
 
@@ -126,12 +138,77 @@ contract ColosseoHook is IHooks {
         return (IHooks.afterSwap.selector, 0);
     }
 
+    function _touch(PoolKey calldata key) internal {
+        PoolId id = key.toId();
+        Meter memory m = meter[id];
+        if (m.lastBlock == uint40(block.number)) return;
+
+        (, int24 tick,,) = poolManager.getSlot0(id);
+        uint32 ts = uint32(block.timestamp);
+        uint32 W = uint32(m.window);
+        uint32 w = ts / W;
+
+        if (w == m.windowId) {
+            m.cum += int56(tick) * int56(uint56(ts - m.lastTs));
+        } else {
+            uint32 end = (m.windowId + 1) * W;
+            int56 cum = m.cum + int56(tick) * int56(uint56(end - m.lastTs));
+            int40 meanQ8 = int40(LvrMath.floorDiv(int256(cum) * 256, int256(uint256(W))));
+            _close(id, m.windowId, m.lastMeanQ8, meanQ8, W);
+            uint32 skipped = w - m.windowId - 1;
+            if (skipped > 0) {
+                int40 tickQ8 = int40(tick) * 256;
+                _close(id, m.windowId + 1, meanQ8, tickQ8, W);
+                if (skipped > 1) growth[id].secondsGlobal += uint64(skipped - 1) * W;
+                meanQ8 = tickQ8;
+            }
+            m.lastMeanQ8 = meanQ8;
+            m.windowId = w;
+            m.cum = int56(tick) * int56(uint56(ts - w * W));
+        }
+        m.lastTs = ts;
+        m.lastTick = tick;
+        m.lastBlock = uint40(block.number);
+        meter[id] = m;
+    }
+
+    function _close(PoolId id, uint32 windowId, int40 prevQ8, int40 newQ8, uint32 W) internal {
+        Close memory c = closeState[id];
+        uint160 sNew = LvrMath.sqrtAtMeanUp(newQ8);
+        uint256 inc = LvrMath.windowIncrement(prevQ8, newQ8, c.lastMeanSqrtPX96, sNew);
+
+        Growth storage g = growth[id];
+        unchecked {
+            g.lvrGlobalX128 += inc;
+        }
+        g.secondsGlobal += W;
+
+        c.rateX32 = _nextRate(c.rateX32, prevQ8, newQ8, W);
+        c.lastMeanSqrtPX96 = sNew;
+        closeState[id] = c;
+
+        emit WindowClosed(id, windowId, newQ8, inc);
+    }
+
+    function _nextRate(uint96 rate, int40 prevQ8, int40 newQ8, uint32 W) internal view returns (uint96) {
+        int256 d = int256(newQ8) - int256(prevQ8);
+        uint256 x = (uint256(d * d) * 3 * (1 << 32)) / (2 * uint256(W) * (1 << 16));
+        uint256 n = W <= WINDOW_LOW_FEE ? RATE_N_LOW : RATE_N_HIGH;
+        uint256 r = uint256(rate);
+        r = r - r / n + x / n;
+        return r > type(uint96).max ? type(uint96).max : uint96(r);
+    }
+
     function getMeter(PoolId id) external view returns (Meter memory) {
         return meter[id];
     }
 
     function minHold(uint256 W) public view returns (uint256) {
         return 2 * W > MIN_HOLD_FLOOR ? 2 * W : MIN_HOLD_FLOOR;
+    }
+
+    function meanTick(PoolId id) external view returns (int24) {
+        return LvrMath.floorTick(meter[id].lastMeanQ8);
     }
 
     function beforeInitialize(address, PoolKey calldata, uint160) external pure returns (bytes4) {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.26;
 
-import {Test} from "forge-std/Test.sol";
+import {Test, Vm} from "forge-std/Test.sol";
 import {Deployers} from "v4-core/test/utils/Deployers.sol";
 import {IHooks} from "v4-core/src/interfaces/IHooks.sol";
 import {Hooks} from "v4-core/src/libraries/Hooks.sol";
@@ -16,16 +16,19 @@ import {LPFeeLibrary} from "v4-core/src/libraries/LPFeeLibrary.sol";
 import {ColosseoHook} from "../src/ColosseoHook.sol";
 import {HookParams} from "./utils/HookParams.sol";
 import {LvrMath} from "../src/libraries/LvrMath.sol";
+import {MeterRef} from "./utils/MeterRef.sol";
 
 contract ColosseoHookTest is Test, Deployers {
     using PoolIdLibrary for PoolKey;
     using StateLibrary for *;
+    using MeterRef for MeterRef.Path;
 
     ColosseoHook hook;
     PoolId id;
     uint32 constant W = 600;
     int24 initTick;
     uint32 t0;
+    MeterRef.Path path;
 
     function setUp() public {
         deployFreshManagerAndRouters();
@@ -44,6 +47,25 @@ contract ColosseoHookTest is Test, Deployers {
         modifyLiquidityRouter.modifyLiquidity(
             key, ModifyLiquidityParams({tickLower: -60000, tickUpper: 60000, liquidityDelta: 1e21, salt: 0}), ""
         );
+
+        path.init(W, t0, initTick);
+    }
+
+    function _step(uint32 dt, int256 amount) internal {
+        vm.roll(block.number + 1);
+        vm.warp(block.timestamp + dt);
+        swap(key, amount > 0, -(amount > 0 ? amount : -amount), "");
+        (, int24 tickAfter,,) = manager.getSlot0(id);
+        path.push(block.timestamp, tickAfter);
+    }
+
+    function _assertMatchesReference() internal view {
+        MeterRef.Expected memory x = path.expected(block.timestamp);
+        (uint256 g, uint64 gs) = hook.growth(id);
+        (,,,,, int40 meanQ8,) = hook.meter(id);
+        assertEq(meanQ8, x.lastMean, "mean");
+        assertEq(g, x.lvr, "lvrGlobal");
+        assertEq(gs, x.secs, "secondsGlobal");
     }
 
     function test_permissions() public view {
@@ -160,9 +182,55 @@ contract ColosseoHookTest is Test, Deployers {
         assertEq(demo.minHold(45), 90);
 
         (PoolKey memory k,) = initPool(currency0, currency1, IHooks(address(demo)), 500, SQRT_PRICE_1_1);
-        ColosseoHook.Meter memory m = demo.getMeter(k.toId());
+        PoolId did = k.toId();
+        modifyLiquidityRouter.modifyLiquidity(
+            k, ModifyLiquidityParams({tickLower: -60000, tickUpper: 60000, liquidityDelta: 1e21, salt: 0}), ""
+        );
+        ColosseoHook.Meter memory m = demo.getMeter(did);
         assertEq(m.window, 30);
-        assertEq(m.windowId, uint32(block.timestamp) / 30);
+        uint32 wid = m.windowId;
+        assertEq(wid, uint32(block.timestamp) / 30);
+
+        vm.roll(block.number + 1);
+        vm.warp(uint256(wid + 1) * 30 - 1);
+        vm.recordLogs();
+        swap(k, true, -1e18, "");
+        assertEq(_windowCloses(address(demo)), 0, "closed early");
+        assertEq(demo.getMeter(did).windowId, wid);
+
+        vm.roll(block.number + 1);
+        vm.warp(uint256(wid + 1) * 30);
+        vm.expectEmit(true, false, false, false, address(demo));
+        emit ColosseoHook.WindowClosed(did, wid, 0, 0);
+        swap(k, false, -1e18, "");
+        assertEq(demo.getMeter(did).windowId, wid + 1);
+    }
+
+    function _windowCloses(address emitter) internal returns (uint256 n) {
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        for (uint256 i; i < logs.length; i++) {
+            if (logs[i].emitter == emitter && logs[i].topics[0] == ColosseoHook.WindowClosed.selector) n++;
+        }
+    }
+
+    function test_firstTouchGuard_onePerBlock() public {
+        _step(7, 1e18);
+        (uint40 lb, uint32 lts, int24 lt,, int56 cum,,) = hook.meter(id);
+        swap(key, false, -1e19, "");
+        (uint40 lb2, uint32 lts2, int24 lt2,, int56 cum2,,) = hook.meter(id);
+        assertEq(lb, lb2);
+        assertEq(lts, lts2);
+        assertEq(lt, lt2, "block-start tick not overwritten");
+        assertEq(cum, cum2);
+    }
+
+    function test_windowClose_and_multiWindowGap() public {
+        _step(30, 5e19);
+        _step(W, -8e19);
+        _step(5 * W + 17, 3e19);
+        _step(1, 1e15);
+        _assertMatchesReference();
+        assertEq(hook.meanTick(id), LvrMath.floorTick(path.expected(block.timestamp).lastMean));
     }
 
     function test_setFeeWindow_onlyAdmin() public {
