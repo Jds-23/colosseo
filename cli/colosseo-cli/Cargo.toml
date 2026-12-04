@@ -1,0 +1,16 @@
+[package]
+name = "colosseo-cli"
+edition.workspace = true
+version.workspace = true
+
+[[bin]]
+name = "colosseo"
+path = "src/main.rs"
+
+[dependencies]
+colosseo.workspace = true
+alloy.workspace = true
+clap.workspace = true
+tokio.workspace = true
+serde_json.workspace = true
+eyre.workspace = true
