@@ -647,4 +647,45 @@ contract ColosseoHookTest is Test, Deployers {
         assertEq(hook.rawFeeInside(id, -400, 500), fA);
         assertEq(hook.rawFeeInside(id, 500, 1000), fC);
     }
+
+    function _swapGas(PoolKey memory k, bool zfo, int256 amountIn) internal returns (uint256 used) {
+        uint256 g0 = gasleft();
+        swap(k, zfo, -amountIn, "");
+        used = g0 - gasleft();
+    }
+
+    function test_gas_swap() public {
+        (PoolKey memory bare,) = initPool(currency0, currency1, IHooks(address(0)), 500, SQRT_PRICE_1_1);
+        modifyLiquidityRouter.modifyLiquidity(
+            bare, ModifyLiquidityParams({tickLower: -60000, tickUpper: 60000, liquidityDelta: 1e21, salt: 0}), ""
+        );
+        hook.register(key, HI, 3000);
+        _step(1, 1e18);
+        swap(bare, true, -1e18, "");
+
+        vm.roll(block.number + 1);
+        vm.warp(block.timestamp + 1);
+        uint256 first = _swapGas(key, true, 1e18);
+        uint256 second = _swapGas(key, true, 1e18);
+        uint256 bareFirst = _swapGas(bare, true, 1e18);
+        uint256 bareSecond = _swapGas(bare, true, 1e18);
+
+        vm.roll(block.number + 1);
+        vm.warp(((block.timestamp / W) + 1) * W + 3);
+        uint256 firstClose = _swapGas(key, true, 1e18);
+
+        vm.roll(block.number + 1);
+        vm.warp(((block.timestamp / W) + 1) * W + 3);
+        uint256 closing = _swapGas(key, true, 1e18);
+
+        uint256 crossing = _swapGas(key, false, 1e20);
+        uint256 bareCrossing = _swapGas(bare, false, 1e20);
+        assertGt(_tick(), HI);
+
+        emit log_named_int("hook overhead, first swap in block", int256(first) - int256(bareFirst));
+        emit log_named_int("hook overhead, later swap in block", int256(second) - int256(bareSecond));
+        emit log_named_int("hook overhead, swap closing the first window", int256(firstClose) - int256(bareFirst));
+        emit log_named_int("hook overhead, swap closing a window", int256(closing) - int256(bareFirst));
+        emit log_named_int("hook overhead, swap crossing a registered tick", int256(crossing) - int256(bareCrossing));
+    }
 }
