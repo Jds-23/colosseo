@@ -178,8 +178,12 @@ contract Vault is ERC20, IUnlockCallback {
     }
 
     function rebalance(int24 lo, int24 hi, SwapParams calldata swap) public virtual returns (uint256 cost) {
-        if (msg.sender != curator()) revert NotCurator();
+        _authRebalance();
         cost = abi.decode(poolManager.unlock(abi.encode(REBALANCE, abi.encode(lo, hi, swap))), (uint256));
+    }
+
+    function _authRebalance() internal view virtual {
+        if (msg.sender != curator()) revert NotCurator();
     }
 
     function unlockCallback(bytes calldata data) external returns (bytes memory) {
@@ -205,6 +209,10 @@ contract Vault is ERC20, IUnlockCallback {
             (uint256 out0, uint256 out1) = _emergencyWithdraw(lp, shares, to);
             return abi.encode(out0, out1);
         }
+        return _unlockOther(action, args);
+    }
+
+    function _unlockOther(uint8, bytes memory) internal virtual returns (bytes memory) {
         revert();
     }
 
@@ -375,9 +383,9 @@ contract Vault is ERC20, IUnlockCallback {
         uint160 sqrtPriceHat = _sHat();
         uint256 valueAtHat = _vaultValue(sqrtPriceHat);
         _requireNoDrift(sqrtPriceHat);
-        (uint256 exitFee, int256 excess, int256 hodlPnl,) =
+        (uint256 exitFee, int256 excess, int256 hodlPnl, Accountant.Cut[] memory cuts) =
             accountant().onWithdraw(lp, shares, sharesBefore, sqrtPriceHat, valueAtHat);
-        return _settleExit(lp, shares, to, sqrtPriceHat, exitFee, excess, hodlPnl);
+        return _settleExit(lp, shares, to, sqrtPriceHat, exitFee, excess, hodlPnl, cuts);
     }
 
     function _emergencyWithdraw(address lp, uint256 shares, address to) internal returns (uint256, uint256) {
@@ -386,15 +394,16 @@ contract Vault is ERC20, IUnlockCallback {
         uint256 exitFee;
         int256 excess;
         int256 hodlPnl;
+        Accountant.Cut[] memory cuts;
         {
             uint256 valueAtHat = _vaultValue(sqrtPriceHat);
             (uint160 sqrtPriceLive,,,) = poolManager.getSlot0(id());
-            (exitFee, excess, hodlPnl,) = accountant()
+            (exitFee, excess, hodlPnl, cuts) = accountant()
                 .onEmergencyWithdraw(
                     lp, shares, sharesBefore, sqrtPriceHat, valueAtHat, sqrtPriceLive, _vaultValue(sqrtPriceLive)
                 );
         }
-        return _settleExit(lp, shares, to, sqrtPriceHat, exitFee, excess, hodlPnl);
+        return _settleExit(lp, shares, to, sqrtPriceHat, exitFee, excess, hodlPnl, cuts);
     }
 
     function _requireShares(address lp, uint256 shares) internal view returns (uint256 sharesBefore) {
@@ -409,8 +418,9 @@ contract Vault is ERC20, IUnlockCallback {
         uint160 sqrtPriceHat,
         uint256 exitFee,
         int256 excess,
-        int256 hodlPnl
-    ) internal returns (uint256 out0, uint256 out1) {
+        int256 hodlPnl,
+        Accountant.Cut[] memory
+    ) internal virtual returns (uint256 out0, uint256 out1) {
         (out0, out1) = _redeem(shares);
         _burn(lp, shares);
         (uint256 fee0, uint256 fee1) = VaultMath.splitFee(exitFee, out0, out1, sqrtPriceHat);
