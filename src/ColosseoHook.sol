@@ -13,6 +13,7 @@ import {BeforeSwapDelta, BeforeSwapDeltaLibrary} from "v4-core/src/types/BeforeS
 import {ModifyLiquidityParams, SwapParams} from "v4-core/src/types/PoolOperation.sol";
 
 import {LvrMath} from "./libraries/LvrMath.sol";
+import {BenchMath} from "./libraries/BenchMath.sol";
 
 contract ColosseoHook is IHooks {
     using PoolIdLibrary for PoolKey;
@@ -56,7 +57,14 @@ contract ColosseoHook is IHooks {
         uint64 secondsGlobal;
     }
 
+    struct Bench {
+        uint256 phiGX128;
+        uint256 fg0LastX128;
+        uint256 fg1LastX128;
+    }
+
     mapping(PoolId => Meter) public meter;
+    mapping(PoolId => Bench) public bench;
     mapping(PoolId => Close) public closeState;
     mapping(PoolId => Growth) public growth;
     mapping(uint24 => uint16) public feeWindow;
@@ -183,11 +191,33 @@ contract ColosseoHook is IHooks {
         }
         g.secondsGlobal += W;
 
+        Bench storage b = _accrueFees(id, c.lastMeanSqrtPX96);
+        unchecked {
+            b.phiGX128 -= inc;
+        }
+
         c.rateX32 = _nextRate(c.rateX32, prevQ8, newQ8, W);
         c.lastMeanSqrtPX96 = sNew;
         closeState[id] = c;
 
         emit WindowClosed(id, windowId, newQ8, inc);
+    }
+
+    function _accrueFees(PoolId id, uint160 s) internal returns (Bench storage b) {
+        b = bench[id];
+        (uint256 fg0, uint256 fg1) = poolManager.getFeeGrowthGlobals(id);
+        uint256 d0;
+        uint256 d1;
+        unchecked {
+            d0 = fg0 - b.fg0LastX128;
+            d1 = fg1 - b.fg1LastX128;
+        }
+        if (d0 == 0 && d1 == 0) return b;
+        unchecked {
+            b.phiGX128 += BenchMath.phiFeeIncrement(d0, d1, s);
+        }
+        b.fg0LastX128 = fg0;
+        b.fg1LastX128 = fg1;
     }
 
     function _nextRate(uint96 rate, int40 prevQ8, int40 newQ8, uint32 W) internal view returns (uint96) {
@@ -197,6 +227,15 @@ contract ColosseoHook is IHooks {
         uint256 r = uint256(rate);
         r = r - r / n + x / n;
         return r > type(uint96).max ? type(uint96).max : uint96(r);
+    }
+
+    function phiGNow(PoolId id) public view returns (uint256 phiG) {
+        Bench memory b = bench[id];
+        (uint256 fg0, uint256 fg1) = poolManager.getFeeGrowthGlobals(id);
+        unchecked {
+            phiG = b.phiGX128
+                + BenchMath.phiFeeIncrement(fg0 - b.fg0LastX128, fg1 - b.fg1LastX128, closeState[id].lastMeanSqrtPX96);
+        }
     }
 
     function getMeter(PoolId id) external view returns (Meter memory) {

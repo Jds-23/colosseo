@@ -12,10 +12,12 @@ import {ModifyLiquidityParams, SwapParams} from "v4-core/src/types/PoolOperation
 import {BalanceDelta} from "v4-core/src/types/BalanceDelta.sol";
 
 import {LPFeeLibrary} from "v4-core/src/libraries/LPFeeLibrary.sol";
+import {TickMath} from "v4-core/src/libraries/TickMath.sol";
 
 import {ColosseoHook} from "../src/ColosseoHook.sol";
 import {HookParams} from "./utils/HookParams.sol";
 import {LvrMath} from "../src/libraries/LvrMath.sol";
+import {BenchMath} from "../src/libraries/BenchMath.sol";
 import {MeterRef} from "./utils/MeterRef.sol";
 
 contract ColosseoHookTest is Test, Deployers {
@@ -279,5 +281,59 @@ contract ColosseoHookTest is Test, Deployers {
 
         (PoolKey memory k,) = initPool(currency0, currency1, IHooks(address(hook)), 3000, SQRT_PRICE_1_1);
         assertEq(hook.getMeter(k.toId()).window, 3600);
+    }
+
+    function _phiPlusLvr() internal view returns (uint256 x) {
+        (uint256 phi,,) = hook.bench(id);
+        (uint256 lvr,) = hook.growth(id);
+        unchecked {
+            x = phi + lvr;
+        }
+    }
+
+    function test_phi_token1Fees_exact() public {
+        _step(5, -3e19);
+        _step(W, -2e19);
+        _step(3 * W, -4e19);
+        _step(W, -1e15);
+        (uint256 fg0, uint256 fg1) = manager.getFeeGrowthGlobals(id);
+        assertEq(fg0, 0);
+        assertGt(fg1, 0);
+        (, uint256 fg0L, uint256 fg1L) = hook.bench(id);
+        assertEq(fg0L, fg0);
+        assertLt(fg1L, fg1);
+        assertEq(_phiPlusLvr(), fg1L, "phi + lvr == fg1 at last close");
+        uint256 phiNow = hook.phiGNow(id);
+        (uint256 lvr,) = hook.growth(id);
+        unchecked {
+            assertEq(phiNow + lvr, fg1, "phiGNow + lvr == fg1");
+        }
+    }
+
+    function test_phi_matchesFullRangePosition_oneWindow() public {
+        int24 lo = TickMath.minUsableTick(key.tickSpacing);
+        int24 hi = TickMath.maxUsableTick(key.tickSpacing);
+        modifyLiquidityRouter.modifyLiquidity(
+            key,
+            ModifyLiquidityParams({tickLower: lo, tickUpper: hi, liquidityDelta: 1e18, salt: bytes32(uint256(9))}),
+            ""
+        );
+        (uint256 fgIn0Before, uint256 fgIn1Before) = manager.getFeeGrowthInside(id, lo, hi);
+        (uint160 s0,) = hook.closeState(id);
+        uint32 tStart = uint32(block.timestamp);
+        _step(1, 4e19);
+        swap(key, false, -6e19, "");
+        swap(key, true, -1e19, "");
+        vm.roll(block.number + 1);
+        vm.warp((tStart / W + 1) * W + 1);
+        swap(key, true, -1, "");
+        (uint256 fgIn0, uint256 fgIn1) = manager.getFeeGrowthInside(id, lo, hi);
+        (uint256 fg0, uint256 fg1) = manager.getFeeGrowthGlobals(id);
+        assertEq(fgIn0 - fgIn0Before, fg0, "full range earns global0");
+        assertEq(fgIn1 - fgIn1Before, fg1, "full range earns global1");
+        (, uint256 fg0L, uint256 fg1L) = hook.bench(id);
+        assertEq(_phiPlusLvr(), BenchMath.phiFeeIncrement(fg0L, fg1L, s0));
+        assertGt(fg0L, 0);
+        assertGt(fg1L, 0);
     }
 }
