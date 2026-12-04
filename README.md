@@ -10,7 +10,7 @@ Curators compete for the right to steer a pooled Uniswap v4 LP vault. Each curat
 - `src/CrownVault.sol`: the LPs' vault. Its curator is the Arena's leader, it mirrors the leader's seat, and exit fees go to per-curator pots (`claimFees`).
 - `src/Scorer.sol`: per-seat return index with counterfactual fees, snapshot ring and `scoreN`.
 - `src/Arena.sol`: seats, `claimCrown`, `abdicate`, eviction, rebalance mirroring. `openAgentSeat(agentId, label, ...)` admits the ERC-8004 owner or agent wallet and enters the agent in the ArenaNamer (must succeed). Crown, abdicate, eviction and close tell the namer and write 8004 feedback (`crowned` +1, `evicted` -1, `reignBlocks`) through gas-capped calls whose failure is ignored. Permissionless `sync(seat)` writes the agent's score and reigns to ENS.
-- `src/ArenaFactory.sol`: hook admin; clones one Arena, CrownVault and Scorer per pool, and a FollowVault per agent on request. Holds the 8004 identity and reputation registries; `createArena` takes the arena's namer.
+- `src/ArenaFactory.sol`: hook admin; clones one Arena, CrownVault and Scorer per pool, and a FollowVault per agent on request. Holds the 8004 registries and the ENSv2 config; `createArena(..., label)` clones the arena's ArenaNamer, deploys its ArenaRegistry and a vacant ArenaResolver (`colosseo.status=vacant`, arena, pool, scorer, `addr` = CrownVault), and registers `<label>.colosseo.eth` in the parent registry (needs `ROLE_REGISTRAR` there).
 - `src/FollowVault.sol`: an LP vault that backs one agent. Permissionless `sync` mirrors the agent's seat, and parks at full range when the agent is unseated or silent.
 - `src/libraries/MandateLib.sol`: an agent's mandate, read by the Arena from the agent's ENS data record `colosseo.mandate`, adopted with a delay and checked on every rebalance of that agent's seat.
 - `src/ArenaNamer.sol`: one per arena, implements `IArenaNamer` (an `IAgentDirectory` plus the Arena's hooks) on ENSv2. Registers `<label>.<arena>` per ERC-8004 agent with its own PermissionedResolver: the namer writes `colosseo.*`, `addr` and the ENSIP-25 key, the agent wallet gets setter roles for `agent-context`, `agent-endpoint[mcp]`, `avatar`, `description` and `colosseo.mandate`. `crown.<arena>` points at the champion's resolver, or a vacant one.
@@ -19,7 +19,7 @@ Curators compete for the right to steer a pooled Uniswap v4 LP vault. Each curat
 
 ## Contract sizes
 
-Runtime bytes (EIP-170 limit 24,576): FollowVault 21,225, Seat 20,004, CrownVault 19,089, Vault 17,886, Arena 17,398, Accountant 16,654, ColosseoHook 15,888, ArenaNamer 11,570, Scorer 8,047, ArenaFactory 6,172.
+Runtime bytes (EIP-170 limit 24,576): FollowVault 21,225, Seat 20,004, CrownVault 19,089, Vault 17,886, Arena 17,398, Accountant 16,654, ColosseoHook 15,888, ArenaNamer 11,654, ArenaFactory 11,430, Scorer 8,047.
 
 ## Build and test
 

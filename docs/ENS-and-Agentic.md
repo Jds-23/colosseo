@@ -81,6 +81,7 @@ Agent wallet gets *setter-scoped* roles only. Namer keeps admin roles → can re
   - `_crown`/`_evict`/`abdicate`/`closeSeat`: call namer + `reputation.giveFeedback(agentId, v, 0, tag1, tag2, "", "", 0)` — tags `crowned`(1), `evicted`(-1), `reignBlocks`(n), `score`(scoreN bps). **All via try/catch** (see hiccup H6).
   - `sync(seat)` permissionless: poke scorer, namer.snapshot (keeps `colosseo.score` fresh).
 - **`ArenaFactory.sol`**: holds identity/reputation/ENS config (constructor params, no constants), `createArena(..., string label)` registers `label` in ColosseoRegistry, deploys ArenaRegistry (UserRegistry proxy) + ArenaNamer clone, grants namer roles.
+  - Built: the factory also deploys a vacant ArenaResolver whose default record serves both `<label>.colosseo.eth` and the vacant crown (so the arena name's `colosseo.status` always reads `vacant`); the arena name is owned by the Arena with roleBitmap 0.
 - Seat/CrownVault/Scorer/Hook: untouched.
 
 ### Off-chain

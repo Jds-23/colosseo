@@ -10,6 +10,16 @@ library DnsName {
         return abi.encodePacked(uint8(n), label, parent);
     }
 
+    function check(string memory label) internal pure {
+        bytes memory b = bytes(label);
+        uint256 n = b.length;
+        if (n == 0 || n > 63) revert BadLabel();
+        for (uint256 i; i < n; ++i) {
+            bytes1 c = b[i];
+            if (!((c >= "a" && c <= "z") || (c >= "0" && c <= "9") || c == "-")) revert BadLabel();
+        }
+    }
+
     function namehash(bytes memory name) internal pure returns (bytes32) {
         return _namehash(name, 0);
     }

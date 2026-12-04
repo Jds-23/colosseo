@@ -12,12 +12,14 @@ import {Scorer} from "../src/Scorer.sol";
 import {MandateLib, Mandate} from "../src/libraries/MandateLib.sol";
 import {ArenaNamer} from "../src/ArenaNamer.sol";
 import {FactoryBase} from "./utils/FactoryBase.sol";
-import {NamerKit} from "./utils/NamerKit.sol";
 import {MockPermissionedResolver} from "./utils/MockPermissionedResolver.sol";
+import {MockRegistry} from "./utils/MockRegistry.sol";
 
-contract E2EAgentsTest is FactoryBase, NamerKit {
+contract E2EAgentsTest is FactoryBase {
     address constant KESTREL = address(0xC1);
     address constant HERON = address(0xC2);
+    address constant C3 = address(0xC3);
+    address constant C4 = address(0xC4);
     address constant ALICE = address(0xA11CE);
     uint256 constant K_ID = 0;
     uint256 constant H_ID = 1;
@@ -28,15 +30,20 @@ contract E2EAgentsTest is FactoryBase, NamerKit {
     CrownVault vault;
     Scorer scorer;
     ArenaNamer namer;
+    MockRegistry reg;
     SwapParams none;
 
     function setUp() public override {
         super.setUp();
         identity.set(K_ID, KESTREL, address(0));
         identity.set(H_ID, HERON, address(0));
-        namer = _deployNamer(address(factory), identity);
-        (arena, vault, scorer) = _create(namer);
+        (arena, vault, scorer) = _create();
+        namer = factory.namerOf(address(arena));
+        reg = MockRegistry(address(namer.registry()));
+        assertEq(address(arena.namer()), address(namer));
         assertEq(namer.arena(), address(arena));
+        assertEq(colosseo.getSubregistry("eth-usdc"), address(reg));
+        assertEq(_crownStatus(), "vacant");
     }
 
     function test_e2e_agents() public {
@@ -49,8 +56,10 @@ contract E2EAgentsTest is FactoryBase, NamerKit {
         Seat h = _openAgent(HERON, H_ID, "heron", -2000, 2000);
         assertEq(arena.seatOfAgent(K_ID), address(k));
         assertEq(arena.seatOfAgent(H_ID), address(h));
-        assertEq(_ensText(namer.resolverOf(K_ID), "kestrel", "colosseo.status"), "seated");
-        assertEq(_ensText(namer.resolverOf(H_ID), "heron", "colosseo.status"), "seated");
+        assertEq(_status(K_ID, "kestrel"), "seated");
+        assertEq(_status(H_ID, "heron"), "seated");
+        assertEq(reg.findOwner("kestrel"), KESTREL);
+        assertEq(reg.findOwner("heron"), HERON);
 
         _mandate(Mandate(400, 4000, 1500, 0, 0, 0));
         arena.adoptMandate(K_ID);
@@ -58,6 +67,19 @@ contract E2EAgentsTest is FactoryBase, NamerKit {
         fv.sync(none);
         assertEq(fv.curator(), KESTREL);
         _assertRange(fv, -1000, 1000);
+
+        for (uint256 i; i < 4; i++) {
+            _noise(10, AMT);
+            scorer.poke(address(k));
+            scorer.poke(address(h));
+        }
+        _noise(10, AMT);
+        _align();
+        arena.claimCrown(address(k), none);
+        assertEq(arena.leaderSeat(), address(k));
+        assertEq(reg.getResolver("crown"), namer.resolverOf(K_ID));
+        assertEq(_crownStatus(), "crowned");
+        assertEq(_addr(reg.getResolver("crown"), _name("crown", "eth-usdc")), KESTREL);
 
         _windows(3);
         vm.prank(KESTREL);
@@ -89,11 +111,27 @@ contract E2EAgentsTest is FactoryBase, NamerKit {
         fv.sync(none);
         _assertRange(fv, -6000, 6000);
 
-        vm.prank(KESTREL);
+        uint256 hs = h.balanceOf(HERON);
+        vm.prank(HERON);
+        h.withdraw(hs, HERON);
+        _openAnon(C3, -3000, 3000);
+        _openAnon(C4, -1500, 1500);
+        assertEq(arena.openedAt(address(h)), 0);
+        assertEq(arena.seatOfAgent(H_ID), address(0));
+        assertEq(_status(H_ID, "heron"), "evicted");
+        assertEq(reg.getResolver("crown"), namer.resolverOf(K_ID));
+
+        vm.startPrank(KESTREL);
+        arena.abdicate(none);
+        assertEq(reg.getResolver("crown"), namer.vacantResolver());
+        assertEq(_crownStatus(), "vacant");
+        assertEq(_addr(reg.getResolver("crown"), _name("crown", "eth-usdc")), address(vault));
+        assertEq(_status(K_ID, "kestrel"), "seated");
         arena.closeSeat(address(k));
+        vm.stopPrank();
         assertEq(arena.seatOfAgent(K_ID), address(0));
         assertEq(fv.curator(), address(0));
-        assertEq(_ensText(namer.resolverOf(K_ID), "kestrel", "colosseo.status"), "closed");
+        assertEq(_status(K_ID, "kestrel"), "closed");
         fv.sync(none);
         _assertRange(fv, TickMath.minUsableTick(key.tickSpacing), TickMath.maxUsableTick(key.tickSpacing));
 
@@ -117,7 +155,21 @@ contract E2EAgentsTest is FactoryBase, NamerKit {
     function _mandate(Mandate memory m) internal {
         MockPermissionedResolver r = MockPermissionedResolver(namer.resolverOf(K_ID));
         vm.prank(KESTREL);
-        r.setData(_ensName("kestrel"), KEY, abi.encode(m));
+        r.setData(_name("kestrel", "eth-usdc"), KEY, abi.encode(m));
+    }
+
+    function _openAnon(address who, int24 lo, int24 hi) internal {
+        _fund(who, address(arena));
+        vm.prank(who);
+        arena.openSeat(lo, hi, 1e19, 1e19, 0);
+    }
+
+    function _status(uint256 agentId, string memory label) internal view returns (string memory) {
+        return _text(namer.resolverOf(agentId), _name(label, "eth-usdc"), "colosseo.status");
+    }
+
+    function _crownStatus() internal view returns (string memory) {
+        return _text(reg.getResolver("crown"), _name("crown", "eth-usdc"), "colosseo.status");
     }
 
     function _windows(uint256 n) internal {

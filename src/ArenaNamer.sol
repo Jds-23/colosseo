@@ -209,13 +209,8 @@ contract ArenaNamer is IArenaNamer {
     }
 
     function _checkLabel(string calldata label, bytes32 lh) internal view {
-        bytes calldata b = bytes(label);
-        uint256 n = b.length;
-        if (n == 0 || n > 63 || lh == bytes32(CROWN_ID)) revert BadLabel();
-        for (uint256 i; i < n; ++i) {
-            bytes1 c = b[i];
-            if (!((c >= "a" && c <= "z") || (c >= "0" && c <= "9") || c == "-")) revert BadLabel();
-        }
+        if (lh == bytes32(CROWN_ID)) revert BadLabel();
+        DnsName.check(label);
         if (labelTaken[lh]) revert LabelTaken();
     }
 
