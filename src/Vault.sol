@@ -375,7 +375,7 @@ contract Vault is ERC20, IUnlockCallback {
         uint160 sqrtPriceHat = _sHat();
         uint256 valueAtHat = _vaultValue(sqrtPriceHat);
         _requireNoDrift(sqrtPriceHat);
-        (uint256 exitFee, int256 excess, int256 hodlPnl) =
+        (uint256 exitFee, int256 excess, int256 hodlPnl,) =
             accountant().onWithdraw(lp, shares, sharesBefore, sqrtPriceHat, valueAtHat);
         return _settleExit(lp, shares, to, sqrtPriceHat, exitFee, excess, hodlPnl);
     }
@@ -389,7 +389,7 @@ contract Vault is ERC20, IUnlockCallback {
         {
             uint256 valueAtHat = _vaultValue(sqrtPriceHat);
             (uint160 sqrtPriceLive,,,) = poolManager.getSlot0(id());
-            (exitFee, excess, hodlPnl) = accountant()
+            (exitFee, excess, hodlPnl,) = accountant()
                 .onEmergencyWithdraw(
                     lp, shares, sharesBefore, sqrtPriceHat, valueAtHat, sqrtPriceLive, _vaultValue(sqrtPriceLive)
                 );

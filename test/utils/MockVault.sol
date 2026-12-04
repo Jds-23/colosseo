@@ -19,6 +19,7 @@ contract MockVault is IVaultState {
     uint256 public lvrInsideSnapX128;
     uint64 public secondsInsideSnap;
     uint256 public totalValue;
+    address public curator;
 
     constructor(Accountant impl, PoolId id, uint16 perf) {
         perfBps = perf;

@@ -10,10 +10,12 @@ import {PoolId} from "v4-core/src/types/PoolId.sol";
 import {ColosseoHook} from "./ColosseoHook.sol";
 import {LvrMath} from "./libraries/LvrMath.sol";
 import {VaultMath} from "./libraries/VaultMath.sol";
+import {Reign, ReignMath} from "./libraries/ReignMath.sol";
 import {Idx, VaultIdx} from "./libraries/VaultIdx.sol";
 import {CloneArgs} from "./libraries/CloneArgs.sol";
 
 interface IVaultState {
+    function curator() external view returns (address);
     function idx() external view returns (uint256 fee, uint256 lvr, uint256 lsec, uint256 cost);
     function liquidity() external view returns (uint128);
     function tickLower() external view returns (int24);
@@ -43,6 +45,7 @@ contract Accountant {
 
     struct Lp {
         uint32 entryTs;
+        uint32 reign;
         uint128 lF;
         uint256 snapFee;
         uint256 snapLvr;
@@ -61,7 +64,13 @@ contract Accountant {
         uint256 y0Dep;
     }
 
+    struct Cut {
+        address curator;
+        uint256 amount;
+    }
+
     mapping(address => Lp) internal lps;
+    Reign[] public reigns;
 
     constructor(IPoolManager _poolManager, ColosseoHook _hook) {
         poolManager = _poolManager;
@@ -85,6 +94,16 @@ contract Accountant {
         _;
     }
 
+    function reignCount() external view returns (uint256) {
+        return reigns.length;
+    }
+
+    function checkpoint(address curator) external onlyVault {
+        Idx memory x = _idx();
+        Bench memory b = _bench();
+        reigns.push(Reign(curator, uint32(block.timestamp), x.fee, x.lvr, x.cost, b.phiFee, b.lvrGlobal));
+    }
+
     function onDeposit(address lp, uint256 x0, uint256 y0, uint160 s, uint256 shOld)
         external
         onlyVault
@@ -93,6 +112,7 @@ contract Accountant {
         Lp memory p = lps[lp];
         if (p.entryTs == 0) {
             p.entryTs = uint32(block.timestamp);
+            p.reign = uint32(reigns.length);
             _checkpoint(p, _idx(), _bench(), 0);
         } else {
             _merge(p, shOld);
@@ -108,10 +128,11 @@ contract Accountant {
     function onWithdraw(address lp, uint256 shares, uint256 sharesBefore, uint160 sqrtPriceHat, uint256 valueAtHat)
         external
         onlyVault
-        returns (uint256 fee, int256 excess, int256 hodlPnl)
+        returns (uint256 fee, int256 excess, int256 hodlPnl, Cut[] memory cuts)
     {
         (Lp memory p, Ctx memory c, PnlSinceEntry memory t) = _checkpointForExit(lp, sharesBefore);
         (fee, excess, hodlPnl) = _exitFeeAt(shares, sharesBefore, sqrtPriceHat, valueAtHat, p, c, t);
+        cuts = _cuts(p, t, sharesBefore, fee);
         _closeOrShrinkAccount(lp, p, shares, sharesBefore);
     }
 
@@ -123,14 +144,19 @@ contract Accountant {
         uint256 valueAtHat,
         uint160 sqrtPriceLive,
         uint256 valueAtLive
-    ) external onlyVault returns (uint256 fee, int256 excess, int256 hodlPnl) {
-        (Lp memory p, Ctx memory c, PnlSinceEntry memory t) = _checkpointForExit(lp, sharesBefore);
-        (fee, excess, hodlPnl) = _exitFeeAt(shares, sharesBefore, sqrtPriceHat, valueAtHat, p, c, t);
+    ) external onlyVault returns (uint256 fee, int256 excess, int256 hodlPnl, Cut[] memory cuts) {
+        Lp memory p;
+        PnlSinceEntry memory t;
         {
-            (uint256 feeLive, int256 excessLive, int256 hodlPnlLive) =
-                _exitFeeAt(shares, sharesBefore, sqrtPriceLive, valueAtLive, p, c, t);
-            if (feeLive > fee) (fee, excess, hodlPnl) = (feeLive, excessLive, hodlPnlLive);
+            Ctx memory c;
+            (p, c, t) = _checkpointForExit(lp, sharesBefore);
+            (fee, excess, hodlPnl) = _exitFeeAt(shares, sharesBefore, sqrtPriceHat, valueAtHat, p, c, t);
+            (uint256 feeLive,,) = _exitFeeAt(shares, sharesBefore, sqrtPriceLive, valueAtLive, p, c, t);
+            if (feeLive > fee) {
+                (fee, excess, hodlPnl) = _exitFeeAt(shares, sharesBefore, sqrtPriceLive, valueAtLive, p, c, t);
+            }
         }
+        cuts = _cuts(p, t, sharesBefore, fee);
         _closeOrShrinkAccount(lp, p, shares, sharesBefore);
     }
 
@@ -152,6 +178,43 @@ contract Accountant {
             _scale(p, sharesBefore - shares, sharesBefore);
             lps[lp] = p;
         }
+    }
+
+    function _cuts(Lp memory p, PnlSinceEntry memory t, uint256 sh, uint256 fee)
+        internal
+        view
+        returns (Cut[] memory cuts)
+    {
+        if (fee == 0) return cuts;
+        uint256 n = reigns.length;
+        uint256 r = p.reign;
+        int256[] memory e = new int256[](n - r + 1);
+        cuts = new Cut[](n - r + 1);
+        cuts[0].curator = r > 0 ? reigns[r - 1].curator : n > 0 ? address(0) : vault().curator();
+        int256 rest = int256(t.vaultFees) - int256(t.vaultLvr) - int256(t.rebalanceCost) - int256(t.benchmarkFees)
+            + int256(t.benchmarkLvr);
+        if (n > r) {
+            Reign memory a = reigns[r];
+            for (uint256 k = r; k < n; k++) {
+                Reign memory b = k + 1 < n ? reigns[k + 1] : _openEnd(p);
+                e[k - r + 1] = ReignMath.excess(a, b, sh, p.lF);
+                cuts[k - r + 1].curator = a.curator;
+                a = b;
+            }
+            e[n - r] += int256(p.vaultLvrAcc) - int256(t.vaultLvr) - int256(p.benchmarkLvrAcc) + int256(t.benchmarkLvr);
+            for (uint256 i = 1; i < e.length; i++) {
+                rest -= e[i];
+            }
+        }
+        e[0] = rest;
+        uint256[] memory f = ReignMath.split(fee, e);
+        for (uint256 i; i < f.length; i++) {
+            cuts[i].amount = f[i];
+        }
+    }
+
+    function _openEnd(Lp memory p) internal pure returns (Reign memory b) {
+        b = Reign(address(0), 0, p.snapFee, p.snapLvr, p.snapCost, p.phiFeeSnapX128, p.lvrGlobalSnapX128);
     }
 
     struct Ctx {

@@ -295,4 +295,127 @@ contract AccountantScenarioTest is Test, Deployers {
         console.log("gas deposit(top-up) withdraw(partial) rebalance emergencyWithdraw");
         console.log(gasUsed[0], gasUsed[1], gasUsed[2], gasUsed[3]);
     }
+
+    function _earn() internal {
+        _noise(10, 60);
+        _step(W, 0);
+        _step(1, 0);
+        _moveTo(_sHat());
+    }
+
+    function _reign(address curator) internal {
+        _earn();
+        _dep(BOB, 1e18, 1e18);
+        Accountant acc = vault.accountant();
+        vm.prank(address(vault));
+        acc.checkpoint(curator);
+    }
+
+    function _directExit(address who) internal returns (uint256 fee, Accountant.Cut[] memory cuts) {
+        uint256 sh = vault.balanceOf(who);
+        Accountant acc = vault.accountant();
+        uint160 s = _sHat();
+        uint256 v = vault.totalValue();
+        vm.prank(address(vault));
+        (fee,,, cuts) = acc.onWithdraw(who, sh, sh, s, v);
+    }
+
+    function test_reign_checkpointOnlyVault() public {
+        Accountant acc = vault.accountant();
+        vm.expectRevert(Accountant.NotVault.selector);
+        acc.checkpoint(CURATOR);
+        vm.prank(address(vault));
+        acc.checkpoint(CURATOR);
+        assertEq(acc.reignCount(), 1);
+        (address c, uint32 ts,,,,,) = acc.reigns(0);
+        assertEq(c, CURATOR);
+        assertEq(ts, block.timestamp);
+    }
+
+    function test_reign_noCheckpoints_allToCurator() public {
+        _dep(ALICE, 1e20, 1e20);
+        _earn();
+        _earn();
+        _dep(BOB, 1e18, 1e18);
+        (uint256 fee, Accountant.Cut[] memory cuts) = _directExit(ALICE);
+        assertGt(fee, 0, "fee");
+        assertEq(cuts.length, 1);
+        assertEq(cuts[0].curator, CURATOR);
+        assertEq(cuts[0].amount, fee);
+    }
+
+    function test_reign_multi_splitsByReign() public {
+        address c1 = address(0xC1);
+        address c2 = address(0xC2);
+        _dep(ALICE, 1e20, 1e20);
+        _reign(c1);
+        _reign(c2);
+        _earn();
+        _dep(BOB, 1e18, 1e18);
+        assertEq(vault.accountant().getLp(ALICE).reign, 0);
+        assertEq(vault.accountant().getLp(BOB).reign, 0);
+        (uint256 fee, Accountant.Cut[] memory cuts) = _directExit(ALICE);
+        assertGt(fee, 0, "fee");
+        assertEq(cuts.length, 3);
+        assertEq(cuts[0].curator, address(0), "before the first reign");
+        assertEq(cuts[1].curator, c1);
+        assertEq(cuts[2].curator, c2);
+        uint256 sum = cuts[0].amount + cuts[1].amount + cuts[2].amount;
+        assertLe(sum, fee);
+        assertLt(fee - sum, 3);
+        assertGt(cuts[1].amount, 0);
+        assertGt(cuts[2].amount, 0);
+    }
+
+    function test_reign_entryAfterCheckpoint_skipsEarlierReigns() public {
+        address carol = address(0xCA201);
+        _fund(carol);
+        _dep(ALICE, 1e20, 1e20);
+        _reign(address(0xC1));
+        _dep(carol, 5e19, 5e19);
+        _reign(address(0xC2));
+        _earn();
+        _dep(BOB, 1e18, 1e18);
+        assertEq(vault.accountant().getLp(carol).reign, 1);
+        (uint256 fee, Accountant.Cut[] memory cuts) = _directExit(carol);
+        assertGt(fee, 0, "fee");
+        assertEq(cuts.length, 2);
+        assertEq(cuts[0].curator, address(0xC1));
+        assertEq(cuts[1].curator, address(0xC2));
+        assertLe(cuts[0].amount + cuts[1].amount, fee);
+        assertLt(fee - cuts[0].amount - cuts[1].amount, 2);
+    }
+
+    function _gasExit(uint256 extraReigns) internal returns (uint256 g) {
+        Accountant acc = vault.accountant();
+        for (uint256 i; i < extraReigns; i++) {
+            vm.prank(address(vault));
+            acc.checkpoint(address(uint160(0xC0 + i)));
+            _step(60, 0);
+        }
+        _moveTo(_sHat());
+        vm.cool(address(acc));
+        uint256 c1 = currency1.balanceOf(CURATOR);
+        uint256 sh = vault.balanceOf(ALICE);
+        vm.prank(ALICE);
+        g = gasleft();
+        vault.withdraw(sh, ALICE);
+        g -= gasleft();
+        assertGt(currency1.balanceOf(CURATOR), c1, "fee paid");
+    }
+
+    function test_gas_exit_reigns() public {
+        Accountant acc = vault.accountant();
+        vm.prank(address(vault));
+        acc.checkpoint(CURATOR);
+        _dep(ALICE, 1e20, 1e20);
+        _earn();
+        _earn();
+        uint256 snap = vm.snapshotState();
+        uint256 g1 = _gasExit(0);
+        vm.revertToState(snap);
+        uint256 g10 = _gasExit(9);
+        console.log("gas withdraw 1 reign, 10 reigns");
+        console.log(g1, g10);
+    }
 }
