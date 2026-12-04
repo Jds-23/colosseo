@@ -15,6 +15,8 @@ library MeterRef {
     struct Expected {
         uint256 lvr;
         uint64 secs;
+        uint256 lvrIn;
+        uint64 secsIn;
         int40 lastMean;
     }
 
@@ -45,7 +47,7 @@ library MeterRef {
         return int40(LvrMath.floorDiv(acc * 256, int256(W)));
     }
 
-    function expected(Path storage p, uint256 nowTs) internal view returns (Expected memory x) {
+    function expected(Path storage p, uint256 nowTs, int24 lo, int24 hi) internal view returns (Expected memory x) {
         uint256 W = p.window;
         uint256 kLast = nowTs / W;
         int40 prev = int40(p.initTick) * 256;
@@ -56,6 +58,13 @@ library MeterRef {
                 x.lvr += inc;
             }
             x.secs += uint64(W);
+            int24 tp = LvrMath.floorTick(prev);
+            if (tp >= lo && tp < hi) {
+                unchecked {
+                    x.lvrIn += inc;
+                }
+                x.secsIn += uint64(W);
+            }
             prev = m;
         }
         x.lastMean = prev;

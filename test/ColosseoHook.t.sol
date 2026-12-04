@@ -28,6 +28,8 @@ contract ColosseoHookTest is Test, Deployers {
     ColosseoHook hook;
     PoolId id;
     uint32 constant W = 600;
+    int24 constant LO = -1000;
+    int24 constant HI = 1000;
     int24 initTick;
     uint32 t0;
     MeterRef.Path path;
@@ -50,24 +52,32 @@ contract ColosseoHookTest is Test, Deployers {
             key, ModifyLiquidityParams({tickLower: -60000, tickUpper: 60000, liquidityDelta: 1e21, salt: 0}), ""
         );
 
+        vm.prank(HookParams.ADMIN);
+        hook.setRegistrar(address(this), true);
+        hook.register(key, LO, HI);
+
         path.init(W, t0, initTick);
     }
 
     function _step(uint32 dt, int256 amount) internal {
         vm.roll(block.number + 1);
         vm.warp(block.timestamp + dt);
-        swap(key, amount > 0, -(amount > 0 ? amount : -amount), "");
+        if (amount != 0) swap(key, amount > 0, -(amount > 0 ? amount : -amount), "");
+        else hook.touch(key);
         (, int24 tickAfter,,) = manager.getSlot0(id);
         path.push(block.timestamp, tickAfter);
     }
 
     function _assertMatchesReference() internal view {
-        MeterRef.Expected memory x = path.expected(block.timestamp);
+        MeterRef.Expected memory x = path.expected(block.timestamp, LO, HI);
         (uint256 g, uint64 gs) = hook.growth(id);
         (,,,,, int40 meanQ8,) = hook.meter(id);
         assertEq(meanQ8, x.lastMean, "mean");
         assertEq(g, x.lvr, "lvrGlobal");
         assertEq(gs, x.secs, "secondsGlobal");
+        (uint256 li, uint64 si) = hook.lvrGrowthInside(id, LO, HI);
+        assertEq(li, x.lvrIn, "lvrInside");
+        assertEq(si, x.secsIn, "secondsInside");
     }
 
     function test_permissions() public view {
@@ -230,9 +240,9 @@ contract ColosseoHookTest is Test, Deployers {
         _step(30, 5e19);
         _step(W, -8e19);
         _step(5 * W + 17, 3e19);
-        _step(1, 1e15);
+        _step(1, 0);
         _assertMatchesReference();
-        assertEq(hook.meanTick(id), LvrMath.floorTick(path.expected(block.timestamp).lastMean));
+        assertEq(hook.meanTick(id), LvrMath.floorTick(path.expected(block.timestamp, LO, HI).lastMean));
     }
 
     function test_setFeeWindow_onlyAdmin() public {
@@ -335,5 +345,85 @@ contract ColosseoHookTest is Test, Deployers {
         assertEq(_phiPlusLvr(), BenchMath.phiFeeIncrement(fg0L, fg1L, s0));
         assertGt(fg0L, 0);
         assertGt(fg1L, 0);
+    }
+
+    function test_meanCrossesRegisteredTick_insideStops() public {
+        _step(5, -1e21);
+        (, int24 t,,) = manager.getSlot0(id);
+        assertGt(t, HI);
+        _step(3 * W, 0);
+        _step(W, 1e21);
+        _step(2 * W, 0);
+        _assertMatchesReference();
+    }
+
+    function test_setRegistrar() public {
+        address r = address(0xBEEF);
+        vm.expectRevert(ColosseoHook.NotAdmin.selector);
+        hook.setRegistrar(r, true);
+
+        vm.expectEmit(true, false, false, true, address(hook));
+        emit ColosseoHook.RegistrarSet(r, true);
+        vm.prank(HookParams.ADMIN);
+        hook.setRegistrar(r, true);
+        assertTrue(hook.registrar(r));
+
+        vm.prank(HookParams.ADMIN);
+        hook.setRegistrar(r, false);
+        assertFalse(hook.registrar(r));
+    }
+
+    function test_onlyRegistrar() public {
+        vm.startPrank(address(0xBEEF));
+        vm.expectRevert(ColosseoHook.NotRegistrar.selector);
+        hook.touch(key);
+        vm.expectRevert(ColosseoHook.NotRegistrar.selector);
+        hook.register(key, -3000, 3000);
+        vm.expectRevert(ColosseoHook.NotRegistrar.selector);
+        hook.deregister(key, LO, HI);
+        vm.stopPrank();
+    }
+
+    function test_register_tooNarrow_reverts() public {
+        vm.expectRevert(ColosseoHook.TooNarrow.selector);
+        hook.register(key, -50, 50);
+        vm.expectRevert(ColosseoHook.TooNarrow.selector);
+        hook.register(key, 100, 290);
+        hook.register(key, 100, 300);
+    }
+
+    function test_registration_refcount_and_deregister() public {
+        (,, uint32 refs) = hook.ticks(id, LO);
+        assertEq(refs, 1);
+
+        vm.expectEmit(true, false, false, true, address(hook));
+        emit ColosseoHook.RangeRegistered(id, LO, 3000);
+        hook.register(key, LO, 3000);
+        (,, refs) = hook.ticks(id, LO);
+        assertEq(refs, 2);
+
+        vm.expectEmit(true, false, false, true, address(hook));
+        emit ColosseoHook.RangeDeregistered(id, LO, HI);
+        hook.deregister(key, LO, HI);
+        (,, refs) = hook.ticks(id, LO);
+        assertEq(refs, 1);
+        (,, refs) = hook.ticks(id, HI);
+        assertEq(refs, 0);
+        vm.expectRevert(abi.encodeWithSelector(ColosseoHook.NotRegistered.selector, HI));
+        hook.lvrGrowthInside(id, LO, HI);
+
+        vm.expectRevert(abi.encodeWithSelector(ColosseoHook.NotRegistered.selector, HI));
+        hook.deregister(key, LO, HI);
+        vm.expectRevert(abi.encodeWithSelector(ColosseoHook.NotRegistered.selector, -3000));
+        hook.deregister(key, -3000, 3000);
+    }
+
+    function test_register_touchesFirst() public {
+        vm.roll(block.number + 1);
+        vm.warp(block.timestamp + W);
+        hook.register(key, -3000, 3000);
+        ColosseoHook.Meter memory m = hook.getMeter(id);
+        assertEq(m.lastBlock, block.number);
+        assertEq(m.windowId, uint32(block.timestamp) / W);
     }
 }

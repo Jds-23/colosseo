@@ -5,6 +5,8 @@ import {IHooks} from "v4-core/src/interfaces/IHooks.sol";
 import {IPoolManager} from "v4-core/src/interfaces/IPoolManager.sol";
 import {Hooks} from "v4-core/src/libraries/Hooks.sol";
 import {StateLibrary} from "v4-core/src/libraries/StateLibrary.sol";
+import {TickBitmap} from "v4-core/src/libraries/TickBitmap.sol";
+import {TickMath} from "v4-core/src/libraries/TickMath.sol";
 import {LPFeeLibrary} from "v4-core/src/libraries/LPFeeLibrary.sol";
 import {PoolKey} from "v4-core/src/types/PoolKey.sol";
 import {PoolId, PoolIdLibrary} from "v4-core/src/types/PoolId.sol";
@@ -18,18 +20,26 @@ import {BenchMath} from "./libraries/BenchMath.sol";
 contract ColosseoHook is IHooks {
     using PoolIdLibrary for PoolKey;
     using StateLibrary for IPoolManager;
+    using TickBitmap for mapping(int16 => uint256);
 
     error NotPoolManager();
     error HookNotImplemented();
     error UnsupportedFee(uint24 fee);
+    error NotRegistered(int24 tick);
+    error NotRegistrar();
+    error TooNarrow();
     error BadTimeParams();
     error NotAdmin();
 
     event WindowClosed(PoolId indexed id, uint32 windowId, int40 meanQ8, uint256 lvrIncrementX128);
+    event RangeRegistered(PoolId indexed id, int24 tickLower, int24 tickUpper);
+    event RangeDeregistered(PoolId indexed id, int24 tickLower, int24 tickUpper);
     event FeeWindowSet(uint24 indexed fee, uint16 window);
+    event RegistrarSet(address indexed registrar, bool allowed);
 
     uint32 public immutable WINDOW_LOW_FEE;
     uint32 public immutable WINDOW_HIGH_FEE;
+    int24 public constant MIN_WIDTH = 200;
     uint256 public constant RATE_N_LOW = 144;
     uint256 public constant RATE_N_HIGH = 24;
     uint32 public immutable MIN_HOLD_FLOOR;
@@ -52,6 +62,12 @@ contract ColosseoHook is IHooks {
         uint96 rateX32;
     }
 
+    struct TickOut {
+        uint256 lvrOutsideX128;
+        uint64 secondsOutside;
+        uint32 refs;
+    }
+
     struct Growth {
         uint256 lvrGlobalX128;
         uint64 secondsGlobal;
@@ -67,7 +83,10 @@ contract ColosseoHook is IHooks {
     mapping(PoolId => Bench) public bench;
     mapping(PoolId => Close) public closeState;
     mapping(PoolId => Growth) public growth;
+    mapping(PoolId => mapping(int16 => uint256)) internal regBitmap;
+    mapping(PoolId => mapping(int24 => TickOut)) public ticks;
     mapping(uint24 => uint16) public feeWindow;
+    mapping(address => bool) public registrar;
 
     constructor(IPoolManager _poolManager, uint32 windowLow, uint32 windowHigh, uint32 minHoldFloor, address _admin) {
         if (windowLow == 0 || windowLow > windowHigh || windowHigh > type(uint16).max || minHoldFloor == 0) {
@@ -88,8 +107,19 @@ contract ColosseoHook is IHooks {
         emit FeeWindowSet(fee, window);
     }
 
+    function setRegistrar(address who, bool allowed) external {
+        if (msg.sender != admin) revert NotAdmin();
+        registrar[who] = allowed;
+        emit RegistrarSet(who, allowed);
+    }
+
     modifier onlyPoolManager() {
         if (msg.sender != address(poolManager)) revert NotPoolManager();
+        _;
+    }
+
+    modifier onlyRegistrar() {
+        if (!registrar[msg.sender]) revert NotRegistrar();
         _;
     }
 
@@ -146,6 +176,29 @@ contract ColosseoHook is IHooks {
         return (IHooks.afterSwap.selector, 0);
     }
 
+    function touch(PoolKey calldata key) external onlyRegistrar {
+        _touch(key);
+    }
+
+    function register(PoolKey calldata key, int24 lo, int24 hi) external onlyRegistrar {
+        _touch(key);
+        if (hi - lo < MIN_WIDTH) revert TooNarrow();
+        PoolId id = key.toId();
+        _registerTick(id, lo, key.tickSpacing);
+        _registerTick(id, hi, key.tickSpacing);
+        emit RangeRegistered(id, lo, hi);
+    }
+
+    function deregister(PoolKey calldata key, int24 lo, int24 hi) external onlyRegistrar {
+        _touch(key);
+        PoolId id = key.toId();
+        if (ticks[id][lo].refs == 0) revert NotRegistered(lo);
+        if (ticks[id][hi].refs == 0) revert NotRegistered(hi);
+        _deregisterTick(id, lo, key.tickSpacing);
+        _deregisterTick(id, hi, key.tickSpacing);
+        emit RangeDeregistered(id, lo, hi);
+    }
+
     function _touch(PoolKey calldata key) internal {
         PoolId id = key.toId();
         Meter memory m = meter[id];
@@ -162,11 +215,11 @@ contract ColosseoHook is IHooks {
             uint32 end = (m.windowId + 1) * W;
             int56 cum = m.cum + int56(tick) * int56(uint56(end - m.lastTs));
             int40 meanQ8 = int40(LvrMath.floorDiv(int256(cum) * 256, int256(uint256(W))));
-            _close(id, m.windowId, m.lastMeanQ8, meanQ8, W);
+            _close(id, key.tickSpacing, m.windowId, m.lastMeanQ8, meanQ8, W);
             uint32 skipped = w - m.windowId - 1;
             if (skipped > 0) {
                 int40 tickQ8 = int40(tick) * 256;
-                _close(id, m.windowId + 1, meanQ8, tickQ8, W);
+                _close(id, key.tickSpacing, m.windowId + 1, meanQ8, tickQ8, W);
                 if (skipped > 1) growth[id].secondsGlobal += uint64(skipped - 1) * W;
                 meanQ8 = tickQ8;
             }
@@ -180,7 +233,7 @@ contract ColosseoHook is IHooks {
         meter[id] = m;
     }
 
-    function _close(PoolId id, uint32 windowId, int40 prevQ8, int40 newQ8, uint32 W) internal {
+    function _close(PoolId id, int24 tickSpacing, uint32 windowId, int40 prevQ8, int40 newQ8, uint32 W) internal {
         Close memory c = closeState[id];
         uint160 sNew = LvrMath.sqrtAtMeanUp(newQ8);
         uint256 inc = LvrMath.windowIncrement(prevQ8, newQ8, c.lastMeanSqrtPX96, sNew);
@@ -190,6 +243,8 @@ contract ColosseoHook is IHooks {
             g.lvrGlobalX128 += inc;
         }
         g.secondsGlobal += W;
+
+        _crossRegistered(id, tickSpacing, LvrMath.floorTick(prevQ8), LvrMath.floorTick(newQ8));
 
         Bench storage b = _accrueFees(id, c.lastMeanSqrtPX96);
         unchecked {
@@ -229,6 +284,65 @@ contract ColosseoHook is IHooks {
         return r > type(uint96).max ? type(uint96).max : uint96(r);
     }
 
+    function _crossRegistered(PoolId id, int24 tickSpacing, int24 tPrev, int24 tNew) internal {
+        if (tNew == tPrev) return;
+        mapping(int16 => uint256) storage bm = regBitmap[id];
+        Growth memory g = growth[id];
+        if (tNew > tPrev) {
+            int24 cur = tPrev;
+            while (true) {
+                (int24 next, bool init) = bm.nextInitializedTickWithinOneWord(cur, tickSpacing, false);
+                if (next > tNew) break;
+                if (init) _cross(id, next, g);
+                cur = next;
+                if (cur >= TickMath.MAX_TICK) break;
+            }
+        } else {
+            int24 cur = tPrev;
+            while (true) {
+                (int24 next, bool init) = bm.nextInitializedTickWithinOneWord(cur, tickSpacing, true);
+                if (next <= tNew) break;
+                if (init) _cross(id, next, g);
+                cur = next - 1;
+                if (cur <= TickMath.MIN_TICK) break;
+            }
+        }
+    }
+
+    function _cross(PoolId id, int24 t, Growth memory g) internal {
+        TickOut storage o = ticks[id][t];
+        unchecked {
+            o.lvrOutsideX128 = g.lvrGlobalX128 + 2 - o.lvrOutsideX128;
+            o.secondsOutside = g.secondsGlobal - o.secondsOutside;
+        }
+    }
+
+    function _registerTick(PoolId id, int24 t, int24 tickSpacing) internal {
+        TickOut storage o = ticks[id][t];
+        if (o.refs == 0) {
+            regBitmap[id].flipTick(t, tickSpacing);
+            uint256 lvrOut;
+            if (t <= LvrMath.floorTick(meter[id].lastMeanQ8)) {
+                Growth memory g = growth[id];
+                lvrOut = g.lvrGlobalX128;
+                o.secondsOutside = g.secondsGlobal;
+            }
+            unchecked {
+                o.lvrOutsideX128 = lvrOut + 1;
+            }
+        }
+        o.refs += 1;
+    }
+
+    function _deregisterTick(PoolId id, int24 t, int24 tickSpacing) internal {
+        TickOut storage o = ticks[id][t];
+        o.refs -= 1;
+        if (o.refs == 0) {
+            regBitmap[id].flipTick(t, tickSpacing);
+            delete ticks[id][t];
+        }
+    }
+
     function phiGNow(PoolId id) public view returns (uint256 phiG) {
         Bench memory b = bench[id];
         (uint256 fg0, uint256 fg1) = poolManager.getFeeGrowthGlobals(id);
@@ -244,6 +358,31 @@ contract ColosseoHook is IHooks {
 
     function minHold(uint256 W) public view returns (uint256) {
         return 2 * W > MIN_HOLD_FLOOR ? 2 * W : MIN_HOLD_FLOOR;
+    }
+
+    function lvrGrowthInside(PoolId id, int24 lo, int24 hi)
+        public
+        view
+        returns (uint256 lvrInsideX128, uint64 secondsInside)
+    {
+        TickOut memory a = ticks[id][lo];
+        TickOut memory b = ticks[id][hi];
+        if (a.refs == 0) revert NotRegistered(lo);
+        if (b.refs == 0) revert NotRegistered(hi);
+        int24 cur = LvrMath.floorTick(meter[id].lastMeanQ8);
+        Growth memory g = growth[id];
+        unchecked {
+            if (cur < lo) {
+                lvrInsideX128 = a.lvrOutsideX128 - b.lvrOutsideX128;
+                secondsInside = a.secondsOutside - b.secondsOutside;
+            } else if (cur >= hi) {
+                lvrInsideX128 = b.lvrOutsideX128 - a.lvrOutsideX128;
+                secondsInside = b.secondsOutside - a.secondsOutside;
+            } else {
+                lvrInsideX128 = g.lvrGlobalX128 - a.lvrOutsideX128 - b.lvrOutsideX128 + 2;
+                secondsInside = g.secondsGlobal - a.secondsOutside - b.secondsOutside;
+            }
+        }
     }
 
     function meanTick(PoolId id) external view returns (int24) {
