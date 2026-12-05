@@ -8,9 +8,11 @@ import {
   position,
   vaultInfo,
 } from "@colosseo/sdk";
-import { useQuery } from "@tanstack/react-query";
+import { QueryClient, useQuery } from "@tanstack/react-query";
 import type { Address } from "viem";
 import { deployment as d, publicClient as client } from "./env";
+
+export const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } });
 
 const POLL = 12_000;
 const poll = (ms = POLL) => ({ refetchInterval: (q: { state: { status: string } }) => (q.state.status === "error" ? false : ms), retry: 1, retryOnMount: false });

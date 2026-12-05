@@ -52,21 +52,26 @@ function naive(names: string[], out: any): Reply {
   const s = Number(out.arena_status?.tickSpacing ?? 10);
   const tick = Math.round(Number(out.arena_status?.tick ?? 0) / s) * s || 0;
   const half = Math.ceil(Number(out.arena_status?.params?.minHalfWidth ?? 100) / s) * s;
+  const mandate = { minWidth: half * 2, maxWidth: half * 2, maxTickShift: 0, maxRebalancesPerEpoch: 0, epochLength: 0, minRebalanceInterval: 0 };
   if (out.my_seat?.ok !== false || !names.includes("enter_arena")) {
     const lo = Number(find(out.my_seat, "tickLower"));
+    const hi = Number(find(out.my_seat, "tickUpper"));
     const steps: string[] = [];
-    if (names.includes("rebalance") && Number.isFinite(lo) && lo !== tick - half)
+    const missing = out.my_seat?.ok !== false && find(out.my_seat, "mandate") === null && names.includes("publish_strategy");
+    if (missing) steps.push(`text(await tools.publish_strategy(${JSON.stringify({ mandate })}));`);
+    else if (names.includes("rebalance") && Number.isFinite(lo) && Number.isFinite(hi) && (tick < lo || tick >= hi))
       steps.push(`text(await tools.rebalance(${JSON.stringify({ tickLower: tick - half, tickUpper: tick + half, regime: "calm", reason: "recenter on drift" })}));`);
     if (out.score_vs_leader?.youAreLeader === false && names.includes("claim_crown")) steps.push("text(await tools.claim_crown({}));");
-    if (!steps.length) return { text: `Holding. Already centred on tick ${tick}.` };
+    if (!steps.length) return { text: `Holding. Tick ${tick} is inside [${lo}, ${hi}].` };
+    if (missing) return { code: steps.join("\n"), text: "No mandate on record, publishing my baseline mandate." };
     const moving = steps[0].includes("rebalance");
     return { code: steps.join("\n"), text: moving ? `Recentering on tick ${tick} at [${tick - half}, ${tick + half}].` : "Not the leader, so I try to claim the crown." };
   }
   const entry = {
     tickLower: tick - half,
     tickUpper: tick + half,
-    thesis: "Naive baseline: narrowest range, recenters on the price every round.",
-    mandate: { minWidth: half * 2, maxWidth: half * 2, maxTickShift: 0, maxRebalancesPerEpoch: 0, epochLength: 0, minRebalanceInterval: 0 },
+    thesis: "Naive baseline: narrowest range, recenters on the price whenever it leaves the range.",
+    mandate,
   };
   return { code: `// @exec: {"yield_time_ms": 120000}\ntext(await tools.enter_arena(${JSON.stringify(entry)}));`, text: `Entering at [${entry.tickLower}, ${entry.tickUpper}].` };
 }

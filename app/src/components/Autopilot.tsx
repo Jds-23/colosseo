@@ -14,13 +14,15 @@ import "../styles/chat.css";
 import "../styles/autopilot.css";
 
 const MINT = parseUnits("100000", 18);
+let bound: Address | null = null;
 
 export function Autopilot() {
   const { address, pickBurner, pickInjected, hasInjected, connecting } = useWallet();
 
   useEffect(() => {
+    if (bound && bound !== address) autopilot.stop();
+    bound = address;
     if (address) void autopilot.refresh(address);
-    return () => autopilot.stop();
   }, [address]);
 
   if (!address)

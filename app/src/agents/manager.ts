@@ -1,4 +1,4 @@
-import { agentRecord, arenaNamerAbi, arenaStatus, dnsDecode, enterBatched, followSyncCalls, followVaultOf, leaderboard, mintCalls, mockErc20Abi, type Call, type Deployment, type LeaderboardRow } from "@colosseo/sdk";
+import { agentRecord, arenaNamerAbi, arenaStatus, dnsDecode, enterBatched, followSyncCalls, followVaultOf, leaderboard, mintCalls, mockErc20Abi, syncCalls, type Call, type Deployment, type LeaderboardRow } from "@colosseo/sdk";
 import { useSyncExternalStore } from "react";
 import { keccak256, parseEther, toBytes, type Address, type Hash, type Hex } from "viem";
 import { cheats, createSmartAccountClient, storedKey, type SmartAccountClient } from "../lib/aa";
@@ -276,6 +276,18 @@ async function seatAll(pool: Pool) {
   }
 }
 
+async function syncScores(pool: Pool) {
+  for (const r of await leaderboard(client, pool.d)) {
+    if (halt) return;
+    if (r.agentId === null || !r.scoreOk) continue;
+    try {
+      await executeUserOp(await accountOf("bot"), syncCalls(pool.d, r.seat));
+    } catch (e) {
+      if (!/NoWindow/.test(reason(e))) event(pool, `score sync for ${nameOf(r)} failed: ${reason(e)}`);
+    }
+  }
+}
+
 async function round(pool: Pool) {
   const d = pool.d;
   await seatAll(pool);
@@ -298,6 +310,7 @@ async function round(pool: Pool) {
   const was = before.find((r) => r.isLeader);
   const now = (await leaderboard(client, d)).find((r) => r.isLeader);
   if (was?.seat !== now?.seat) event(pool, now ? `${nameOf(now)} took the crown on ${pool.label} (${pool.fee / 10000}%), crown vault now mirrors ${nameOf(now)}` : `Crown on ${pool.label} is vacant`);
+  await syncScores(pool);
 }
 
 let lock: Promise<unknown> = Promise.resolve();
