@@ -11,7 +11,7 @@ export default defineConfig(({ mode, command }) => {
   const all = loadEnv(mode, root, "");
   const key = all.ANTHROPIC_API_KEY ?? "";
   const mock = !key || all.MOCK_CLAUDE === "1";
-  const zerodev = all.ZERODEV_SPONSORED_API ?? "";
+  const zerodev = all.ZERODEV_PROJECT_ID ?? "";
   const wanted = resolve(root, env.VITE_DEPLOYMENT ?? "deployments/fork.json");
   const deployment = existsSync(wanted) ? wanted : resolve(import.meta.dirname, "src/lib/no-deployment.json");
   const proxy: Record<string, ProxyOptions> = {};
