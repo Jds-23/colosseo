@@ -314,6 +314,12 @@ function Pilot({ user }: { user: Address }) {
           </>
         )}
       </dl>
+      {burner && (
+        <button className="rp-btn rp-btn--outline rp-btn--sm" onClick={() => void autopilot.guardrail(localStorage.getItem(BURNER) as Hex, user)}>
+          Test guardrail
+        </button>
+      )}
+      {burner && <p className="muted small">Sends one call outside the curated vaults through the session key. It should be blocked.</p>}
       {st.ticking && <p className="chat__thinking">Checking…</p>}
       {st.error && <p className="error small">{st.error}</p>}
     </section>
@@ -350,7 +356,7 @@ function Line({ e }: { e: Entry }) {
   return (
     <li className={`autopilot__entry is-${e.action}${e.error ? " is-bad" : ""}`}>
       <div className="autopilot__entry-head">
-        <span className={`tag tag--${e.action === "hold" ? "lavender" : e.action === "move" ? "mint" : "butter"}`}>{e.action}</span>
+        <span className={`tag tag--${e.action === "hold" ? "lavender" : e.action === "move" ? "mint" : e.action === "guardrail" ? "blush" : "butter"}`}>{e.action}</span>
         <span className="muted small">
           {new Date(e.at).toLocaleTimeString()}
           {e.count > 1 ? ` · ×${e.count}` : ""}

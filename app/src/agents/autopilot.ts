@@ -4,6 +4,7 @@ import {
   ensAppetite,
   holding,
   lpRecord,
+  mockErc20Abi,
   moveCalls,
   prepareCalls,
   type Appetite,
@@ -12,7 +13,7 @@ import {
   type Decision,
 } from "@colosseo/sdk";
 import { useSyncExternalStore } from "react";
-import { toFunctionSelector, type Address, type Hash, type Hex } from "viem";
+import { encodeFunctionData, toFunctionSelector, type Address, type Hash, type Hex } from "viem";
 import { ensureSession } from "../lib/aa";
 import { deployment, publicClient as client } from "../lib/env";
 import { errText, same } from "../lib/format";
@@ -25,6 +26,7 @@ const PACE = 30;
 const DAY = 86400;
 const MAX = 50;
 const MAX_WIDTH = 1774544;
+const DEAD = "0x000000000000000000000000000000000000dEaD";
 const MOVES = "colosseo.autopilot.moves";
 const LOCAL = "colosseo.autopilot.appetite";
 const LOG = "colosseo.autopilot.log";
@@ -93,7 +95,7 @@ export type View = {
   movesToday: number;
   block: bigint;
 };
-export type Entry = { id: string; at: number; action: Decision["action"]; reasons: string[]; text?: string; tx?: Hash; error?: string; count: number };
+export type Entry = { id: string; at: number; action: Decision["action"] | "guardrail"; reasons: string[]; text?: string; tx?: Hash; error?: string; count: number };
 export type AutopilotState = { running: boolean; ticking: boolean; log: Entry[]; view: View | null; error?: string };
 
 let st: AutopilotState = { running: false, ticking: false, log: JSON.parse(localStorage.getItem(LOG) ?? "[]"), view: null };
@@ -276,6 +278,20 @@ export const autopilot = {
       emit({ view: (await read(user)).view });
     } catch (e) {
       emit({ error: errText(e) });
+    }
+  },
+  async guardrail(owner: Hex, user: Address) {
+    const e: Entry = { id: uid(), at: Date.now(), action: "guardrail", reasons: [`approve(${DEAD}, 0) on token0: spender is not a curated vault`], count: 1 };
+    emit({ log: [e, ...st.log].slice(0, MAX) });
+    const patch = (p: Partial<Entry>) => emit({ log: st.log.map((x) => (x.id === e.id ? { ...x, ...p } : x)) });
+    try {
+      const { arenas, cs, view } = await read(user);
+      const session = await sessionOf(owner, user, arenas, cs, view.appetite);
+      const call: Call = { to: arenas[0].tokens.currency0, data: encodeFunctionData({ abi: mockErc20Abi, functionName: "approve", args: [DEAD, 0n] }) };
+      const { receipt } = await executeUserOp(session, [call]);
+      patch({ tx: receipt.transactionHash, error: "The session key let a call outside the curated vaults through." });
+    } catch (err) {
+      patch({ text: policyError(err) });
     }
   },
   clear() {
