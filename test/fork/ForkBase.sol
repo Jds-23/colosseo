@@ -69,13 +69,15 @@ abstract contract ForkBase is FactoryBase {
         parentOwner = ethRegistry.findOwner("colosseo");
         parentExpiry = ethRegistry.findExpiry("colosseo");
         colosseoName = DnsName.prepend("colosseo", DnsName.prepend("eth", hex"00"));
+        IVerifiableFactory vf = IVerifiableFactory(j.readAddress(".ens.verifiableFactory"));
+        address resolverImpl = j.readAddress(".ens.permissionedResolverImpl");
         _deployFactory(
             ArenaFactory.Ens({
                 parent: parent,
-                proxyFactory: IVerifiableFactory(j.readAddress(".ens.verifiableFactory")),
+                proxyFactory: vf,
                 registryImpl: j.readAddress(".ens.userRegistryImpl"),
-                resolverImpl: j.readAddress(".ens.permissionedResolverImpl"),
-                namerImpl: new ArenaNamer(),
+                resolverImpl: resolverImpl,
+                namerImpl: new ArenaNamer(vf, resolverImpl, agents, parentExpiry),
                 parentName: colosseoName,
                 expiry: parentExpiry,
                 identity: agents,

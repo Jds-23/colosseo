@@ -79,7 +79,7 @@ abstract contract FactoryBase is Test, Deployers {
         hook = ColosseoHook(target);
         Accountant acc = new Accountant(manager, hook);
         Seat seatImpl = new Seat(manager, hook, acc);
-        arenaImpl = new Arena(manager, hook, seatImpl);
+        arenaImpl = new Arena(manager, hook, seatImpl, ens.identity, ens.reputation);
         cvImpl = new CrownVault(manager, hook, acc);
         fvImpl = new FollowVault(manager, hook, acc);
         scorerImpl = new Scorer(hook);
@@ -115,12 +115,13 @@ abstract contract FactoryBase is Test, Deployers {
         g[0] = RoleGrant(address(this), EACRoles.ALL);
         colosseo.initialize(g);
         colosseoName = DnsName.prepend("colosseo", DnsName.prepend("eth", hex"00"));
+        address resolverImpl = address(new MockPermissionedResolver());
         return ArenaFactory.Ens({
             parent: IPermissionedRegistry(address(colosseo)),
             proxyFactory: IVerifiableFactory(address(proxyFactory)),
             registryImpl: address(new MockRegistry()),
-            resolverImpl: address(new MockPermissionedResolver()),
-            namerImpl: new ArenaNamer(),
+            resolverImpl: resolverImpl,
+            namerImpl: new ArenaNamer(IVerifiableFactory(address(proxyFactory)), resolverImpl, identity, 4_000_000_000),
             parentName: colosseoName,
             expiry: 4_000_000_000,
             identity: identity,

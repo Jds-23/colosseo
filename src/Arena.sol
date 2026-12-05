@@ -81,6 +81,8 @@ contract Arena {
     IPoolManager public immutable poolManager;
     ColosseoHook public immutable hook;
     Seat public immutable seatImpl;
+    IIdentityRegistry public immutable identity;
+    IReputationRegistry public immutable reputation;
 
     PoolKey public key;
     PoolId public id;
@@ -89,8 +91,6 @@ contract Arena {
     Scorer public scorer;
     Params public params;
     IArenaNamer public namer;
-    IIdentityRegistry public identity;
-    IReputationRegistry public reputation;
 
     address[] public seats;
     mapping(address => uint64) public openedAt;
@@ -104,13 +104,19 @@ contract Arena {
     mapping(address => Usage) public usageOf;
     mapping(uint256 => Tally) public tallyOf;
 
-    bool internal initialized;
-
-    constructor(IPoolManager _poolManager, ColosseoHook _hook, Seat _seatImpl) {
+    constructor(
+        IPoolManager _poolManager,
+        ColosseoHook _hook,
+        Seat _seatImpl,
+        IIdentityRegistry _identity,
+        IReputationRegistry _reputation
+    ) {
         poolManager = _poolManager;
         hook = _hook;
         seatImpl = _seatImpl;
-        initialized = true;
+        identity = _identity;
+        reputation = _reputation;
+        gate = IRegistrarGate(address(this));
     }
 
     function initialize(
@@ -119,12 +125,9 @@ contract Arena {
         IRegistrarGate _gate,
         Scorer _scorer,
         Params calldata _params,
-        IArenaNamer _namer,
-        IIdentityRegistry _identity,
-        IReputationRegistry _reputation
+        IArenaNamer _namer
     ) external {
-        if (initialized) revert AlreadyInitialized();
-        initialized = true;
+        if (address(gate) != address(0)) revert AlreadyInitialized();
         key = _key;
         id = _key.toId();
         crownVault = _crownVault;
@@ -132,8 +135,6 @@ contract Arena {
         scorer = _scorer;
         params = _params;
         namer = _namer;
-        identity = _identity;
-        reputation = _reputation;
     }
 
     function seatSize() external view returns (uint256) {
