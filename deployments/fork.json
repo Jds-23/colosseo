@@ -1,12 +1,13 @@
 {
   "arena": "0xc168065Fd2ea0DB1C7Fd70e0E5f6C47e1eF57b77",
   "arenaLabel": "eth-usdc",
+  "burnerDelegate": "0x660517431b783E8759fdb5b9E0813eE2C1BeCa6b",
   "chainId": 11155111,
   "crownVault": "0x5791A8C889e67Ce7F065eB96c854bC20faC055bA",
   "deployer": "0xdd84167f325E7fd205FDAc5c6D4342b78303154d",
   "factory": "0xFF2262a084be2ab95BafD32F93EEce2dd8ea8f50",
   "hook": "0x30C2CCF67CCb3Db37F3d7fE0AdeF368fcfA150C0",
-  "modifyLiquidityTest": "0x754Bea8d409C9a52640043E73A11F371F348637a",
+  "modifyLiquidityTest": "0xb526d46b42cE5AA466d7A1643b1EDA70c5B84764",
   "namer": "0x95c09C420FcB0C33b7c4fE944D2C32E5cd25B37e",
   "params": {
     "marginBps": 10,
@@ -27,7 +28,7 @@
     "hooks": "0x30C2CCF67CCb3Db37F3d7fE0AdeF368fcfA150C0",
     "tickSpacing": 10
   },
-  "poolSwapTest": "0x6ed9EDb40278644fBD5a84a84ce9e401Aa662223",
+  "poolSwapTest": "0x754Bea8d409C9a52640043E73A11F371F348637a",
   "scorer": "0x4FEC7ee1D3Be357401C8E8E47153BF39e1291907",
   "tokens": {
     "currency0": "0x06da2101021a7dB8858Daed95a122A4C78fFF9cd",

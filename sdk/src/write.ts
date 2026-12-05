@@ -114,7 +114,7 @@ export function seatClose(wallet: Wallet, d: Deployment, seat: Address) {
   return send(wallet, { address: d.arena, abi: arenaAbi, functionName: "closeSeat", args: [seat] });
 }
 
-async function agentRecord(wallet: Wallet, d: Deployment, agentId: bigint) {
+export async function agentRecord(wallet: Wallet, d: Deployment, agentId: bigint) {
   const p = wallet.extend(publicActions);
   const [resolver, name] = await Promise.all([
     p.readContract({ address: d.namer, abi: arenaNamerAbi, functionName: "resolverOf", args: [agentId] }),

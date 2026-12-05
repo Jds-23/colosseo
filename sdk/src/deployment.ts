@@ -35,6 +35,7 @@ export type Deployment = {
   deployer?: Address;
   arena: Address;
   arenaLabel: string;
+  burnerDelegate?: Address;
   crownVault: Address;
   factory: Address;
   hook: Address;

@@ -4,3 +4,4 @@ export * from "./ens";
 export * from "./read";
 export * from "./write";
 export * from "./admin";
+export * from "./burner";

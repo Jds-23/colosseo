@@ -13,6 +13,7 @@ import {PoolSwapTest} from "v4-core/src/test/PoolSwapTest.sol";
 import {PoolModifyLiquidityTest} from "v4-core/src/test/PoolModifyLiquidityTest.sol";
 import {MockERC20} from "solmate/src/test/utils/mocks/MockERC20.sol";
 import {HookMiner} from "v4-periphery/test/shared/HookMiner.sol";
+import {ERC7821} from "solady/accounts/ERC7821.sol";
 
 import {ColosseoHook} from "../src/ColosseoHook.sol";
 import {Accountant} from "../src/Accountant.sol";
@@ -57,6 +58,7 @@ contract DeployFork is Script {
     Arena arena;
     CrownVault crownVault;
     Scorer scorer;
+    ERC7821 burnerDelegate;
     string label;
 
     function run() external {
@@ -105,6 +107,7 @@ contract DeployFork is Script {
         Scorer scorerImpl = new Scorer(hook);
         factory = new ArenaFactory(arenaImpl, cvImpl, fvImpl, scorerImpl, _ens(namerImpl));
         require(address(factory) == predicted, "factory");
+        burnerDelegate = new ERC7821();
     }
 
     function _ens(ArenaNamer namerImpl) internal view returns (ArenaFactory.Ens memory) {
@@ -186,6 +189,7 @@ contract DeployFork is Script {
         vm.serializeAddress(o, "crownVault", address(crownVault));
         vm.serializeAddress(o, "scorer", address(scorer));
         vm.serializeAddress(o, "namer", address(factory.namerOf(address(arena))));
+        vm.serializeAddress(o, "burnerDelegate", address(burnerDelegate));
         vm.serializeString(o, "arenaLabel", label);
         string memory out = vm.serializeString(o, "params", params);
         vm.writeJson(out, string.concat(vm.projectRoot(), "/", vm.envOr("DEPLOY_OUT", string("deployments/fork.json"))));
