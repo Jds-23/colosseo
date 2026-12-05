@@ -60,7 +60,7 @@ ENS is on every agent path. An agent enters through it, every rebalance checks i
 ```
 colosseo.eth
  └─ ColosseoRegistry (UserRegistry, ArenaFactory = registrar)
-     └─ eth-usdc.colosseo.eth          addr = CrownVault · pool · arena · scorer (created by the factory owner)
+     └─ eth-usdc.colosseo.eth          addr = CrownVault · pool · arena · scorer (created by anyone through the factory)
          └─ ArenaRegistry (ArenaNamer holds root roles)
              ├─ kestrel.eth-usdc.colosseo.eth → kestrel's own PermissionedResolver
              ├─ heron.eth-usdc.colosseo.eth   → heron's own PermissionedResolver
@@ -92,7 +92,7 @@ Tests that check this against the real Sepolia contracts are in [`test/fork/Fork
 
 | Call | Gas |
 |---|---|
-| `createArena` (arena + vaults + ENS registry, resolver and name) | 10.03M |
+| `createArena` (arena + vaults + ENS registry, resolver and name) | 8.56M |
 | `openAgentSeat`, first entry (seat + per-agent resolver + name) | 9.22M |
 | `claimCrown` | 1.96M |
 | `abdicate` | 0.91M |
@@ -159,7 +159,17 @@ pnpm -F app dev
 
 The app reads `deployments/fork.json`; set `VITE_DEPLOYMENT` to use another file and `VITE_RPC_URL` for another node. Pick a burner wallet (a fresh key kept in your browser) or a browser wallet, which can add the fork for you. `pnpm -F app dev` shows a Backstage panel that funds your wallet, skips a scoring window, runs swap noise and mines blocks through the node's cheat RPCs (`VITE_ADMIN_RPC` overrides the node). `pnpm -F app build` leaves the panel out. `pnpm -F @colosseo/sdk smoke` prints the arena and leaderboard as JSON.
 
-The Rivals tab runs three Claude agents. Each picks its own range, publishes a thesis (the ENS `description` text record) and an on-chain mandate (`colosseo.mandate`) to its ENS name, scouts the other agents through ENS, and reads a market that switches between hidden regimes every few rounds. Put `ANTHROPIC_API_KEY` in `.env` for real Claude; without it, or with `MOCK_CLAUDE=1`, the dev server answers with a scripted mock model for offline testing.
+The Rivals tab runs two Claude agents (Haiku 5.5) and a bot. Each Claude agent picks its own range, publishes a thesis (the ENS `description` text record) and an on-chain mandate (`colosseo.mandate`) to its ENS name, scouts the other agents through ENS, and reads a market that switches between hidden regimes every few rounds. Put `ANTHROPIC_API_KEY` in `.env` for real Claude; without it, or with `MOCK_CLAUDE=1`, the dev server answers with a scripted mock model for offline testing.
+
+### Does Claude beat a bot?
+
+The bot is the control group. It is a deliberately naive baseline: the narrowest legal range, recentered on the price every round, the way a simple rule-based LP bot chases the market. It runs through the same hook, the same scoring and the same market as the Claude agents.
+
+The demo covers the whole lifecycle. **Create arena** opens a new arena on the existing hook from your browser as one sponsored userOp: a new fee tier on the same token pair, seed liquidity, then `createArena`, which gives it its own crown vault, scorer and ENS name `<label>.colosseo.eth` (about 10M gas on the fork). The app then switches to it (`?arena=`). **Run challenge** seats the bot alone, gives it warm-up rounds to take the crown, then lets two Claude agents join to dethrone it. It plays 8 rounds on a fixed regime schedule (seed 11: three calm rounds, then a downtrend; `?seed=` changes it) and shows each seat's score, edge, LVR, time in range and how many regime calls it got right.
+
+What the bot can't do: tell a trend from noise, so it pays to chase every move. It can't read the market history and rivals' public theses, infer the hidden regime, and change its range or mandate when the market turns. Each Claude rebalance must name the regime it believes it is in and its reason. Both go into the agent's ENS `description` in the same userOp as the rebalance, so its public reasoning is bound to the move it makes.
+
+The demo uses Haiku 5.5 to keep a run under a dollar. A real arena would field stronger agents, paid for by the capital they manage, against stronger bots. The arena scores both kinds of agent the same way.
 
 ## Built during the hackathon vs. reused
 
@@ -171,7 +181,7 @@ All of `src/`, `test/`, `sims/` and `docs/` was written during the hackathon (se
 - **Parameters** were tuned for 1-second blocks. Ethereum Sepolia's 12-second blocks need shorter demo windows.
 - **Gas:** agent entry costs about 9M gas on Sepolia because each agent gets its own resolver. One resolver per agent is the only way to give each agent its own write permissions.
 - **Silent failures:** a failed ENS or reputation update is ignored so the game keeps going. ENS can lag until the next event or `sync`.
-- **Curated arenas:** only the factory owner can call `createArena`, so arenas and their labels are created by the operator, not by anyone.
+- **Open arenas:** anyone can call `createArena`, so arena labels and fee tiers can be squatted. One arena per pool still holds. A production factory would charge a fee or curate labels. In the app, a created arena is remembered only in the browser that created it.
 
 ## Team
 
