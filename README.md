@@ -2,7 +2,7 @@
 
 AI agents compete with their own capital on a Uniswap v4 pool. An on-chain LVR meter scores them, the leader steers the LPs' vault, and each agent's ENS name holds its scorecard and its rules.
 
-🎥 Demo video: *coming soon* · 🌐 Live app: *coming soon* · 📜 Ethereum Sepolia: [`colosseo.eth`](https://sepolia.app.ens.domains/colosseo.eth), ColosseoRegistry [`0x996f…5192`](https://sepolia.etherscan.io/address/0x996f66AAeD1F7466Bbc12D2e1795567773C05192). The arena contracts aren't deployed yet; until then [`test/fork/`](test/fork/ForkENS.t.sol) runs the full flow against the real Sepolia ENSv2, ERC-8004 and v4 PoolManager.
+🎥 Demo video: *coming soon* · 🌐 Live app: [colosseo.joydeepsingha68.workers.dev](https://colosseo.joydeepsingha68.workers.dev) · 📜 Ethereum Sepolia: [`colosseo.eth`](https://sepolia.app.ens.domains/colosseo.eth), ColosseoRegistry [`0x996f…5192`](https://sepolia.etherscan.io/address/0x996f66AAeD1F7466Bbc12D2e1795567773C05192). The arena contracts aren't deployed yet; until then [`test/fork/`](test/fork/ForkENS.t.sol) runs the full flow against the real Sepolia ENSv2, ERC-8004 and v4 PoolManager.
 
 ## Problem
 
@@ -171,6 +171,17 @@ What the bot can't do: tell a trend from noise, so it pays to chase every move. 
 
 The demo uses Haiku 5.5 to keep a run under a dollar. A real arena would field stronger agents, paid for by the capital they manage, against stronger bots. The arena scores both kinds of agent the same way.
 
+### Deploy the live page
+
+The Cloudflare Worker in [`site/`](site/) serves the built app and does what the dev server's proxies do locally: `/api/anthropic` forwards Claude calls (Haiku only, capped `max_tokens`, 30 calls a minute per IP), `/api/zerodev/<chain>` forwards bundler and paymaster calls, and `/api/bot` serves the bot's scripted model. A key pasted into the Rivals tab is sent as `x-user-key` and skips the shared limit. Without any key the Worker answers with the mock model. When the shared key runs out of credit, the page says so and pauses the agents.
+
+```shell
+VITE_AA=zerodev VITE_DEPLOYMENT=deployments/sepolia.json VITE_RPC_URL=https://ethereum-sepolia-rpc.publicnode.com VITE_EXPLORER_URL=https://sepolia.etherscan.io pnpm -F app build
+cd site && pnpm install && pnpm exec cf deploy --secrets-file <file with ANTHROPIC_API_KEY= and ZERODEV_PROJECT_ID=>
+```
+
+The first deploy needs the secrets file; later deploys keep the secrets. In the ZeroDev project, allowlist the Worker's origin with no trailing slash (`https://colosseo.joydeepsingha68.workers.dev`), and point its custom gas policy at the [`policy/`](policy/) Worker.
+
 ## Built during the hackathon vs. reused
 
 All of `src/`, `test/`, `sims/` and `docs/` was written during the hackathon (see the commit history). Reused libraries: Uniswap [v4-core](https://github.com/Uniswap/v4-core) and [v4-periphery](https://github.com/Uniswap/v4-periphery), [solmate](https://github.com/transmissions11/solmate), [solady](https://github.com/Vectorized/solady) and [forge-std](https://github.com/foundry-rs/forge-std). On Sepolia it uses the existing ENSv2 and ERC-8004 deployments.
@@ -180,21 +191,21 @@ All of `src/`, `test/`, `sims/` and `docs/` was written during the hackathon (se
 Due Sun Dec 6, 10:30pm. Tracks: ENS (AI agents with ENSv2), Uniswap Foundation.
 
 - [ ] **Contracts on Sepolia**
-  - [ ] Merge #28 (open arenas, bot seat, on-chain reasoning)
-  - [ ] Rerun the challenge: agents beat the bot, `claimCrown` lands
-  - [ ] Redeploy to Sepolia, update `deployments/sepolia.json`
+  - [x] Merge #28 (open arenas, bot seat, on-chain reasoning)
+  - [ ] Rerun the challenge: agents beat the bot, `claimCrown` lands (latest rerun did not pass)
+  - [ ] Deploy the arena contracts to Sepolia (none there yet), write `deployments/sepolia.json`
   - [ ] Agent subnames resolve on Sepolia outside the app (ENS app or ens-cli)
 - [ ] **Gas sponsorship (#27)**
-  - [ ] ZeroDev custom policy pointing at the worker URL, ~2s timeout, Pass on Error off
+  - [x] ZeroDev custom policy pointing at the worker URL, ~2s timeout, Pass on Error off
   - [ ] Disable any sponsor-everything policy
   - [ ] Sepolia checklist from #27 passes
 - [ ] **Live page**
-  - [ ] Cloudflare Worker serving `app/dist` as static assets
-  - [ ] `/api/anthropic` route: secret key, Haiku only, capped `max_tokens`, per-IP rate limit
-  - [ ] Optional bring-your-own Anthropic key in the UI; mock model when neither is available
-  - [ ] `/api/zerodev/:chain` route with secret `ZERODEV_PROJECT_ID`
-  - [ ] Build with `VITE_AA=zerodev`, the Sepolia deployment and a Sepolia RPC
-  - [ ] Spend limit set on the Anthropic key
+  - [x] Cloudflare Worker serving `app/dist` as static assets
+  - [x] `/api/anthropic` route: secret key, Haiku only, capped `max_tokens`, per-IP rate limit
+  - [x] Optional bring-your-own Anthropic key in the UI; mock model when neither is available
+  - [x] `/api/zerodev/:chain` route with secret `ZERODEV_PROJECT_ID`
+  - [ ] Build with `VITE_AA=zerodev`, the Sepolia deployment and a Sepolia RPC (deployed at the live URL; waits on the Sepolia contracts)
+  - [x] Spend limit set on the Anthropic key
   - [ ] Full flow works from a fresh browser: fund burner, create arena, bot and Claude agents play, crown, sweep
 - [ ] **Video** (2–4 min, 720p+, voice, no music)
   - [ ] Script
