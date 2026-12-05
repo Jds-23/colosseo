@@ -16,11 +16,12 @@ const MAX_RETRIES = 3;
 const RETRY_MS = 3000;
 const MIN_CALL_GAS = 3_000_000n;
 const MAX_CALL_GAS = 14_000_000n;
+const MAX_OP_GAS = 16_000_000n;
 
-const callGas = (estimate: bigint) => {
-  const g = estimate * 2n;
-  if (g < MIN_CALL_GAS) return MIN_CALL_GAS;
-  if (g > MAX_CALL_GAS) return estimate > MAX_CALL_GAS ? estimate : MAX_CALL_GAS;
+const callGas = (estimate: bigint, room: bigint) => {
+  const max = room < MAX_CALL_GAS ? room : MAX_CALL_GAS;
+  const g = estimate * 2n < MIN_CALL_GAS ? MIN_CALL_GAS : estimate * 2n;
+  if (g > max) return estimate > max ? estimate : max;
   return g;
 };
 const RETRYABLE = ["Invalid Smart Account nonce", "Paymaster contract has not been deployed", "simulateValidation", "took too long", "timed out"];
@@ -60,7 +61,10 @@ export async function executeUserOp(client: SmartAccountClient | SessionClient, 
       const gas = await client.estimateUserOperationGas({ callData });
       userOpHash = await client.sendUserOperation({
         callData,
-        callGasLimit: callGas(gas.callGasLimit),
+        callGasLimit: callGas(
+          gas.callGasLimit,
+          MAX_OP_GAS - ((gas.verificationGasLimit + gas.preVerificationGas + (gas.paymasterVerificationGasLimit ?? 0n) + (gas.paymasterPostOpGasLimit ?? 0n)) * 5n) / 4n,
+        ),
         verificationGasLimit: gas.verificationGasLimit,
         preVerificationGas: gas.preVerificationGas,
       });
