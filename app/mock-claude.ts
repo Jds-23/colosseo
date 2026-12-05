@@ -3,7 +3,7 @@ import type { Plugin } from "vite";
 
 type Block = { type: string; text?: string; content?: unknown; is_error?: boolean };
 type Message = { role: string; content: string | Block[] };
-type Body = { model?: string; system?: string | Block[]; messages: Message[]; tools?: { name: string; description?: string }[] };
+export type Body = { model?: string; system?: string | Block[]; messages: Message[]; tools?: { name: string; description?: string }[] };
 type Reply = { text: string; code?: string };
 
 const READS = ["arena_status", "my_seat", "score_vs_leader"];
@@ -130,11 +130,11 @@ function plan(body: Body, dumb: boolean): Reply {
   return { text: t ? `Called ${t.name}, result: ${last}` : "No tools available." };
 }
 
-async function stream(res: ServerResponse, body: Body, reply: Reply) {
-  const send = (event: string, data: object) => res.write(`event: ${event}\ndata: ${JSON.stringify({ type: event, ...data })}\n\n`);
+export async function* mockEvents(body: Body, dumb = false): AsyncGenerator<string> {
+  const reply = plan(body, dumb);
+  const send = (event: string, data: object) => `event: ${event}\ndata: ${JSON.stringify({ type: event, ...data })}\n\n`;
   const usage = { input_tokens: JSON.stringify(body).length >> 2, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
-  res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
-  send("message_start", {
+  yield send("message_start", {
     message: {
       id: `msg_mock_${Date.now()}`,
       type: "message",
@@ -150,24 +150,29 @@ async function stream(res: ServerResponse, body: Body, reply: Reply) {
   let out = 0;
   let index = 0;
   if (reply.text) {
-    send("content_block_start", { index, content_block: { type: "text", text: "" } });
+    yield send("content_block_start", { index, content_block: { type: "text", text: "" } });
     for (const c of chunks(reply.text)) {
-      send("content_block_delta", { index, delta: { type: "text_delta", text: c } });
+      yield send("content_block_delta", { index, delta: { type: "text_delta", text: c } });
       out += c.length;
       await sleep(30);
     }
-    send("content_block_stop", { index: index++ });
+    yield send("content_block_stop", { index: index++ });
   }
   if (reply.code) {
-    send("content_block_start", { index, content_block: { type: "tool_use", id: `toolu_mock_${Date.now()}`, name: "exec", input: {} } });
+    yield send("content_block_start", { index, content_block: { type: "tool_use", id: `toolu_mock_${Date.now()}`, name: "exec", input: {} } });
     for (const c of chunks(JSON.stringify({ code: reply.code }))) {
-      send("content_block_delta", { index, delta: { type: "input_json_delta", partial_json: c } });
+      yield send("content_block_delta", { index, delta: { type: "input_json_delta", partial_json: c } });
       out += c.length;
     }
-    send("content_block_stop", { index });
+    yield send("content_block_stop", { index });
   }
-  send("message_delta", { delta: { stop_reason: reply.code ? "tool_use" : "end_turn", stop_sequence: null }, usage: { output_tokens: out >> 2 } });
-  send("message_stop", {});
+  yield send("message_delta", { delta: { stop_reason: reply.code ? "tool_use" : "end_turn", stop_sequence: null }, usage: { output_tokens: out >> 2 } });
+  yield send("message_stop", {});
+}
+
+async function stream(res: ServerResponse, body: Body, dumb: boolean) {
+  res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
+  for await (const chunk of mockEvents(body, dumb)) res.write(chunk);
   res.end();
 }
 
@@ -180,7 +185,7 @@ export function mockClaude(path = "/api/anthropic/v1/messages", dumb = false): P
         req.on("data", (c) => (raw += c));
         req.on("end", () => {
           const body = JSON.parse(raw) as Body;
-          stream(res, body, plan(body, dumb)).catch(() => res.end());
+          stream(res, body, dumb).catch(() => res.end());
         });
       });
     },

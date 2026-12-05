@@ -65,8 +65,11 @@ export async function createAgent(o: {
       event_coalesce_ms: 50,
     },
     {
-      dispatch: (request, signal) =>
-        fetch(request.endpoint, { body: request.body as Uint8Array<ArrayBuffer>, headers: request.headers, method: "POST", redirect: "error", signal }),
+      dispatch: (request, signal) => {
+        const key = localStorage.getItem("colosseo.anthropicKey");
+        const headers: [string, string][] = key ? [...request.headers, ["x-user-key", key]] : request.headers;
+        return fetch(request.endpoint, { body: request.body as Uint8Array<ArrayBuffer>, headers, method: "POST", redirect: "error", signal });
+      },
       tools: { call: (name, input, signal) => o.callTool(name, input, signal) },
     },
   );
