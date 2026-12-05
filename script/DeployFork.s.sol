@@ -188,6 +188,6 @@ contract DeployFork is Script {
         vm.serializeAddress(o, "namer", address(factory.namerOf(address(arena))));
         vm.serializeString(o, "arenaLabel", label);
         string memory out = vm.serializeString(o, "params", params);
-        vm.writeJson(out, string.concat(vm.projectRoot(), "/deployments/fork.json"));
+        vm.writeJson(out, string.concat(vm.projectRoot(), "/", vm.envOr("DEPLOY_OUT", string("deployments/fork.json"))));
     }
 }
