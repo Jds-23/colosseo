@@ -58,6 +58,7 @@ contract DeployFork is Script {
     uint32 W;
     uint32 N;
     uint32 R_MIN;
+    uint256 deployBlock;
 
     function run() external {
         j = vm.readFile(string.concat(vm.projectRoot(), "/deployments/sepolia.json"));
@@ -68,6 +69,7 @@ contract DeployFork is Script {
         R_MIN = W / 5 < 12 ? 12 : W / 5;
         uint256 pk = vm.envUint("PRIVATE_KEY");
         deployer = vm.addr(pk);
+        deployBlock = block.number;
         vm.startBroadcast(pk);
         _tokens();
         _deploy();
@@ -185,7 +187,9 @@ contract DeployFork is Script {
         string memory params = vm.serializeUint(o, "scoreWindow", W);
 
         o = "root";
+        vm.serializeJson(o, j);
         vm.serializeUint(o, "chainId", block.chainid);
+        vm.serializeUint(o, "deployBlock", deployBlock);
         vm.serializeAddress(o, "deployer", deployer);
         vm.serializeString(o, "tokens", tokens);
         vm.serializeAddress(o, "hook", address(hook));

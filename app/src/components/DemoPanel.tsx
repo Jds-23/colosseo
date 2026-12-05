@@ -6,7 +6,7 @@ import { useTxs } from "../lib/txs";
 import { useWallet } from "../lib/wallet";
 
 export function DemoPanel() {
-  const { send, task } = useTxs();
+  const { send, task, pending } = useTxs();
   const { address, signer } = useWallet();
   const d = deployment;
   const admin = cheat;
@@ -23,13 +23,14 @@ export function DemoPanel() {
       <div className="grid2">
         <button
           className="rp-btn rp-btn--outline rp-btn--sm"
-          disabled={!address || !signer}
+          disabled={!address || !signer || pending("Fund your wallet")}
           onClick={() => send("Fund your wallet", mintCalls(d, address!, parseEther("1000000"))).catch(() => {})}
         >
-          Fund me
+          {pending("Fund your wallet") ? "Funding…" : "Fund me"}
         </button>
         <button
           className="rp-btn rp-btn--outline rp-btn--sm"
+          disabled={pending("Swap noise")}
           onClick={() =>
             task("Swap noise", async () => {
               const r = await marketRound({ rounds: admin ? 3 : 1, align: false, seats: [] });
@@ -37,7 +38,7 @@ export function DemoPanel() {
             })
           }
         >
-          Swap noise
+          {pending("Swap noise") ? "Swapping…" : "Swap noise"}
         </button>
         {admin && (
           <>

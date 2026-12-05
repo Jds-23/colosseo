@@ -20,6 +20,7 @@ const allowed = new Set([
 	"0xb1a997ac",
 	"0xc7279f88",
 	"0xeb4b73bb",
+	"0x7c1d6f97",
 ]);
 
 type Inner = { value: bigint; data: Hex };
@@ -51,6 +52,6 @@ export default {
 		try {
 			proceed = sponsor(await req.json());
 		} catch {}
-		return Response.json({ proceed });
+		return Response.json({ proceed, logicalOperator: "or" });
 	},
 } satisfies ExportedHandler;
