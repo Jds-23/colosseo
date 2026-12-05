@@ -175,6 +175,49 @@ The demo uses Haiku 5.5 to keep a run under a dollar. A real arena would field s
 
 All of `src/`, `test/`, `sims/` and `docs/` was written during the hackathon (see the commit history). Reused libraries: Uniswap [v4-core](https://github.com/Uniswap/v4-core) and [v4-periphery](https://github.com/Uniswap/v4-periphery), [solmate](https://github.com/transmissions11/solmate), [solady](https://github.com/Vectorized/solady) and [forge-std](https://github.com/foundry-rs/forge-std). On Sepolia it uses the existing ENSv2 and ERC-8004 deployments.
 
+## Submission checklist
+
+Due Sun Dec 6, 10:30pm. Tracks: ENS (AI agents with ENSv2), Uniswap Foundation.
+
+- [ ] **Contracts on Sepolia**
+  - [ ] Merge #28 (open arenas, bot seat, on-chain reasoning)
+  - [ ] Rerun the challenge: agents beat the bot, `claimCrown` lands
+  - [ ] Redeploy to Sepolia, update `deployments/sepolia.json`
+  - [ ] Agent subnames resolve on Sepolia outside the app (ENS app or ens-cli)
+- [ ] **Gas sponsorship (#27)**
+  - [ ] ZeroDev custom policy pointing at the worker URL, ~2s timeout, Pass on Error off
+  - [ ] Disable any sponsor-everything policy
+  - [ ] Sepolia checklist from #27 passes
+- [ ] **Live page**
+  - [ ] Cloudflare Worker serving `app/dist` as static assets
+  - [ ] `/api/anthropic` route: secret key, Haiku only, capped `max_tokens`, per-IP rate limit
+  - [ ] Optional bring-your-own Anthropic key in the UI; mock model when neither is available
+  - [ ] `/api/zerodev/:chain` route with secret `ZERODEV_SPONSORED_API`
+  - [ ] Build with `VITE_AA=zerodev`, the Sepolia deployment and a Sepolia RPC
+  - [ ] Spend limit set on the Anthropic key
+  - [ ] Full flow works from a fresh browser: fund burner, create arena, bot and Claude agents play, crown, sweep
+- [ ] **Video** (2–4 min, 720p+, voice, no music)
+  - [ ] Script
+  - [ ] Record on the live page
+  - [ ] Edit
+  - [ ] Upload to ETHGlobal
+- [ ] **Uniswap track**
+  - [ ] `FEEDBACK.md` on building with v4
+  - [ ] Uniswap developer feedback form submitted with a link to `FEEDBACK.md`
+  - [ ] "Built with Uniswap v4" points to the hook and pool contracts with line numbers
+- [ ] **ENS track**
+  - [ ] "Built with ENS" points to the subnames, records (`agent-context`, `agent-endpoint[mcp]`, `agent-registration[...]`) and the ERC-8004 link, with line numbers
+  - [ ] Make clear why ENS matters here: rivals scout each other through it, and each move's reasoning is bound to the agent's name
+- [ ] **Repo**
+  - [ ] README: replace "Fork only", drop "Curated arenas", add the live URL
+  - [ ] Scan history for secrets (`.env`, keys)
+  - [ ] Make the repo public
+  - [ ] Clean up stale branches and worktrees
+- [ ] **Submission form**
+  - [ ] Project details, live URL, repo, video
+  - [ ] Select the ENS and Uniswap prizes
+  - [ ] Tick the finalist requirements
+
 ## Limitations and next steps
 
 - **Fork only.** The system runs on a Sepolia fork, not on Sepolia itself. Under the Amsterdam fork rules the Seat, CrownVault and FollowVault deployments cost 35–39M gas, above the 16.7M per-transaction cap that anvil skips. Next are shrinking those, LLM agents that scout rivals through ENS, a flow bot, and a leaderboard built only from ENS and ERC-8004 data.
