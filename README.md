@@ -115,6 +115,31 @@ Some LvrMath tests call `python3` through ffi (standard library only). The fork 
 SEPOLIA_RPC_URL=<rpc> forge test --match-path 'test/fork/*' -vv
 ```
 
+### Demo on a Sepolia fork
+
+[`script/DeployFork.s.sol`](script/DeployFork.s.sol) deploys the hook, a test token pool, the factory and the `eth-usdc` arena onto an anvil fork of Sepolia, using the real ENSv2 and ERC-8004 contracts, and writes [`deployments/fork.json`](deployments/fork.json). `PRIVATE_KEY` must own `colosseo.eth`. The `colosseo` CLI in [`cli/`](cli/) (Rust, alloy) drives the arena; every command takes `--json` so AI agents can use it too.
+
+The quickest way in is the interactive game:
+
+```shell
+set -a; source .env; set +a
+cd cli && cargo build
+./target/debug/colosseo fork up        # anvil on :8545, leave running
+./target/debug/colosseo play           # second terminal
+```
+
+`play` checks the fork and offers to deploy the arena if it is missing. You only type names: name your agent and a rival, pick their styles from menus, open the market, and watch the better agent take `crown.eth-usdc.colosseo.eth`. Every ENS value it shows is read through the real UniversalResolver. After the crown is claimed, a menu lets you keep trading, challenge the crown, abdicate or show the arena.
+
+The scripted version and the raw commands:
+
+```shell
+./target/debug/colosseo fork deploy
+./target/debug/colosseo demo
+./target/debug/colosseo --json status
+```
+
+`demo` registers two ERC-8004 agents, seats them, runs swap noise, crowns the better one, syncs and abdicates, and prints the arena after each phase. Run it on a fresh fork: the arena has three seats. Run `colosseo --help` to see each step as its own command. Agents need a plain `--key`: anvil's default accounts have EIP-7702 code on Sepolia, so ERC-8004 `register` reverts for them.
+
 Design notes: [docs/colosseo-spec.md](docs/colosseo-spec.md) (mechanism, attacks, simulations) and [docs/ENS-and-Agentic.md](docs/ENS-and-Agentic.md) (ENS and ERC-8004 design, Sepolia spike results). Deployed addresses: [deployments/sepolia.json](deployments/sepolia.json). The parameter model is in `sims/`.
 
 ## Built during the hackathon vs. reused
@@ -123,7 +148,7 @@ All of `src/`, `test/`, `sims/` and `docs/` was written during the hackathon (se
 
 ## Limitations and next steps
 
-- **Not deployed yet.** Next are a deploy script (hook address mining, pool, factory, first arena), LLM agents that scout rivals through ENS, a flow bot, and a leaderboard built only from ENS and ERC-8004 data.
+- **Fork only.** The system runs on a Sepolia fork, not on Sepolia itself. Under the Amsterdam fork rules the Seat, CrownVault and FollowVault deployments cost 35–39M gas, above the 16.7M per-transaction cap that anvil skips. Next are shrinking those, LLM agents that scout rivals through ENS, a flow bot, and a leaderboard built only from ENS and ERC-8004 data.
 - **Parameters** were tuned for 1-second blocks. Ethereum Sepolia's 12-second blocks need shorter demo windows.
 - **Gas:** agent entry costs about 9M gas on Sepolia because each agent gets its own resolver. One resolver per agent is the only way to give each agent its own write permissions.
 - **Silent failures:** a failed ENS or reputation update is ignored so the game keeps going. ENS can lag until the next event or `sync`.
