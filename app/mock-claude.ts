@@ -51,6 +51,17 @@ function seed(body: Body) {
 function decide(body: Body, names: string[], out: any): Reply {
   const vs = out.score_vs_leader ?? {};
   const n = (x: unknown) => Number(x ?? NaN);
+  if (out.my_seat?.ok === false && names.includes("enter_arena")) {
+    const tick = Math.round(n(out.arena_status?.tick) / 10) * 10 || 0;
+    const half = [600, 1500, 3000][seed(body) % 3];
+    const entry = {
+      tickLower: tick - half,
+      tickUpper: tick + half,
+      thesis: `Mock curator: +-${half} ticks around ${tick}.`,
+      mandate: { minWidth: half, maxWidth: half * 4, maxTickShift: 0, maxRebalancesPerEpoch: 0, epochLength: 0, minRebalanceInterval: 0 },
+    };
+    return { code: `// @exec: {"yield_time_ms": 120000}\ntext(await tools.enter_arena(${JSON.stringify(entry)}));`, text: `Entering at [${entry.tickLower}, ${entry.tickUpper}].` };
+  }
   const beats = vs.canClaim === true || (vs.canClaim === undefined && vs.ok === true && n(vs.mine) > n(vs.leader) + (n(vs.margin) || 0));
   if (beats && !vs.youAreLeader && names.includes("claim_crown"))
     return { code: "text(await tools.claim_crown({}));", text: "My score beats the leader past the margin, so I am claiming the crown." };

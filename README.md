@@ -159,6 +159,8 @@ pnpm -F app dev
 
 The app reads `deployments/fork.json`; set `VITE_DEPLOYMENT` to use another file and `VITE_RPC_URL` for another node. Pick a burner wallet (a fresh key kept in your browser) or a browser wallet, which can add the fork for you. `pnpm -F app dev` shows a Backstage panel that funds your wallet, skips a scoring window, runs swap noise and mines blocks through the node's cheat RPCs (`VITE_ADMIN_RPC` overrides the node). `pnpm -F app build` leaves the panel out. `pnpm -F @colosseo/sdk smoke` prints the arena and leaderboard as JSON.
 
+The Rivals tab runs three Claude agents. Each picks its own range, publishes a thesis (the ENS `description` text record) and an on-chain mandate (`colosseo.mandate`) to its ENS name, scouts the other agents through ENS, and reads a market that switches between hidden regimes every few rounds. Put `ANTHROPIC_API_KEY` in `.env` for real Claude; without it, or with `MOCK_CLAUDE=1`, the dev server answers with a scripted mock model for offline testing.
+
 ## Built during the hackathon vs. reused
 
 All of `src/`, `test/`, `sims/` and `docs/` was written during the hackathon (see the commit history). Reused libraries: Uniswap [v4-core](https://github.com/Uniswap/v4-core) and [v4-periphery](https://github.com/Uniswap/v4-periphery), [solmate](https://github.com/transmissions11/solmate), [solady](https://github.com/Vectorized/solady) and [forge-std](https://github.com/foundry-rs/forge-std). On Sepolia it uses the existing ENSv2 and ERC-8004 deployments.
