@@ -18,6 +18,7 @@ import { ensureSession } from "../lib/aa";
 import { deployment, publicClient as client } from "../lib/env";
 import { errText, same } from "../lib/format";
 import { loadPools } from "../lib/pools";
+import { queryClient } from "../lib/queries";
 import { curatedOf } from "../lib/session";
 import { executeUserOp } from "../lib/userOp";
 import { MODEL } from "./manager";
@@ -235,6 +236,7 @@ async function tick(owner: Hex, user: Address) {
     const { receipt } = await executeUserOp(session, calls);
     if (dec.action === "move") noteMove();
     patch({ tx: receipt.transactionHash });
+    for (const k of ["position", "portfolio-vaults", "balances"]) void queryClient.invalidateQueries({ queryKey: [k] });
     emit({ view: (await read(user)).view });
   } catch (err) {
     patch({ error: policyError(err) });
