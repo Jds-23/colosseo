@@ -90,7 +90,12 @@ contract DeployFork is Script {
     }
 
     function _deploy() internal {
-        ArenaNamer namerImpl = new ArenaNamer();
+        ArenaNamer namerImpl = new ArenaNamer(
+            IVerifiableFactory(j.readAddress(".ens.verifiableFactory")),
+            j.readAddress(".ens.permissionedResolverImpl"),
+            IIdentityRegistry(j.readAddress(".erc8004.identity")),
+            IEthRegistry(j.readAddress(".ens.ethRegistry")).findExpiry("colosseo")
+        );
         address predicted = vm.computeCreateAddress(deployer, vm.getNonce(deployer) + 7);
         bytes memory args = abi.encode(manager, W, HookParams.WINDOW_HIGH, HookParams.MIN_HOLD_FLOOR, predicted);
         (address target, bytes32 salt) = HookMiner.find(
@@ -100,7 +105,13 @@ contract DeployFork is Script {
         require(address(hook) == target, "hook");
         Accountant acc = new Accountant(manager, hook);
         Seat seatImpl = new Seat(manager, hook, acc);
-        Arena arenaImpl = new Arena(manager, hook, seatImpl);
+        Arena arenaImpl = new Arena(
+            manager,
+            hook,
+            seatImpl,
+            IIdentityRegistry(j.readAddress(".erc8004.identity")),
+            IReputationRegistry(j.readAddress(".erc8004.reputation"))
+        );
         CrownVault cvImpl = new CrownVault(manager, hook, acc);
         FollowVault fvImpl = new FollowVault(manager, hook, acc);
         Scorer scorerImpl = new Scorer(hook);

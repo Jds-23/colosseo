@@ -22,7 +22,11 @@ abstract contract NamerKit is Test {
         MockVerifiableFactory f = new MockVerifiableFactory();
         address resolverImpl = address(new MockPermissionedResolver());
         vacant = new MockPermissionedResolver();
-        n = ArenaNamer(LibClone.clone(address(new ArenaNamer())));
+        n = ArenaNamer(
+            LibClone.clone(
+                address(new ArenaNamer(IVerifiableFactory(address(f)), resolverImpl, id, uint64(block.timestamp + 365 days)))
+            )
+        );
         RoleGrant[] memory g = new RoleGrant[](1);
         g[0] = RoleGrant(address(n), EACRoles.ALL);
         ensRegistry =
@@ -30,16 +34,7 @@ abstract contract NamerKit is Test {
         parentName = DnsName.prepend("eth-usdc", DnsName.prepend("colosseo", DnsName.prepend("eth", hex"00")));
         address arena = vm.computeCreateAddress(deployer, vm.getNonce(deployer));
         vm.prank(address(0xDE9));
-        n.initialize(
-            arena,
-            IUserRegistry(address(ensRegistry)),
-            IVerifiableFactory(address(f)),
-            resolverImpl,
-            address(vacant),
-            id,
-            parentName,
-            uint64(block.timestamp + 365 days)
-        );
+        n.initialize(arena, IUserRegistry(address(ensRegistry)), address(vacant), parentName);
     }
 
     function _ensName(string memory label) internal view returns (bytes memory) {

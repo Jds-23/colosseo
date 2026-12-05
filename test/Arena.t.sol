@@ -225,7 +225,7 @@ contract ArenaTest is ArenaBase {
     function test_initialize_once() public {
         Arena.Params memory p;
         vm.expectRevert(Arena.AlreadyInitialized.selector);
-        arena.initialize(key, vault, gate, scorer, p, namer, identity, reputation);
+        arena.initialize(key, vault, gate, scorer, p, namer);
     }
 
     function _three(Seat a, Seat b, Seat c) internal pure returns (Seat[] memory ss) {

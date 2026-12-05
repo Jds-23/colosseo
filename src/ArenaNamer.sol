@@ -41,52 +41,46 @@ contract ArenaNamer is IArenaNamer {
     string internal constant SEAT = "colosseo.seat";
     string internal constant MANDATE = "colosseo.mandate";
 
+    IVerifiableFactory public immutable factory;
+    address public immutable resolverImpl;
+    IIdentityRegistry public immutable identity;
+    uint64 public immutable expiry;
+
     address public arena;
     IUserRegistry public registry;
-    IVerifiableFactory public factory;
-    address public resolverImpl;
     address public vacantResolver;
-    IIdentityRegistry public identity;
-    uint64 public expiry;
-    bool internal initialized;
     address public crownResolver;
     bytes public parentName;
-    string public keyPrefix;
 
     mapping(uint256 => Agent) internal agents;
     mapping(bytes32 => bool) public labelTaken;
 
-    constructor() {
-        initialized = true;
-    }
-
-    function initialize(
-        address _arena,
-        IUserRegistry _registry,
-        IVerifiableFactory _factory,
-        address _resolverImpl,
-        address _vacantResolver,
-        IIdentityRegistry _identity,
-        bytes calldata _parentName,
-        uint64 _expiry
-    ) external {
-        if (initialized) revert AlreadyInitialized();
-        initialized = true;
-        arena = _arena;
-        registry = _registry;
+    constructor(IVerifiableFactory _factory, address _resolverImpl, IIdentityRegistry _identity, uint64 _expiry) {
         factory = _factory;
         resolverImpl = _resolverImpl;
-        vacantResolver = _vacantResolver;
         identity = _identity;
-        parentName = _parentName;
         expiry = _expiry;
+        arena = address(this);
+    }
+
+    function initialize(address _arena, IUserRegistry _registry, address _vacantResolver, bytes calldata _parentName)
+        external
+    {
+        if (arena != address(0)) revert AlreadyInitialized();
+        arena = _arena;
+        registry = _registry;
+        vacantResolver = _vacantResolver;
+        parentName = _parentName;
         crownResolver = _vacantResolver;
-        keyPrefix = string.concat(
+        _registry.register(CROWN, address(this), address(0), _vacantResolver, 0, expiry);
+    }
+
+    function keyPrefix() public view returns (string memory) {
+        return string.concat(
             "agent-registration[",
-            LibString.toHexString(abi.encodePacked(hex"00010000", _chainRef(), uint8(20), _identity)),
+            LibString.toHexString(abi.encodePacked(hex"00010000", _chainRef(), uint8(20), identity)),
             "]["
         );
-        _registry.register(CROWN, address(this), address(0), _vacantResolver, 0, _expiry);
     }
 
     function ownerOf(uint256 agentId) external view returns (address) {
@@ -194,7 +188,7 @@ contract ArenaNamer is IArenaNamer {
         calls[2] =
             abi.encodeCall(IPermissionedResolver.setText, (DEFAULT, "colosseo.arena", LibString.toHexString(arena)));
         calls[3] = abi.encodeCall(
-            IPermissionedResolver.setText, (DEFAULT, string.concat(keyPrefix, LibString.toString(agentId), "]"), "1")
+            IPermissionedResolver.setText, (DEFAULT, string.concat(keyPrefix(), LibString.toString(agentId), "]"), "1")
         );
         calls[4] = abi.encodeCall(IPermissionedResolver.setAddress, (DEFAULT, 60, abi.encodePacked(wallet)));
         calls[5] = abi.encodeCall(IPermissionedResolver.linkToRecord, (name, 1));
