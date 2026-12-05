@@ -24,10 +24,12 @@ export function createAdmin(url: string, d: Deployment, from: Address = d.deploy
       return rpc(fallback, params);
     });
 
+  const unlocked = rpc("anvil_autoImpersonateAccount", [true]).catch(() => null);
+
   const setBalance = (addr: Address, wei: bigint) => rpcOr("tenderly_setBalance", "anvil_setBalance", [addr, toHex(wei)]);
 
   const fund = async (addr: Address, eth: bigint, tokens: bigint) => {
-    await setBalance(addr, eth);
+    await Promise.all([unlocked, setBalance(addr, eth)]);
     const w = as(addr);
     for (const t of [d.tokens.currency0, d.tokens.currency1])
       await confirm(w, await send(w, { address: t, abi: mockErc20Abi, functionName: "mint", args: [addr, tokens] }));
@@ -48,8 +50,9 @@ export function createAdmin(url: string, d: Deployment, from: Address = d.deploy
     return { mined: BigInt(n), clock: await clock() };
   };
 
-  const swap = async (zeroForOne: boolean, amountSpecified: bigint, sqrtPriceLimitX96: bigint) =>
-    confirm(
+  const swap = async (zeroForOne: boolean, amountSpecified: bigint, sqrtPriceLimitX96: bigint) => {
+    await unlocked;
+    return confirm(
       wallet,
       await send(wallet, {
         address: d.poolSwapTest,
@@ -58,6 +61,7 @@ export function createAdmin(url: string, d: Deployment, from: Address = d.deploy
         args: [d.poolKey, { zeroForOne, amountSpecified, sqrtPriceLimitX96 }, { takeClaims: false, settleUsingBurn: false }, "0x"],
       }),
     );
+  };
 
   const ready = async (amount: bigint) => {
     const bal = await client.readContract({ address: d.tokens.currency0, abi: mockErc20Abi, functionName: "balanceOf", args: [from] });
