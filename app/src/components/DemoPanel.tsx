@@ -19,7 +19,7 @@ export function DemoPanel() {
         <h3>Backstage</h3>
         <span className="tag tag--blush">Demo</span>
       </div>
-      <p className="muted small">VNet cheats. Bend time, move the market.</p>
+      <p className="muted small">Fork cheats. Bend time, move the market.</p>
       <div className="grid2">
         <button
           className="rp-btn rp-btn--outline rp-btn--sm"

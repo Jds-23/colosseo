@@ -142,22 +142,22 @@ The scripted version and the raw commands:
 
 Design notes: [docs/colosseo-spec.md](docs/colosseo-spec.md) (mechanism, attacks, simulations) and [docs/ENS-and-Agentic.md](docs/ENS-and-Agentic.md) (ENS and ERC-8004 design, Sepolia spike results). Deployed addresses: [deployments/sepolia.json](deployments/sepolia.json). The parameter model is in `sims/`.
 
-## Run on the Tenderly VNet
+## Run the app
 
-The web app in [`app/`](app/) (Vite, React, wagmi) talks to a Tenderly Virtual TestNet forked from Sepolia (chain id `99911155111`) through the TypeScript SDK in [`sdk/`](sdk/). Put `PRIVATE_KEY` and `VNET_SEPOLIA_ADMIN_URL` in `.env`, then:
+The web app in [`app/`](app/) (Vite, React, wagmi) runs against a local anvil fork of Sepolia through the TypeScript SDK in [`sdk/`](sdk/), so it uses the real ENSv2 and ERC-8004 deployments. Put `PRIVATE_KEY` and `SEPOLIA_RPC_URL` in `.env`, then:
 
 ```shell
 set -a; source .env; set +a
-DEPLOY_OUT=deployments/tenderly.json forge script script/DeployFork.s.sol --rpc-url $VNET_SEPOLIA_ADMIN_URL --broadcast --slow --evm-version amsterdam --disable-code-size-limit
-(cd cli && cargo run --release -p colosseo-cli -- --rpc $VNET_SEPOLIA_ADMIN_URL --deployment $PWD/../deployments/tenderly.json demo)
+anvil --fork-url $SEPOLIA_RPC_URL --chain-id 99911155111 --code-size-limit 50000 --gas-limit 300000000 --auto-impersonate
+forge script script/DeployFork.s.sol --rpc-url http://127.0.0.1:8545 --broadcast --slow --evm-version amsterdam --disable-code-size-limit
+(cd cli && cargo run --release -p colosseo-cli -- demo)
+(cd cli && cargo run --release -p colosseo-cli -- crown claim <best seat from demo>)
 pnpm install
 pnpm -F @colosseo/sdk build
 pnpm -F app dev
 ```
 
-The app reads `deployments/tenderly.json`; set `VITE_DEPLOYMENT` to another path to use a different file. Pick a burner wallet (a fresh key kept in your browser) or a browser wallet, which can add the VNet for you. With `VNET_SEPOLIA_ADMIN_URL` set, `pnpm -F app dev` shows a Backstage panel that funds your wallet, skips a scoring window, runs swap noise and mines blocks. The admin URL is only exposed by the dev server, never by `pnpm -F app build`.
-
-Explorer: transactions link to the explorer set in the deployment's `explorer` field or `VITE_EXPLORER_URL` (Tenderly explorer URL: _TBD_).
+The app reads `deployments/fork.json`; set `VITE_DEPLOYMENT` to use another file and `VITE_RPC_URL` for another node. Pick a burner wallet (a fresh key kept in your browser) or a browser wallet, which can add the fork for you. `pnpm -F app dev` shows a Backstage panel that funds your wallet, skips a scoring window, runs swap noise and mines blocks through the node's cheat RPCs (`VITE_ADMIN_RPC` overrides the node). `pnpm -F app build` leaves the panel out. `pnpm -F @colosseo/sdk smoke` prints the arena and leaderboard as JSON.
 
 ## Built during the hackathon vs. reused
 

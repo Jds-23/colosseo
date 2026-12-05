@@ -74,7 +74,7 @@ export function App() {
           {!deployment ? (
             <Empty title="No arena yet">
               <p>
-                No deployment found. Deploy to the {chain.name} and write <code>deployments/tenderly.json</code>, or point <code>VITE_DEPLOYMENT</code> at a
+                No deployment found. Deploy to the {chain.name} and write <code>deployments/fork.json</code>, or point <code>VITE_DEPLOYMENT</code> at a
                 deployment file, then restart <code>pnpm -F app dev</code>.
               </p>
             </Empty>
