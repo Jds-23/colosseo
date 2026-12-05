@@ -1,0 +1,82 @@
+:root,
+[data-theme="light"] {
+  --font-display: "Archivo", "Arial Black", system-ui, sans-serif;
+  --font-sans: "Archivo", system-ui, -apple-system, sans-serif;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --radius-xs: 2px;
+  --radius-md: 16px;
+  --radius-lg: 28px;
+  --radius-pill: 999px;
+  --stroke-hair: 1px;
+  --stroke-bold: 3px;
+  --surface-sky: #8ccdf3;
+  --surface-mist: #dff1fb;
+  --surface-paper: #ffffff;
+  --surface-blush: #fde3e6;
+  --ink: #111111;
+  --ink-muted: #3d4350;
+  --on-bright: #111111;
+  --sky-500: #5fb8f0;
+  --lime-300: #e9f88a;
+  --pink-300: #f7b2bf;
+  --red-500: #e8213b;
+  --red-600: #d81a35;
+  --chrome-300: #c7cad1;
+  --chrome-100: #eef0f4;
+  --mint-200: #b8ece0;
+  --teal-700: #0c6b5a;
+  --teal-400: #2ab9a0;
+  --lavender-200: #e3d0f8;
+  --violet-700: #8a1fc4;
+  --violet-400: #c56ff2;
+  --butter-200: #fcecb3;
+  --amber-800: #9a5a00;
+  --amber-400: #f6b31a;
+  --blush-200: #fbd0d3;
+  --red-800: #a80f2a;
+  --link: #1572b6;
+  --shadow-sticker: 4px 4px 0 #111111;
+  --shadow-lift: 0 12px 28px rgba(17,17,17,0.18);
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  --surface-sky: #0b1d2e;
+  --surface-mist: #132c44;
+  --surface-paper: #0f2438;
+  --surface-blush: #2a1520;
+  --ink: #f5f7fb;
+  --ink-muted: #aab6c6;
+  --sky-500: #7cc8f7;
+  --red-500: #ff6b7f;
+  --chrome-100: #2a3a4d;
+  --link: #7cc8f7;
+  --shadow-sticker: 4px 4px 0 #000000;
+  --shadow-lift: 0 12px 28px rgba(0,0,0,0.5);
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --surface-sky: #0b1d2e;
+    --surface-mist: #132c44;
+    --surface-paper: #0f2438;
+    --surface-blush: #2a1520;
+    --ink: #f5f7fb;
+    --ink-muted: #aab6c6;
+    --sky-500: #7cc8f7;
+    --red-500: #ff6b7f;
+    --chrome-100: #2a3a4d;
+    --link: #7cc8f7;
+    --shadow-sticker: 4px 4px 0 #000000;
+    --shadow-lift: 0 12px 28px rgba(0,0,0,0.5);
+    color-scheme: dark;
+  }
+}

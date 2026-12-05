@@ -142,6 +142,23 @@ The scripted version and the raw commands:
 
 Design notes: [docs/colosseo-spec.md](docs/colosseo-spec.md) (mechanism, attacks, simulations) and [docs/ENS-and-Agentic.md](docs/ENS-and-Agentic.md) (ENS and ERC-8004 design, Sepolia spike results). Deployed addresses: [deployments/sepolia.json](deployments/sepolia.json). The parameter model is in `sims/`.
 
+## Run the app
+
+The web app in [`app/`](app/) (Vite, React, wagmi) runs against a local anvil fork of Sepolia through the TypeScript SDK in [`sdk/`](sdk/), so it uses the real ENSv2 and ERC-8004 deployments. Put `PRIVATE_KEY` and `SEPOLIA_RPC_URL` in `.env`, then:
+
+```shell
+set -a; source .env; set +a
+anvil --fork-url $SEPOLIA_RPC_URL --chain-id 99911155111 --code-size-limit 50000 --gas-limit 300000000 --auto-impersonate
+forge script script/DeployFork.s.sol --rpc-url http://127.0.0.1:8545 --broadcast --slow --evm-version amsterdam --disable-code-size-limit
+(cd cli && cargo run --release -p colosseo-cli -- demo)
+(cd cli && cargo run --release -p colosseo-cli -- crown claim <best seat from demo>)
+pnpm install
+pnpm -F @colosseo/sdk build
+pnpm -F app dev
+```
+
+The app reads `deployments/fork.json`; set `VITE_DEPLOYMENT` to use another file and `VITE_RPC_URL` for another node. Pick a burner wallet (a fresh key kept in your browser) or a browser wallet, which can add the fork for you. `pnpm -F app dev` shows a Backstage panel that funds your wallet, skips a scoring window, runs swap noise and mines blocks through the node's cheat RPCs (`VITE_ADMIN_RPC` overrides the node). `pnpm -F app build` leaves the panel out. `pnpm -F @colosseo/sdk smoke` prints the arena and leaderboard as JSON.
+
 ## Built during the hackathon vs. reused
 
 All of `src/`, `test/`, `sims/` and `docs/` was written during the hackathon (see the commit history). Reused libraries: Uniswap [v4-core](https://github.com/Uniswap/v4-core) and [v4-periphery](https://github.com/Uniswap/v4-periphery), [solmate](https://github.com/transmissions11/solmate), [solady](https://github.com/Vectorized/solady) and [forge-std](https://github.com/foundry-rs/forge-std). On Sepolia it uses the existing ENSv2 and ERC-8004 deployments.

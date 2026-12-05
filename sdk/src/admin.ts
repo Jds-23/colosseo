@@ -1,4 +1,4 @@
-import { createWalletClient, http, publicActions, toHex, type Address } from "viem";
+import { createWalletClient, http, MethodNotFoundRpcError, publicActions, toHex, type Address } from "viem";
 import { colosseoHookAbi, mockErc20Abi, poolSwapTestAbi, scorerAbi, stateViewAbi } from "./abis";
 import { chainOf, type Deployment } from "./deployment";
 import { confirm, ensureApprovals, send, type Wallet } from "./write";
@@ -18,7 +18,13 @@ export function createAdmin(url: string, d: Deployment, from: Address = d.deploy
     return { block: b.number, timestamp: b.timestamp };
   };
 
-  const setBalance = (addr: Address, wei: bigint) => rpc("tenderly_setBalance", [addr, toHex(wei)]);
+  const rpcOr = (method: string, fallback: string, params: unknown[]) =>
+    rpc(method, params).catch((e) => {
+      if (e?.code !== MethodNotFoundRpcError.code) throw e;
+      return rpc(fallback, params);
+    });
+
+  const setBalance = (addr: Address, wei: bigint) => rpcOr("tenderly_setBalance", "anvil_setBalance", [addr, toHex(wei)]);
 
   const fund = async (addr: Address, eth: bigint, tokens: bigint) => {
     await setBalance(addr, eth);
@@ -38,7 +44,7 @@ export function createAdmin(url: string, d: Deployment, from: Address = d.deploy
   };
 
   const mine = async (n: bigint | number) => {
-    await rpc("evm_increaseBlocks", [toHex(BigInt(n))]);
+    await rpcOr("evm_increaseBlocks", "anvil_mine", [toHex(BigInt(n))]);
     return { mined: BigInt(n), clock: await clock() };
   };
 

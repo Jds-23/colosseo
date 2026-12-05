@@ -51,8 +51,8 @@ export type Deployment = {
 
 export const sepolia = sepoliaJson as Sepolia;
 
-export const VNET_CHAIN_ID = 99911155111;
-export const VNET_RPC = "https://virtual.sepolia.eu.rpc.tenderly.co/jds-23/project/rome";
+export const FORK_CHAIN_ID = 99911155111;
+export const FORK_RPC = "http://127.0.0.1:8545";
 
 const int = (v: unknown) => Number(v);
 
@@ -78,10 +78,10 @@ export function loadDeployment(json: any, ext: Sepolia = sepolia): Deployment {
   };
 }
 
-export function makeVnetChain(rpc: string = VNET_RPC, id: number = VNET_CHAIN_ID) {
+export function makeForkChain(rpc: string = FORK_RPC, id: number = FORK_CHAIN_ID) {
   return defineChain({
     id,
-    name: "Colosseo VNet",
+    name: "Colosseo Fork",
     nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
     rpcUrls: { default: { http: [rpc] } },
     contracts: { multicall3: { address: "0xcA11bde05977b3631167028862bE2a173976CA11" } },
@@ -89,9 +89,9 @@ export function makeVnetChain(rpc: string = VNET_RPC, id: number = VNET_CHAIN_ID
   });
 }
 
-export const vnetChain = makeVnetChain();
+export const forkChain = makeForkChain();
 
-export const chainOf = (d: Deployment) => makeVnetChain(d.rpc ?? VNET_RPC, d.chainId);
+export const chainOf = (d: Deployment) => makeForkChain(d.rpc ?? FORK_RPC, d.chainId);
 
 export const arenaName = (d: Deployment) => `${d.arenaLabel}.colosseo.eth`;
 export const agentName = (d: Deployment, label: string) => `${label}.${arenaName(d)}`;
