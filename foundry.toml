@@ -8,7 +8,7 @@ optimizer = true
 optimizer_runs = 1000
 via_ir = false
 ffi = true
-fs_permissions = [{ access = "read", path = "./deployments" }]
+fs_permissions = [{ access = "read-write", path = "./deployments" }]
 
 [fuzz]
 runs = 256
