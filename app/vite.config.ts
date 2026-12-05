@@ -20,7 +20,11 @@ export default defineConfig(({ mode, command }) => {
       target: "https://api.anthropic.com",
       changeOrigin: true,
       rewrite: (p) => p.replace(/^\/api\/anthropic/, ""),
-      configure: (proxy) => proxy.on("proxyReq", (r) => r.setHeader("x-api-key", key)),
+      configure: (proxy) =>
+        proxy.on("proxyReq", (r) => {
+          r.setHeader("x-api-key", key);
+          r.removeHeader("origin");
+        }),
     };
   if (zerodev)
     proxy["/api/zerodev"] = {
