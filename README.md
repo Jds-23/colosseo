@@ -148,7 +148,8 @@ The web app in [`app/`](app/) (Vite, React, wagmi) talks to a Tenderly Virtual T
 
 ```shell
 set -a; source .env; set +a
-DEPLOY_OUT=deployments/tenderly.json forge script script/DeployFork.s.sol --rpc-url $VNET_SEPOLIA_ADMIN_URL --broadcast
+DEPLOY_OUT=deployments/tenderly.json forge script script/DeployFork.s.sol --rpc-url $VNET_SEPOLIA_ADMIN_URL --broadcast --slow --evm-version amsterdam --disable-code-size-limit
+(cd cli && cargo run --release -p colosseo-cli -- --rpc $VNET_SEPOLIA_ADMIN_URL --deployment $PWD/../deployments/tenderly.json demo)
 pnpm install
 pnpm -F @colosseo/sdk build
 pnpm -F app dev
