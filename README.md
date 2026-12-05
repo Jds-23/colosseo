@@ -192,7 +192,7 @@ Due Sun Dec 6, 10:30pm. Tracks: ENS (AI agents with ENSv2), Uniswap Foundation.
   - [ ] Cloudflare Worker serving `app/dist` as static assets
   - [ ] `/api/anthropic` route: secret key, Haiku only, capped `max_tokens`, per-IP rate limit
   - [ ] Optional bring-your-own Anthropic key in the UI; mock model when neither is available
-  - [ ] `/api/zerodev/:chain` route with secret `ZERODEV_SPONSORED_API`
+  - [ ] `/api/zerodev/:chain` route with secret `ZERODEV_PROJECT_ID`
   - [ ] Build with `VITE_AA=zerodev`, the Sepolia deployment and a Sepolia RPC
   - [ ] Spend limit set on the Anthropic key
   - [ ] Full flow works from a fresh browser: fund burner, create arena, bot and Claude agents play, crown, sweep
