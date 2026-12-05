@@ -9,7 +9,7 @@ import "./styles/tokens.css";
 import "./styles/replay.css";
 import "./styles/app.css";
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } });
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
