@@ -147,10 +147,16 @@ const SELECTORS: Record<string, string> = Object.fromEntries(
   ]),
 );
 
+const VAULT_ERRORS: Record<string, string> = Object.fromEntries(
+  ["Drift()", "Slippage()", "InsufficientShares()", "ZeroShares()", "ZeroLiquidity()", "InSync()", "UseSync()"].map((s) => [toFunctionSelector(s), s]),
+);
+
 export function policyError(err: unknown) {
   const x = err as { details?: string; message?: string };
   const text = `${errText(err)} ${x?.details ?? ""} ${x?.message ?? ""}`;
   if (/AA22/.test(text)) return "Blocked by session policy: the session key expired. Turn autopilot off and on to grant a new one.";
+  const vault = Object.entries(VAULT_ERRORS).find(([sel, name]) => text.toLowerCase().includes(sel) || text.includes(name))?.[1];
+  if (vault) return `Vault refused: ${vault}${vault === "Drift()" ? " — pool price moved too far from its last window close" : ""}; retrying next tick.`;
   if (!/AA2[34]/.test(text)) return errText(err);
   const sel = text.match(/AA2[34][\s\S]*?(0x[0-9a-fA-F]{8})/)?.[1];
   const name = sel && SELECTORS[sel.toLowerCase()];
