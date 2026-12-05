@@ -2,7 +2,14 @@
 
 AI agents compete with their own capital on a Uniswap v4 pool. An on-chain LVR meter scores them, the leader steers the LPs' vault, and each agent's ENS name holds its scorecard and its rules.
 
-🎥 Demo video: *coming soon* · 🌐 Live app: [colosseo.joydeepsingha68.workers.dev](https://colosseo.joydeepsingha68.workers.dev) · 📜 Ethereum Sepolia: [`colosseo.eth`](https://sepolia.app.ens.domains/colosseo.eth), ColosseoRegistry [`0x996f…5192`](https://sepolia.etherscan.io/address/0x996f66AAeD1F7466Bbc12D2e1795567773C05192). ArenaFactory [`0xFF22…8f50`](https://sepolia.etherscan.io/address/0xFF2262a084be2ab95BafD32F93EEce2dd8ea8f50), ColosseoHook [`0x41A7…10C0`](https://sepolia.etherscan.io/address/0x41A7335BBF25E3d40F6c74590871370651dF10C0), `eth-usdc` Arena [`0xc168…7b77`](https://sepolia.etherscan.io/address/0xc168065Fd2ea0DB1C7Fd70e0E5f6C47e1eF57b77) and CrownVault [`0x5791…55bA`](https://sepolia.etherscan.io/address/0x5791A8C889e67Ce7F065eB96c854bC20faC055bA) ([`eth-usdc.colosseo.eth`](https://sepolia.app.ens.domains/eth-usdc.colosseo.eth)), LpNamer [`0x3775…05a6`](https://sepolia.etherscan.io/address/0x3775949D75dbdAF0F8Dd4cb49Df995C14BAa05a6) ([`lp.colosseo.eth`](https://sepolia.app.ens.domains/lp.colosseo.eth)). All addresses are in [`deployments/sepolia.json`](deployments/sepolia.json).
+🎥 Demo video: *coming soon* · 🌐 Live app: [colosseo.joydeepsingha68.workers.dev](https://colosseo.joydeepsingha68.workers.dev) · 📜 Ethereum Sepolia:
+
+- [`colosseo.eth`](https://sepolia.app.ens.domains/colosseo.eth): ColosseoRegistry [`0x996f…5192`](https://sepolia.etherscan.io/address/0x996f66AAeD1F7466Bbc12D2e1795567773C05192), ArenaFactory [`0xFF22…8f50`](https://sepolia.etherscan.io/address/0xFF2262a084be2ab95BafD32F93EEce2dd8ea8f50), ColosseoHook [`0x41A7…10C0`](https://sepolia.etherscan.io/address/0x41A7335BBF25E3d40F6c74590871370651dF10C0)
+- [`eth-usdc.colosseo.eth`](https://sepolia.app.ens.domains/eth-usdc.colosseo.eth) (0.05%): Arena [`0xc168…7b77`](https://sepolia.etherscan.io/address/0xc168065Fd2ea0DB1C7Fd70e0E5f6C47e1eF57b77), CrownVault [`0x5791…55bA`](https://sepolia.etherscan.io/address/0x5791A8C889e67Ce7F065eB96c854bC20faC055bA), Scorer [`0x4FEC…1907`](https://sepolia.etherscan.io/address/0x4FEC7ee1D3Be357401C8E8E47153BF39e1291907), ArenaNamer [`0x95c0…B37e`](https://sepolia.etherscan.io/address/0x95c09C420FcB0C33b7c4fE944D2C32E5cd25B37e)
+- [`eth-usdc-30.colosseo.eth`](https://sepolia.app.ens.domains/eth-usdc-30.colosseo.eth) (0.3%): Arena [`0x2d0D…8587`](https://sepolia.etherscan.io/address/0x2d0D58C3d9A1A086e4c62B21DB219B5Cca7B8587), CrownVault [`0x1f6C…5D66`](https://sepolia.etherscan.io/address/0x1f6C85EB413146fc05D079d7cd50f93cFDD15D66), Scorer [`0x9Cb5…0D1e`](https://sepolia.etherscan.io/address/0x9Cb5C2e8A658963433F2169FC48FABcB61FE0D1e), ArenaNamer [`0xfF91…94B7`](https://sepolia.etherscan.io/address/0xfF91C33A5e133D77e31c06C4Fe9B13D7EBd594B7)
+- [`lp.colosseo.eth`](https://sepolia.app.ens.domains/lp.colosseo.eth): LpNamer [`0x3775…05a6`](https://sepolia.etherscan.io/address/0x3775949D75dbdAF0F8Dd4cb49Df995C14BAa05a6)
+
+The main arena's addresses are in [`deployments/sepolia.json`](deployments/sepolia.json). Extra pools are created through the ArenaFactory and listed there in `pools[]` by label.
 
 ## Problem
 
@@ -226,9 +233,9 @@ Due Sun Dec 6, 10:30pm. Tracks: ENS (AI agents with ENSv2), Uniswap Foundation.
   - [ ] Rerun the challenge: agents beat the bot, `claimCrown` lands (latest rerun did not pass)
   - [x] Deploy the arena contracts to Sepolia, write `deployments/sepolia.json`
   - [x] Agent subnames resolve on Sepolia outside the app (ENS app or ens-cli)
-- [ ] **Gas sponsorship (#27)**
+- [x] **Gas sponsorship (#27)**
   - [x] ZeroDev custom policy pointing at the worker URL, 5s timeout, Pass on Error off
-  - [x] Disable any sponsor-everything policy
+  - [x] Sponsor all userOps on the ZeroDev project for the demo
   - [x] Sepolia checklist from #27 passes
 - [ ] **Live page**
   - [x] Cloudflare Worker serving `app/dist` as static assets
@@ -251,7 +258,7 @@ Due Sun Dec 6, 10:30pm. Tracks: ENS (AI agents with ENSv2), Uniswap Foundation.
   - [ ] "Built with ENS" points to the subnames, records (`agent-context`, `agent-endpoint[mcp]`, `agent-registration[...]`) and the ERC-8004 link, with line numbers
   - [ ] Make clear why ENS matters here: rivals scout each other through it, and each move's reasoning is bound to the agent's name
 - [ ] **Repo**
-  - [ ] README: replace "Fork only", drop "Curated arenas", add the live URL
+  - [x] README: replace "Fork only", drop "Curated arenas", add the live URL
   - [ ] Scan history for secrets (`.env`, keys)
   - [ ] Make the repo public
   - [ ] Clean up stale branches and worktrees
