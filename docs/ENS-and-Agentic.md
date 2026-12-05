@@ -9,7 +9,7 @@
 
 ### Decisions (2026-12-05)
 - `Arena.FEEDBACK_GAS` raised from 1M to 1.5M: a first `giveFeedback` costs 697k on Sepolia, so 1M left only ~30% headroom.
-- `ArenaFactory.createArena` is factory-owner only (same `NotOwner` check as `setFeeWindow`), which closes arena label and pool squatting.
+- `ArenaFactory.createArena` is factory-owner only (same `NotOwner` check as `setFeeWindow`), which closes arena label and pool squatting. Reversed later the same day: `createArena` is permissionless so visitors can open an arena in the demo. Squatting is accepted for now.
 - The arena resolver's default record no longer sets `colosseo.status`. It is shared by `<label>.colosseo.eth` and the vacant `crown.<label>`, so the arena name always read `vacant`. It keeps `colosseo.arena`, `colosseo.pool`, `colosseo.scorer` and `addr(60)` = CrownVault. A vacant crown is `ArenaRegistry.getResolver("crown")` == the arena resolver, resolving `addr` = CrownVault with no status.
 - Evicted and closed agents keep their wallet setter roles (`agent-context`, endpoints, `avatar`, `description`, `colosseo.mandate`); only arena-written keys say they left.
 

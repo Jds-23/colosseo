@@ -1,16 +1,18 @@
-import { encodeFunctionData, maxUint256, type Address, type Hex, type PublicClient, type TransactionReceipt } from "viem";
+import { encodeAbiParameters, encodeFunctionData, keccak256, maxUint256, type Address, type Hex, type PublicClient, type TransactionReceipt } from "viem";
 import {
   arenaAbi,
   arenaFactoryAbi,
   followVaultAbi,
   identityRegistryAbi,
   mockErc20Abi,
+  modifyLiquidityTestAbi,
   permissionedResolverAbi,
+  poolManagerAbi,
   poolSwapTestAbi,
   scorerAbi,
   vaultAbi,
 } from "./abis";
-import type { Deployment } from "./deployment";
+import type { Deployment, PoolKey } from "./deployment";
 import { CONTEXT, MANDATE, encodeMandate, type Mandate } from "./ens";
 import { NO_SWAP, agentRecord, openedSeat, registeredAgent, type SeatOpen } from "./write";
 
@@ -108,6 +110,57 @@ export function withdrawCalls(vault: Address, shares: bigint, to: Address): Call
 
 export function followCreateCalls(d: Deployment, agentId: bigint): Call[] {
   return [{ to: d.factory, data: encodeFunctionData({ abi: arenaFactoryAbi, functionName: "createFollowVault", args: [d.poolId, agentId] }) }];
+}
+
+export const SQRT_PRICE_1_1 = 79228162514264337593543950336n;
+
+export const poolIdOf = (k: PoolKey): Hex =>
+  keccak256(
+    encodeAbiParameters(
+      [{ type: "address" }, { type: "address" }, { type: "uint24" }, { type: "int24" }, { type: "address" }],
+      [k.currency0, k.currency1, k.fee, k.tickSpacing, k.hooks],
+    ),
+  );
+
+export function createArenaCalls(d: Deployment, key: PoolKey, label: string, o: { approve?: boolean; liquidity?: bigint } = {}): Call[] {
+  if (!d.modifyLiquidityTest) throw new Error("deployment has no modifyLiquidityTest");
+  const p = d.params;
+  return [
+    ...(o.approve === false ? [] : approveCalls(d, d.modifyLiquidityTest)),
+    { to: d.sepolia.uniswap.poolManager, data: encodeFunctionData({ abi: poolManagerAbi, functionName: "initialize", args: [key, SQRT_PRICE_1_1] }) },
+    {
+      to: d.modifyLiquidityTest,
+      data: encodeFunctionData({
+        abi: modifyLiquidityTestAbi,
+        functionName: "modifyLiquidity",
+        args: [key, { tickLower: -60000, tickUpper: 60000, liquidityDelta: o.liquidity ?? 10n ** 21n, salt: "0x".padEnd(66, "0") as Hex }, "0x"],
+      }),
+    },
+    {
+      to: d.factory,
+      data: encodeFunctionData({
+        abi: arenaFactoryAbi,
+        functionName: "createArena",
+        args: [
+          key,
+          {
+            seatSize: p.seatSize,
+            maxSeats: p.maxSeats,
+            window: p.window,
+            minAge: p.minAge,
+            minReign: p.minReign,
+            marginBps: p.marginBps,
+            minHalfWidth: p.minHalfWidth,
+            perfBps: p.perfBps,
+          },
+          p.scoreWindow ?? p.window,
+          50,
+          50,
+          label,
+        ],
+      }),
+    },
+  ];
 }
 
 export function followSyncCalls(vault: Address): Call[] {

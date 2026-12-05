@@ -76,13 +76,13 @@ abstract contract ArenaBase is Test, Deployers {
             key, ModifyLiquidityParams({tickLower: -60000, tickUpper: 60000, liquidityDelta: 1e21, salt: 0}), ""
         );
         acc = new Accountant(manager, hook);
-        arenaImpl = new ArenaHarness(manager, hook, new Seat(manager, hook, acc));
+        identity = new MockIdentity();
+        reputation = new MockReputation(identity);
+        arenaImpl = new ArenaHarness(manager, hook, new Seat(manager, hook, acc), identity, reputation);
         cvImpl = new CrownVault(manager, hook, acc);
         scorerImpl = new Scorer(hook);
         directory = new MockAgentDirectory();
         namer = directory;
-        identity = new MockIdentity();
-        reputation = new MockReputation(identity);
         _deploy(K);
     }
 
@@ -108,9 +108,7 @@ abstract contract ArenaBase is Test, Deployers {
                 minHalfWidth: 100,
                 perfBps: 2000
             }),
-            namer,
-            identity,
-            reputation
+            namer
         );
         _fund(ALICE, address(vault));
         vm.prank(ALICE);

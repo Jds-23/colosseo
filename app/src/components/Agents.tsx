@@ -27,7 +27,7 @@ import { useTxs } from "../lib/txs";
 import { useWallet } from "../lib/wallet";
 import { ERAS, Empty, Field, Heading, Tag } from "./ui";
 
-const KEY = (a: Address) => `colosseo.agents.${a.toLowerCase()}`;
+const KEY = (a: Address) => `colosseo.agents.${d!.arena.toLowerCase()}.${a.toLowerCase()}`;
 const saved = (a: Address | null) => (a ? (JSON.parse(localStorage.getItem(KEY(a)) ?? "[]") as string[]) : []);
 
 function useBusy() {

@@ -96,7 +96,10 @@ contract ArenaFactory is IRegistrarGate {
         ColosseoHook h = _arenaImpl.hook();
         if (
             h.admin() != address(this) || _crownVaultImpl.hook() != h || _followVaultImpl.hook() != h
-                || _scorerImpl.hook() != h
+                || _scorerImpl.hook() != h || _arenaImpl.identity() != ens.identity
+                || _arenaImpl.reputation() != ens.reputation || ens.namerImpl.identity() != ens.identity
+                || ens.namerImpl.factory() != ens.proxyFactory || ens.namerImpl.resolverImpl() != ens.resolverImpl
+                || ens.namerImpl.expiry() != ens.expiry
         ) revert BadImpl();
         poolManager = _arenaImpl.poolManager();
         hook = h;
@@ -134,7 +137,6 @@ contract ArenaFactory is IRegistrarGate {
         uint16 maxDriftBps,
         string calldata label
     ) external returns (Arena arena, CrownVault crownVault, Scorer scorer) {
-        if (msg.sender != owner) revert NotOwner();
         _check(key, params, slot);
         DnsName.check(label);
         (arena, crownVault, scorer) = _deploy(key, params, slot, maxRebalCostBps, maxDriftBps);
@@ -188,7 +190,7 @@ contract ArenaFactory is IRegistrarGate {
                 _proxies(PoolId.unwrap(id), address(namer), address(arena), address(crownVault), address(scorer));
             _name(label, address(arena), namer, registry, resolver);
         }
-        arena.initialize(key, crownVault, this, scorer, params, namer, identity, reputation);
+        arena.initialize(key, crownVault, this, scorer, params, namer);
         arenaOf[id] = address(arena);
         isArena[address(arena)] = true;
         namerOf[address(arena)] = namer;
@@ -217,16 +219,7 @@ contract ArenaFactory is IRegistrarGate {
         internal
     {
         parentRegistry.register(label, arena, registry, resolver, 0, expiry);
-        namer.initialize(
-            arena,
-            IUserRegistry(registry),
-            proxyFactory,
-            resolverImpl,
-            resolver,
-            identity,
-            DnsName.prepend(label, parentName),
-            expiry
-        );
+        namer.initialize(arena, IUserRegistry(registry), resolver, DnsName.prepend(label, parentName));
     }
 
     function _seed(bytes32 pool, address arena, address crownVault, address scorer)

@@ -29,7 +29,6 @@ contract ArenaNamerTest is Test {
     MockVerifiableFactory factory = new MockVerifiableFactory();
     address resolverImpl = address(new MockPermissionedResolver());
     address registryImpl = address(new MockRegistry());
-    address namerImpl = address(new ArenaNamer());
     MockPermissionedResolver vacant = new MockPermissionedResolver();
     MockIdentity identity = new MockIdentity();
     uint64 expiry;
@@ -51,20 +50,15 @@ contract ArenaNamerTest is Test {
     }
 
     function _deploy(IIdentityRegistry id, uint256 salt) internal returns (ArenaNamer n, MockRegistry r) {
-        n = ArenaNamer(LibClone.clone(namerImpl));
+        n = ArenaNamer(LibClone.clone(address(_impl(id))));
         RoleGrant[] memory g = new RoleGrant[](1);
         g[0] = RoleGrant(address(n), ALL);
         r = MockRegistry(factory.deployProxy(registryImpl, salt, abi.encodeCall(MockRegistry.initialize, (g))));
-        n.initialize(
-            ARENA,
-            IUserRegistry(address(r)),
-            IVerifiableFactory(address(factory)),
-            resolverImpl,
-            address(vacant),
-            id,
-            parent,
-            expiry
-        );
+        n.initialize(ARENA, IUserRegistry(address(r)), address(vacant), parent);
+    }
+
+    function _impl(IIdentityRegistry id) internal returns (ArenaNamer) {
+        return new ArenaNamer(IVerifiableFactory(address(factory)), resolverImpl, id, expiry);
     }
 
     function _enter(uint256 id, string memory label, address wallet, address seat) internal {
@@ -99,28 +93,10 @@ contract ArenaNamerTest is Test {
         assertEq(reg.findOwner("crown"), address(namer));
         assertEq(namer.crownResolver(), address(vacant));
         vm.expectRevert(ArenaNamer.AlreadyInitialized.selector);
-        namer.initialize(
-            ARENA,
-            IUserRegistry(address(reg)),
-            IVerifiableFactory(address(factory)),
-            resolverImpl,
-            address(vacant),
-            identity,
-            parent,
-            expiry
-        );
+        namer.initialize(ARENA, IUserRegistry(address(reg)), address(vacant), parent);
+        ArenaNamer impl = _impl(IIdentityRegistry(address(identity)));
         vm.expectRevert(ArenaNamer.AlreadyInitialized.selector);
-        ArenaNamer(namerImpl)
-            .initialize(
-                ARENA,
-                IUserRegistry(address(reg)),
-                IVerifiableFactory(address(factory)),
-                resolverImpl,
-                address(vacant),
-                identity,
-                parent,
-                expiry
-            );
+        impl.initialize(ARENA, IUserRegistry(address(reg)), address(vacant), parent);
     }
 
     function test_enter_writesRecords() public {
