@@ -143,9 +143,11 @@ const SELECTORS: Record<string, string> = Object.fromEntries(
   ]),
 );
 
-export function policyError(text: string) {
+export function policyError(err: unknown) {
+  const x = err as { details?: string; message?: string };
+  const text = `${errText(err)} ${x?.details ?? ""} ${x?.message ?? ""}`;
   if (/AA22/.test(text)) return "Blocked by session policy: the session key expired. Turn autopilot off and on to grant a new one.";
-  if (!/AA2[34]/.test(text)) return text;
+  if (!/AA2[34]/.test(text)) return errText(err);
   const sel = text.match(/AA2[34][\s\S]*?(0x[0-9a-fA-F]{8})/)?.[1];
   const name = sel && SELECTORS[sel.toLowerCase()];
   return `Blocked by session policy${name ? ` (${name})` : sel ? ` (${sel})` : ""}: the call is outside the curated vaults, or the daily limit was hit.`;
@@ -233,7 +235,7 @@ async function tick(owner: Hex, user: Address) {
     patch({ tx: receipt.transactionHash });
     emit({ view: (await read(user)).view });
   } catch (err) {
-    patch({ error: policyError(errText(err)) });
+    patch({ error: policyError(err) });
   }
 }
 
