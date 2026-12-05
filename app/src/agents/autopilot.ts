@@ -137,7 +137,7 @@ async function read(user: Address) {
 }
 
 const SELECTORS: Record<string, string> = Object.fromEntries(
-  ["CallViolatesParamRule()", "CallViolatesValueRules()", "CallTypeNotSupported()", "InvalidCallData()", "InvalidCallType()", "PolicyFailed(uint256)", "InvalidValidator()", "InvalidSignature()"].map((s) => [
+  ["CallViolatesParamRule()", "RateLimited()", "CallViolatesValueRules()", "CallTypeNotSupported()", "InvalidCallData()", "InvalidCallType()", "PolicyFailed(uint256)", "InvalidValidator()", "InvalidSignature()"].map((s) => [
     toFunctionSelector(s),
     s.split("(")[0],
   ]),
