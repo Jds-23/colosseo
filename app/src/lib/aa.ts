@@ -2,7 +2,13 @@ import { create7702KernelAccount, create7702KernelAccountClient } from "@zerodev
 import { createZeroDevPaymasterClient, getUserOperationGasPrice } from "@zerodev/sdk";
 import { getEntryPoint, KERNEL_V3_3, KernelVersionToAddressesMap } from "@zerodev/sdk/constants";
 import { http, type Hex } from "viem";
-import { createPaymasterClient } from "viem/account-abstraction";
+import {
+  createPaymasterClient,
+  type GetPaymasterDataParameters,
+  type GetPaymasterDataReturnType,
+  type GetPaymasterStubDataParameters,
+  type GetPaymasterStubDataReturnType,
+} from "viem/account-abstraction";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { chain, publicClient } from "./env";
 
@@ -12,7 +18,12 @@ export const cheats = aa === "fork";
 function backend() {
   if (aa === "zerodev") {
     const url = `${location.origin}/api/zerodev/${chain.id}`;
-    return { bundler: url, paymaster: createZeroDevPaymasterClient({ chain, transport: http(url) }) };
+    const pm = createZeroDevPaymasterClient({ chain, transport: http(url) });
+    const paymaster = {
+      getPaymasterStubData: (p: GetPaymasterStubDataParameters) => pm.getPaymasterStubData(p).catch(() => ({}) as GetPaymasterStubDataReturnType),
+      getPaymasterData: (p: GetPaymasterDataParameters) => pm.getPaymasterData(p).catch(() => ({}) as GetPaymasterDataReturnType),
+    };
+    return { bundler: url, paymaster };
   }
   return { bundler: "http://127.0.0.1:4337", paymaster: createPaymasterClient({ transport: http("http://127.0.0.1:4338") }) };
 }

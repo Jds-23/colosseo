@@ -6,7 +6,7 @@ import { errText } from "./format";
 import { sendCalls, UserOpError } from "./userOp";
 import { useWallet } from "./wallet";
 
-export type Tx = { id: number; label: string; hash?: Hash; userOp?: Hash; calls?: number; status: "pending" | "ok" | "failed"; detail?: string; at: number };
+export type Tx = { id: number; label: string; hash?: Hash; userOp?: Hash; calls?: number; sponsored?: boolean; status: "pending" | "ok" | "failed"; detail?: string; at: number };
 
 type Ctx = {
   txs: Tx[];
@@ -35,11 +35,11 @@ export function TxProvider({ children }: { children: ReactNode }) {
       const id = start(label, { calls: calls.length });
       try {
         if (!signer) throw new Error("No wallet");
-        const { receipt } = await sendCalls(signer, calls, (s) => {
+        const { receipt, sponsored } = await sendCalls(signer, calls, (s) => {
           if (s.phase === "bundling") patch(id, { userOp: s.userOpHash });
           if (s.phase === "retrying") patch(id, { detail: `Retrying: ${s.error}` });
         });
-        patch(id, { status: "ok", hash: receipt.transactionHash, detail: undefined });
+        patch(id, { status: "ok", hash: receipt.transactionHash, sponsored, detail: undefined });
         return receipt;
       } catch (e) {
         patch(id, { status: "failed", detail: errText(e), ...(e instanceof UserOpError && e.txHash ? { hash: e.txHash } : {}) });
