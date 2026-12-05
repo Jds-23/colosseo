@@ -60,7 +60,7 @@ async function messages(req: Request, env: Env) {
 
 function zerodev(req: Request, env: Env, chain: string) {
 	const url = `https://rpc.zerodev.app/api/v3/${env.ZERODEV_PROJECT_ID}/chain/${chain}`;
-	return fetch(url, { method: req.method, headers: { "content-type": req.headers.get("content-type") ?? "application/json" }, body: req.body });
+	return fetch(url, { method: req.method, headers: { "content-type": req.headers.get("content-type") ?? "application/json", origin: new URL(req.url).origin }, body: req.body });
 }
 
 export default {
