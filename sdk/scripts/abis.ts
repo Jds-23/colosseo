@@ -16,6 +16,7 @@ const artifacts: [string, string, string][] = [
   ["colosseoHookAbi", "ColosseoHook.sol", "ColosseoHook"],
   ["mockErc20Abi", "MockERC20.sol", "MockERC20"],
   ["poolSwapTestAbi", "PoolSwapTest.sol", "PoolSwapTest"],
+  ["modifyLiquidityTestAbi", "PoolModifyLiquidityTest.sol", "PoolModifyLiquidityTest"],
   ["identityRegistryAbi", "IERC8004.sol", "IIdentityRegistry"],
   ["reputationRegistryAbi", "IERC8004.sol", "IReputationRegistry"],
   ["extendedResolverAbi", "IExtendedResolver.sol", "IExtendedResolver"],
@@ -31,6 +32,13 @@ const extra: Record<string, Abi> = {
 };
 
 const handwritten: [string, Abi][] = [
+  [
+    "poolManagerAbi",
+    parseAbi([
+      "struct PoolKey { address currency0; address currency1; uint24 fee; int24 tickSpacing; address hooks; }",
+      "function initialize(PoolKey key, uint160 sqrtPriceX96) returns (int24 tick)",
+    ]),
+  ],
   ["universalResolverAbi", parseAbi(["function resolve(bytes name, bytes data) view returns (bytes, address)"])],
   [
     "recordsAbi",

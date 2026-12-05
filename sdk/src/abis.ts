@@ -16,6 +16,16 @@ export const arenaAbi = [
         "name": "_seatImpl",
         "type": "address",
         "internalType": "contract Seat"
+      },
+      {
+        "name": "_identity",
+        "type": "address",
+        "internalType": "contract IIdentityRegistry"
+      },
+      {
+        "name": "_reputation",
+        "type": "address",
+        "internalType": "contract IReputationRegistry"
       }
     ],
     "stateMutability": "nonpayable"
@@ -336,16 +346,6 @@ export const arenaAbi = [
         "name": "_namer",
         "type": "address",
         "internalType": "contract IArenaNamer"
-      },
-      {
-        "name": "_identity",
-        "type": "address",
-        "internalType": "contract IIdentityRegistry"
-      },
-      {
-        "name": "_reputation",
-        "type": "address",
-        "internalType": "contract IReputationRegistry"
       }
     ],
     "outputs": [],
@@ -1892,7 +1892,28 @@ export const arenaFactoryAbi = [
 export const arenaNamerAbi = [
   {
     "type": "constructor",
-    "inputs": [],
+    "inputs": [
+      {
+        "name": "_factory",
+        "type": "address",
+        "internalType": "contract IVerifiableFactory"
+      },
+      {
+        "name": "_resolverImpl",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "_identity",
+        "type": "address",
+        "internalType": "contract IIdentityRegistry"
+      },
+      {
+        "name": "_expiry",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
     "stateMutability": "nonpayable"
   },
   {
@@ -2029,34 +2050,14 @@ export const arenaNamerAbi = [
         "internalType": "contract IUserRegistry"
       },
       {
-        "name": "_factory",
-        "type": "address",
-        "internalType": "contract IVerifiableFactory"
-      },
-      {
-        "name": "_resolverImpl",
-        "type": "address",
-        "internalType": "address"
-      },
-      {
         "name": "_vacantResolver",
         "type": "address",
         "internalType": "address"
       },
       {
-        "name": "_identity",
-        "type": "address",
-        "internalType": "contract IIdentityRegistry"
-      },
-      {
         "name": "_parentName",
         "type": "bytes",
         "internalType": "bytes"
-      },
-      {
-        "name": "_expiry",
-        "type": "uint64",
-        "internalType": "uint64"
       }
     ],
     "outputs": [],
@@ -10024,6 +10025,218 @@ export const poolSwapTestAbi = [
   }
 ] as const;
 
+export const modifyLiquidityTestAbi = [
+  {
+    "type": "constructor",
+    "inputs": [
+      {
+        "name": "_manager",
+        "type": "address",
+        "internalType": "contract IPoolManager"
+      }
+    ],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "manager",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "contract IPoolManager"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "modifyLiquidity",
+    "inputs": [
+      {
+        "name": "key",
+        "type": "tuple",
+        "internalType": "struct PoolKey",
+        "components": [
+          {
+            "name": "currency0",
+            "type": "address",
+            "internalType": "Currency"
+          },
+          {
+            "name": "currency1",
+            "type": "address",
+            "internalType": "Currency"
+          },
+          {
+            "name": "fee",
+            "type": "uint24",
+            "internalType": "uint24"
+          },
+          {
+            "name": "tickSpacing",
+            "type": "int24",
+            "internalType": "int24"
+          },
+          {
+            "name": "hooks",
+            "type": "address",
+            "internalType": "contract IHooks"
+          }
+        ]
+      },
+      {
+        "name": "params",
+        "type": "tuple",
+        "internalType": "struct ModifyLiquidityParams",
+        "components": [
+          {
+            "name": "tickLower",
+            "type": "int24",
+            "internalType": "int24"
+          },
+          {
+            "name": "tickUpper",
+            "type": "int24",
+            "internalType": "int24"
+          },
+          {
+            "name": "liquidityDelta",
+            "type": "int256",
+            "internalType": "int256"
+          },
+          {
+            "name": "salt",
+            "type": "bytes32",
+            "internalType": "bytes32"
+          }
+        ]
+      },
+      {
+        "name": "hookData",
+        "type": "bytes",
+        "internalType": "bytes"
+      },
+      {
+        "name": "settleUsingBurn",
+        "type": "bool",
+        "internalType": "bool"
+      },
+      {
+        "name": "takeClaims",
+        "type": "bool",
+        "internalType": "bool"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "delta",
+        "type": "int256",
+        "internalType": "BalanceDelta"
+      }
+    ],
+    "stateMutability": "payable"
+  },
+  {
+    "type": "function",
+    "name": "modifyLiquidity",
+    "inputs": [
+      {
+        "name": "key",
+        "type": "tuple",
+        "internalType": "struct PoolKey",
+        "components": [
+          {
+            "name": "currency0",
+            "type": "address",
+            "internalType": "Currency"
+          },
+          {
+            "name": "currency1",
+            "type": "address",
+            "internalType": "Currency"
+          },
+          {
+            "name": "fee",
+            "type": "uint24",
+            "internalType": "uint24"
+          },
+          {
+            "name": "tickSpacing",
+            "type": "int24",
+            "internalType": "int24"
+          },
+          {
+            "name": "hooks",
+            "type": "address",
+            "internalType": "contract IHooks"
+          }
+        ]
+      },
+      {
+        "name": "params",
+        "type": "tuple",
+        "internalType": "struct ModifyLiquidityParams",
+        "components": [
+          {
+            "name": "tickLower",
+            "type": "int24",
+            "internalType": "int24"
+          },
+          {
+            "name": "tickUpper",
+            "type": "int24",
+            "internalType": "int24"
+          },
+          {
+            "name": "liquidityDelta",
+            "type": "int256",
+            "internalType": "int256"
+          },
+          {
+            "name": "salt",
+            "type": "bytes32",
+            "internalType": "bytes32"
+          }
+        ]
+      },
+      {
+        "name": "hookData",
+        "type": "bytes",
+        "internalType": "bytes"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "delta",
+        "type": "int256",
+        "internalType": "BalanceDelta"
+      }
+    ],
+    "stateMutability": "payable"
+  },
+  {
+    "type": "function",
+    "name": "unlockCallback",
+    "inputs": [
+      {
+        "name": "rawData",
+        "type": "bytes",
+        "internalType": "bytes"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "bytes",
+        "internalType": "bytes"
+      }
+    ],
+    "stateMutability": "nonpayable"
+  }
+] as const;
+
 export const identityRegistryAbi = [
   {
     "type": "function",
@@ -10470,6 +10683,52 @@ export const permissionedResolverAbi = [
     ],
     "outputs": [],
     "stateMutability": "nonpayable"
+  }
+] as const;
+
+export const poolManagerAbi = [
+  {
+    "name": "initialize",
+    "type": "function",
+    "stateMutability": "nonpayable",
+    "inputs": [
+      {
+        "type": "tuple",
+        "name": "key",
+        "components": [
+          {
+            "type": "address",
+            "name": "currency0"
+          },
+          {
+            "type": "address",
+            "name": "currency1"
+          },
+          {
+            "type": "uint24",
+            "name": "fee"
+          },
+          {
+            "type": "int24",
+            "name": "tickSpacing"
+          },
+          {
+            "type": "address",
+            "name": "hooks"
+          }
+        ]
+      },
+      {
+        "type": "uint160",
+        "name": "sqrtPriceX96"
+      }
+    ],
+    "outputs": [
+      {
+        "type": "int24",
+        "name": "tick"
+      }
+    ]
   }
 ] as const;
 
