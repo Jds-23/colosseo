@@ -51,6 +51,6 @@ export default {
 		try {
 			proceed = sponsor(await req.json());
 		} catch {}
-		return Response.json({ proceed });
+		return Response.json({ proceed, logicalOperator: "or" });
 	},
 } satisfies ExportedHandler;
