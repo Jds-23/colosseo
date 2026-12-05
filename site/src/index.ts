@@ -1,11 +1,27 @@
+import { mockEvents, type Body } from "../../app/mock-claude";
+
 const ANTHROPIC = "https://api.anthropic.com/v1/messages";
 const MAX_TOKENS = 8192;
+
+async function mock(req: Request, dumb: boolean) {
+	const body = (await req.json()) as Body;
+	const enc = new TextEncoder();
+	const it = mockEvents(body, dumb);
+	const stream = new ReadableStream({
+		async pull(c) {
+			const { value, done } = await it.next();
+			if (done) c.close();
+			else c.enqueue(enc.encode(value));
+		},
+	});
+	return new Response(stream, { headers: { "content-type": "text/event-stream", "cache-control": "no-cache" } });
+}
 
 async function messages(req: Request, env: Env) {
 	let key = req.headers.get("x-user-key");
 	if (!key) {
 		key = env.ANTHROPIC_API_KEY;
-		if (!key) return new Response("no key", { status: 503 });
+		if (!key) return mock(req, false);
 		const { success } = await env.LIMIT.limit({ key: req.headers.get("cf-connecting-ip") ?? "unknown" });
 		if (!success) return new Response("rate limited", { status: 429 });
 	}
@@ -24,7 +40,10 @@ async function messages(req: Request, env: Env) {
 	});
 	const beta = req.headers.get("anthropic-beta");
 	if (beta) headers.set("anthropic-beta", beta);
-	return fetch(ANTHROPIC, { method: "POST", headers, body: JSON.stringify(body) });
+	const res = await fetch(ANTHROPIC, { method: "POST", headers, body: JSON.stringify(body) });
+	const out = new Headers(res.headers);
+	for (const h of [...out.keys()]) if (h.startsWith("anthropic-") || h === "request-id") out.delete(h);
+	return new Response(res.body, { status: res.status, headers: out });
 }
 
 function zerodev(req: Request, env: Env, chain: string) {
@@ -36,6 +55,7 @@ export default {
 	async fetch(req, env) {
 		const { pathname } = new URL(req.url);
 		if (req.method === "POST" && pathname === "/api/anthropic/v1/messages") return messages(req, env);
+		if (req.method === "POST" && pathname === "/api/bot/v1/messages") return mock(req, true);
 		const chain = pathname.match(/^\/api\/zerodev\/(\d+)/)?.[1];
 		if (chain) return zerodev(req, env, chain);
 		return new Response("not found", { status: 404 });
