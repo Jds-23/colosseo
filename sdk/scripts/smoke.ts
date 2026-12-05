@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { createPublicClient, http } from "viem";
 import { arenaStatus, chainOf, leaderboard, loadDeployment } from "../src/index";
 
-const path = resolve(process.argv[2] ?? "../deployments/tenderly.json");
+const path = resolve(process.argv[2] ?? "../deployments/fork.json");
 const d = loadDeployment(JSON.parse(readFileSync(path, "utf8")));
 const chain = chainOf(d);
 const client = createPublicClient({ chain, transport: http(process.env.RPC ?? chain.rpcUrls.default.http[0]) });
