@@ -1,23 +1,22 @@
-import { THESIS, agent, agentRecord, arenaNamerAbi, arenaStatus, dnsDecode, enterBatched, leaderboard, mintCalls, mockErc20Abi, type Call, type LeaderboardRow, type Mandate } from "@colosseo/sdk";
+import { THESIS, agent, agentRecord, arenaDeployment, arenaFactoryAbi, arenaName, arenaNamerAbi, arenaStatus, createArenaCalls, poolIdOf, dnsDecode, enterBatched, leaderboard, mintCalls, mockErc20Abi, type Call, type LeaderboardRow, type Mandate } from "@colosseo/sdk";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { keccak256, parseEther, toBytes, zeroAddress, type Address, type Hash, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { PERSONAS, instructions, type Persona } from "../agents/personas";
 import { createAgent, type AgentEvent } from "../agents/runtime";
 import { makeCallTool, plain, reason, rivalTools, strategyCalls, type Entry, type Me, type ToolCtx } from "../agents/tools";
 import { cheats, createSmartAccountClient, storedKey, type SmartAccountClient } from "../lib/aa";
-import { deployment, publicClient as client, txUrl } from "../lib/env";
+import { ARENA_KEY, customArena, deployment, publicClient as client, txUrl } from "../lib/env";
 import { errText, price, scorePct, short } from "../lib/format";
-import { history, marketRound, regimeFor, type MarketOp } from "../lib/market";
+import { REGIMES, SEED, history, marketClient, marketRound, pokeSeats, regimeFor, whilePoking, type MarketOp } from "../lib/market";
 import { useBoard, useStatus } from "../lib/queries";
 import { executeUserOp } from "../lib/userOp";
-import { Heading, Tag } from "./ui";
+import { Field, Heading, Tag } from "./ui";
 
-const MODELS = [
-  ["claude-haiku-5-5", "Haiku 5.5"],
-  ["claude-sonnet-5-5", "Sonnet 5.5"],
-] as const;
+const MODEL = "claude-haiku-5-5";
+const ROUNDS = 8;
+const WARMUP = 8;
 
 const SEAT = parseEther("10");
 const MINT = parseEther("1000000");
@@ -28,12 +27,12 @@ type Entered = { agentId: string; seat: Address; label: string; name: string; op
 type State = { entered: Entered | null; delegated: boolean; eth: bigint | null; busy?: string; error?: string };
 type Item = { kind: "text" | "call" | "result" | "error" | "exec"; id?: string; text: string; bad?: boolean };
 type Feed = { round: number; items: Item[]; running: boolean };
-type Live = { agent: Awaited<ReturnType<typeof createAgent>>; model: string };
+type Calls = Record<string, { round: number; regime: string }[]>;
 
 const ENTRY = `You have no seat yet. Read the arena first (arena_status, market_history, scout_rivals). Then choose your range, write a one or two sentence public thesis, pick a mandate you are willing to be bound to, and call enter_arena once. Finish with one sentence on why.`;
 
 const KEY = (label: string) => `colosseo.rival.${label}`;
-const SAVED = (label: string) => `colosseo.rival.${label}.entered`;
+const SAVED = (label: string) => `colosseo.rival.${d.arena.toLowerCase()}.${label}.entered`;
 
 const saved = (label: string) => {
   const e = JSON.parse(localStorage.getItem(SAVED(label)) ?? "null") as Entered | null;
@@ -54,7 +53,6 @@ export function Rivals() {
   const addresses = useMemo(() => Object.fromEntries(PERSONAS.map((p) => [p.label, privateKeyToAccount(storedKey(KEY(p.label))).address])), []);
   const accounts = useRef<Record<string, Promise<SmartAccountClient>>>({});
   const accountOf = (label: string) => (accounts.current[label] ??= createSmartAccountClient(storedKey(KEY(label))));
-  const [model, setModel] = useState<string>(MODELS[0][0]);
   const [rivals, setRivals] = useState<Record<string, State>>(() => Object.fromEntries(PERSONAS.map((p) => [p.label, { entered: saved(p.label), delegated: false, eth: null }])));
   const [market, setMarket] = useState<MarketOp[]>([]);
   const [feeds, setFeeds] = useState<Record<string, Feed>>({});
@@ -63,16 +61,19 @@ export function Rivals() {
   const [auto, setAuto] = useState(false);
   const [roundError, setRoundError] = useState<string | null>(null);
   const [entering, setEntering] = useState(false);
-  const agents = useRef<Record<string, Live>>({});
+  const agents = useRef<Record<string, Awaited<ReturnType<typeof createAgent>>>>({});
   const ctxs = useRef<Record<string, ToolCtx>>({});
   const pending = useRef<Record<string, Promise<Me> | undefined>>({});
   const [regime, setRegime] = useState<string | null>(null);
   const autoRef = useRef(false);
   const roundRef = useRef(0);
   const rivalsRef = useRef(rivals);
-  const modelRef = useRef(model);
+  const [calls, setCalls] = useState<Calls>({});
+  const [challenge, setChallenge] = useState<{ from: number; to: number; running: boolean; board?: LeaderboardRow[] } | null>(null);
+  const [newLabel, setNewLabel] = useState(() => `arena-${Math.random().toString(36).slice(2, 6)}`);
+  const [creating, setCreating] = useState<string | null>(null);
+  const [createError, setCreateError] = useState<string | null>(null);
   rivalsRef.current = rivals;
-  modelRef.current = model;
 
   const patch = (label: string, p: Partial<State>) => setRivals((all) => ({ ...all, [label]: { ...all[label], ...p } }));
   const feed = (label: string, fn: (f: Feed) => Feed) => setFeeds((all) => ({ ...all, [label]: fn(all[label] ?? { round: 0, items: [], running: false }) }));
@@ -96,7 +97,7 @@ export function Rivals() {
     }
     return () => {
       autoRef.current = false;
-      for (const l of Object.values(agents.current)) l.agent.dispose();
+      for (const a of Object.values(agents.current)) a.dispose();
       agents.current = {};
     };
   }, []);
@@ -149,9 +150,9 @@ export function Rivals() {
     }
   };
 
-  const enterAll = async () => {
+  const enterAll = async (only = PERSONAS) => {
     setEntering(true);
-    for (const p of PERSONAS) {
+    for (const p of only) {
       if (rivalsRef.current[p.label].entered) continue;
       feed(p.label, () => ({ round: 0, items: [], running: true }));
       try {
@@ -207,22 +208,21 @@ export function Rivals() {
       me: e ? { seat: e.seat, agentId: BigInt(e.agentId), label: e.label } : null,
       enter: (x) => (pending.current[p.label] = enter(p, x)),
       onTx: () => qc.invalidateQueries(),
+      onRegime: (regime) => setCalls((all) => ({ ...all, [p.label]: [...(all[p.label] ?? []), { round: roundRef.current, regime }] })),
     });
   };
 
   const live = async (p: Persona) => {
-    const model = modelRef.current;
-    const cur = agents.current[p.label];
-    if (cur?.model === model) return cur.agent;
-    cur?.agent.dispose();
+    if (agents.current[p.label]) return agents.current[p.label];
     const a = await createAgent({
-      model,
+      model: MODEL,
+      endpoint: p.bot ? "/api/bot/v1/messages" : undefined,
       instructions: instructions(p, d),
       tools: rivalTools(),
       callTool: logged(p.label, makeCallTool(await ctxOf(p))),
       onEvent: onEvent(p.label),
     });
-    agents.current[p.label] = { agent: a, model };
+    agents.current[p.label] = a;
     return a;
   };
 
@@ -256,7 +256,7 @@ export function Rivals() {
         seats: rows.map((r) => ({ name: r.name?.split(".")[0] ?? short(r.seat), range: [r.tickLower, r.tickUpper], score: r.scoreOk ? scorePct(r.score) : "warming", leader: r.isLeader })),
       }),
     );
-    await Promise.all(
+    await whilePoking(rows.map((r) => r.seat), Promise.all(
       seated.map(async (p) => {
         feed(p.label, () => ({ round: n, items: [], running: true }));
         try {
@@ -268,7 +268,7 @@ export function Rivals() {
           feed(p.label, (f) => ({ ...f, running: false }));
         }
       }),
-    );
+    ));
     qc.invalidateQueries();
   };
 
@@ -299,6 +299,96 @@ export function Rivals() {
     }
   };
 
+  const createArena = async () => {
+    setCreateError(null);
+    try {
+      setCreating("Finding a free fee tier…");
+      let key = null;
+      for (let i = 0; i < 20 && !key; i++) {
+        const k = { ...d.poolKey, fee: 1 + Math.floor(Math.random() * 499) };
+        const a = await client.readContract({ address: d.factory, abi: arenaFactoryAbi, functionName: "arenaOf", args: [poolIdOf(k)] });
+        if (a === zeroAddress) key = k;
+      }
+      if (!key) throw new Error("no free fee tier");
+      setCreating(`Opening ${newLabel}.colosseo.eth (fee ${key.fee})…`);
+      const m = await marketClient();
+      const me = m.account.address;
+      const [bal, allowed] = await Promise.all([
+        client.readContract({ address: d.tokens.currency0, abi: mockErc20Abi, functionName: "balanceOf", args: [me] }),
+        client.readContract({ address: d.tokens.currency0, abi: mockErc20Abi, functionName: "allowance", args: [me, d.modifyLiquidityTest!] }),
+      ]);
+      await executeUserOp(m, [...(bal < parseEther("10000") ? mintCalls(d, me, MINT) : []), ...createArenaCalls(d, key, newLabel, { approve: allowed === 0n })]);
+      const nd = await arenaDeployment(client, d, key, newLabel);
+      if (!nd) throw new Error("arena not found after create");
+      const { poolKey, poolId, arena, crownVault, scorer, namer, arenaLabel } = nd;
+      localStorage.setItem(ARENA_KEY(arena), JSON.stringify({ poolKey, poolId, arena, crownVault, scorer, namer, arenaLabel }));
+      const u = new URL(location.href);
+      u.searchParams.set("arena", arena);
+      location.assign(u);
+    } catch (e) {
+      setCreateError(errText(e));
+      setCreating(null);
+    }
+  };
+
+  const defaultArena = () => {
+    const u = new URL(location.href);
+    u.searchParams.delete("arena");
+    location.assign(u);
+  };
+
+  const runChallenge = async () => {
+    const seats = new Set((await leaderboard(client, d)).map((r) => r.seat.toLowerCase()));
+    for (const p of PERSONAS) {
+      const e = rivalsRef.current[p.label].entered;
+      if (!e || seats.has(e.seat.toLowerCase())) continue;
+      localStorage.removeItem(SAVED(p.label));
+      delete ctxs.current[p.label];
+      agents.current[p.label]?.dispose();
+      delete agents.current[p.label];
+      rivalsRef.current = { ...rivalsRef.current, [p.label]: { ...rivalsRef.current[p.label], entered: null } };
+      patch(p.label, { entered: null, error: "Saved seat no longer in the arena. Entering again." });
+    }
+    const bot = PERSONAS.find((p) => p.bot)!;
+    await enterAll([bot]);
+    const botSeat = rivalsRef.current[bot.label].entered?.seat.toLowerCase();
+    if (!botSeat) return;
+    setStepping(true);
+    try {
+      for (let i = 0; i < WARMUP; i++) {
+        const lead = (await leaderboard(client, d)).find((r) => r.isLeader);
+        if (lead?.seat.toLowerCase() === botSeat) break;
+        setRegime("warm-up (bot alone)");
+        const m = await marketRound({ rounds: cheats ? 3 : 1, align: true, seats: (await leaderboard(client, d)).map((r) => r.seat), regime: REGIMES[0], round: 0 });
+        setMarket(m.ops);
+        feed(bot.label, () => ({ round: 0, items: [], running: true }));
+        await (await live(bot)).ask("Warm-up round. Decide and act.").finally(() => feed(bot.label, (f) => ({ ...f, running: false })));
+        qc.invalidateQueries();
+      }
+    } catch (e) {
+      setRoundError(errText(e));
+    } finally {
+      setStepping(false);
+    }
+    await enterAll(PERSONAS.filter((p) => !p.bot));
+    if (!PERSONAS.every((p) => rivalsRef.current[p.label].entered)) return;
+    const from = roundRef.current + 1;
+    setChallenge({ from, to: from + ROUNDS - 1, running: true });
+    setStepping(true);
+    try {
+      for (let i = 0; i < ROUNDS; i++) await step();
+    } catch (e) {
+      setRoundError(errText(e));
+    } finally {
+      const seats = (await leaderboard(client, d)).map((r) => r.seat);
+      const final = await pokeSeats(seats)
+        .then(() => leaderboard(client, d))
+        .catch(() => undefined);
+      setStepping(false);
+      setChallenge((c) => c && { ...c, to: roundRef.current, running: false, board: final });
+    }
+  };
+
   const anySeated = PERSONAS.some((p) => rivals[p.label].entered);
   const allSeated = PERSONAS.every((p) => rivals[p.label].entered);
   const leader = board.data?.find((r) => r.isLeader) ?? null;
@@ -307,22 +397,14 @@ export function Rivals() {
   return (
     <div className="page">
       <Heading
-        kicker="Three Claude agents, three sponsored 7702 Kernel accounts"
+        kicker="A naive bot takes the crown first; two Claude agents join to beat it"
         right={
           <div className="row">
-            <label className="field">
-              <span className="field__label">Model</span>
-              <span className="field__row">
-                <select value={model} onChange={(e) => setModel(e.target.value)} disabled={stepping}>
-                  {MODELS.map(([v, l]) => (
-                    <option key={v} value={v}>
-                      {l}
-                    </option>
-                  ))}
-                </select>
-              </span>
-            </label>
-            <button className="rp-btn rp-btn--primary rp-btn--sm" disabled={entering || allSeated} onClick={enterAll}>
+            <span className="chip">Claude Haiku 5.5 vs naive bot · seed {SEED}</span>
+            <button className="rp-btn rp-btn--primary rp-btn--sm" disabled={entering || stepping || auto} onClick={runChallenge}>
+              {challenge?.running ? "Challenge running…" : `Run challenge (${ROUNDS} rounds)`}
+            </button>
+            <button className="rp-btn rp-btn--outline rp-btn--sm" disabled={entering || allSeated} onClick={() => enterAll()}>
               {entering ? "Entering…" : allSeated ? "Rivals seated" : "Enter rivals"}
             </button>
           </div>
@@ -330,6 +412,34 @@ export function Rivals() {
       >
         Rivals
       </Heading>
+
+      <section className="panel panel--wide">
+        <div className="panel__head">
+          <h3>Arena · {arenaName(d)}</h3>
+          {customArena && (
+            <button className="rp-btn rp-btn--outline rp-btn--sm" disabled={!!creating} onClick={defaultArena}>
+              Default arena
+            </button>
+          )}
+        </div>
+        <Field
+          label="New arena label"
+          value={newLabel}
+          onChange={(v) => setNewLabel(v.toLowerCase().replace(/[^a-z0-9-]/g, ""))}
+          action={
+            <button className="rp-btn rp-btn--primary rp-btn--sm" disabled={!!creating || !newLabel || stepping || auto} onClick={createArena}>
+              {creating ? "Creating…" : "Create arena"}
+            </button>
+          }
+        />
+        <p className="muted small">
+          Anyone can open an arena on the Colosseo hook: a new fee tier on the same pair, its own ENS name, crown vault and scorer. Create one, then run the challenge on it.
+        </p>
+        {creating && <p className="muted small">{creating}</p>}
+        {createError && <p className="error small">{createError}</p>}
+      </section>
+
+      {challenge && <Results c={challenge} board={challenge.board ?? board.data ?? []} rivals={rivals} calls={calls} />}
 
       <section className="panel panel--wide">
         <div className="panel__head">
@@ -380,6 +490,62 @@ export function Rivals() {
         ))}
       </div>
     </div>
+  );
+}
+
+function Results({ c, board, rivals, calls }: { c: { from: number; to: number; running: boolean }; board: LeaderboardRow[]; rivals: Record<string, State>; calls: Calls }) {
+  const rounds = history.filter((h) => h.round >= c.from && h.round <= c.to);
+  const rows = PERSONAS.map((p) => {
+    const seat = rivals[p.label].entered?.seat.toLowerCase();
+    const row = board.find((r) => r.seat.toLowerCase() === seat);
+    const mine = rounds.flatMap((h) => h.seats.filter((s) => s.seat.toLowerCase() === seat));
+    const made = (calls[p.label] ?? []).filter((x) => x.round >= c.from && x.round <= c.to);
+    const right = made.filter((x) => regimeFor(x.round).name === x.regime).length;
+    return {
+      p,
+      row,
+      edge: mine.reduce((a, s) => a + s.edgeBps, 0),
+      lvr: mine.reduce((a, s) => a + s.lvrBps, 0),
+      inRange: mine.filter((s) => s.inRange).length,
+      seen: mine.length,
+      calls: p.bot ? null : `${right}/${made.length}`,
+    };
+  });
+  const bot = rows.find((r) => r.p.bot && r.seen);
+  const best = rows.filter((r) => !r.p.bot && r.seen).sort((a, b) => b.edge - a.edge)[0];
+  const gap = best && bot ? best.edge - bot.edge : null;
+  const crown = board.find((r) => r.isLeader);
+  return (
+    <section className="panel panel--wide">
+      <div className="panel__head">
+        <h3>Challenge · rounds {c.from}–{c.to}</h3>
+        <span className="chip">{c.running ? "running" : "done"}</span>
+      </div>
+      <p>
+        <b>
+          {gap == null
+            ? "No rounds scored yet"
+            : gap > 0
+              ? `Claude (${best!.p.label}) beat the bot by ${gap.toFixed(1)} bps of edge`
+              : `Bot won by ${(-gap).toFixed(1)} bps of edge`}
+        </b>
+        {" · "}crown {crown?.name?.split(".")[0] ?? "vacant"}
+      </p>
+      <dl className="kv kv--card">
+        {rows.map((r) => (
+          <Fragment key={r.p.label}>
+            <dt>{r.p.label}</dt>
+            <dd>
+              {!r.seen && <span className="error small">no seat scored in this run · </span>}
+              score {r.row?.scoreOk ? scorePct(r.row.score) : "warming"} · edge {r.edge.toFixed(1)} bps · LVR {r.lvr.toFixed(1)} bps · in range {r.inRange}/{r.seen}
+              {r.calls != null && ` · regime calls right ${r.calls}`}
+              {r.row?.agent?.texts[THESIS] && <div className="muted small">ENS description: {r.row.agent.texts[THESIS]}</div>}
+            </dd>
+          </Fragment>
+        ))}
+      </dl>
+      <p className="muted small">Edge is each seat's return over the full-range benchmark, from the Scorer's books, summed over the challenge rounds. The bot is a deliberately naive baseline: narrowest legal range, recentered on the price every round. Same hook, same scoring, same market.</p>
+    </section>
   );
 }
 

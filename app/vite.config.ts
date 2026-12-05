@@ -34,7 +34,7 @@ export default defineConfig(({ mode, command }) => {
     };
   if (command === "serve") console.log(`claude: ${mock ? "mock" : "api"}\naa: ${env.VITE_AA === "zerodev" ? "zerodev" : "fork"}`);
   return {
-    plugins: [react(), ...(mock ? [mockClaude()] : [])],
+    plugins: [react(), mockClaude("/api/bot/v1/messages", true), ...(mock ? [mockClaude()] : [])],
     envDir: root,
     resolve: { alias: { "@deployment": deployment } },
     optimizeDeps: { exclude: ["@sqlite.org/sqlite-wasm"] },

@@ -22,7 +22,7 @@ import {
 import { BaseError, ContractFunctionRevertedError, zeroAddress, type Address, type Hash, type Hex, type PublicClient } from "viem";
 import type { SmartAccountClient } from "../lib/aa";
 import { errText } from "../lib/format";
-import { history } from "../lib/market";
+import { REGIMES, history } from "../lib/market";
 import { executeUserOp, revertReason } from "../lib/userOp";
 import type { ToolDef } from "./runtime";
 
@@ -36,8 +36,10 @@ export type ToolCtx = {
   me: Me | null;
   enter: (e: Entry) => Promise<Me>;
   onTx: (label: string, tx: Hash, userOp: Hash, calls: number) => void;
+  onRegime?: (regime: string) => void;
 };
 
+const REGIME_NAMES = REGIMES.map((r) => r.name);
 const none = { type: "object", properties: {}, additionalProperties: false };
 const int = { type: "integer" };
 const mandateSchema = {
@@ -80,8 +82,14 @@ export function rivalTools(): ToolDef[] {
     },
     {
       name: "rebalance",
-      description: "Move your seat to a new range. Must satisfy tick spacing, min width, cooldown and your active mandate.",
-      parameters: { type: "object", properties: { tickLower: int, tickUpper: int }, required: ["tickLower", "tickUpper"], additionalProperties: false },
+      description:
+        "Move your seat to a new range. Must satisfy tick spacing, min width, cooldown and your active mandate. regime and reason are written to your ENS description in the same userOp as the move.",
+      parameters: {
+        type: "object",
+        properties: { tickLower: int, tickUpper: int, regime: { type: "string", enum: REGIME_NAMES }, reason: { type: "string" } },
+        required: ["tickLower", "tickUpper", "regime", "reason"],
+        additionalProperties: false,
+      },
     },
     { name: "claim_crown", description: "Claim the crown for your seat.", parameters: none },
     { name: "abdicate", description: "Give up the crown (only if you are the leader). The crown vault returns to full range.", parameters: none },
@@ -217,9 +225,17 @@ export function makeCallTool(ctx: ToolCtx) {
       const { resolver, name } = await agentRecord(client, d, me.agentId);
       return write(i.mandate ? "Publish thesis + mandate" : "Publish thesis", strategyCalls(d, resolver, name, me.agentId, { thesis: i.thesis, mandate: i.mandate && toMandate(i.mandate) }));
     }),
-    rebalance: seated((me, i: { tickLower: number; tickUpper: number }) =>
-      write(`Rebalance ${i.tickLower}→${i.tickUpper}`, rebalanceCalls(d, me.seat, Number(i.tickLower), Number(i.tickUpper))),
-    ),
+    rebalance: seated(async (me, i: { tickLower: number; tickUpper: number; regime: string; reason: string }) => {
+      if (!REGIME_NAMES.includes(i.regime)) return { ok: false, error: `regime must be one of ${REGIME_NAMES.join(", ")}` };
+      if (!i.reason) return { ok: false, error: "reason is required" };
+      const { resolver, name } = await agentRecord(client, d, me.agentId);
+      const r = await write(`Rebalance ${i.tickLower}→${i.tickUpper} + reason`, [
+        ...textCalls(resolver, name, THESIS, `${i.regime}: ${i.reason}`),
+        ...rebalanceCalls(d, me.seat, Number(i.tickLower), Number(i.tickUpper)),
+      ]);
+      if (r.ok) ctx.onRegime?.(i.regime);
+      return r;
+    }),
     claim_crown: seated((me) => write("Claim crown", claimCrownCalls(d, me.seat))),
     abdicate: seated(() => write("Abdicate", abdicateCalls(d))),
     poke: seated((me) => write("Poke", pokeCalls(d, [me.seat]))),

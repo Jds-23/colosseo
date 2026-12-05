@@ -28,7 +28,8 @@ export const REGIMES: Regime[] = [
   { name: "trend down", chop: parseEther("15"), trend: -parseEther("25"), align: false },
 ];
 
-let seed = (Math.random() * 2 ** 32) >>> 0;
+export const SEED = Number(new URLSearchParams(location.search).get("seed") ?? 11) >>> 0;
+let seed = SEED;
 const rand = () => {
   seed = (Math.imul(seed ^ (seed >>> 15), 2246822507) + 0x6d2b79f5) >>> 0;
   return seed / 2 ** 32;
@@ -78,6 +79,25 @@ async function snap(seats: Address[]) {
 const bps = (x: bigint, value: bigint) => (value ? Number((x * 1_000_000n) / value) / 100 : 0);
 
 export type MarketOp = { label: string; calls: number; userOpHash: `0x${string}`; txHash: `0x${string}` };
+
+export async function pokeSeats(seats: Address[]) {
+  if (seats.length) await executeUserOp(await marketClient(), pokeCalls(d!, seats));
+}
+
+export async function whilePoking<T>(seats: Address[], work: Promise<T>): Promise<T> {
+  let inflight: Promise<void> | null = null;
+  const t = setInterval(() => {
+    inflight ??= pokeSeats(seats)
+      .catch(() => {})
+      .finally(() => (inflight = null));
+  }, 60_000);
+  try {
+    return await work;
+  } finally {
+    clearInterval(t);
+    await inflight;
+  }
+}
 
 export async function marketRound(o: { rounds: number; align: boolean; seats: Address[]; regime?: Regime; round?: number; onState?: (s: UserOpState) => void }) {
   const client = await marketClient();
