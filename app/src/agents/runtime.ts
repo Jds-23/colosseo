@@ -5,6 +5,17 @@ import wasm from "nanocode-ts/nanocode_wasm.wasm?url";
 export type AgentEvent = { type: string; payload: Record<string, any> };
 export type ToolDef = Contracts.HostTool;
 
+const CLAUDE_ERRORS: [string, boolean, string][] = [
+  ["credit_error", true, "Shared Claude credit is used up. Add your own Anthropic key above to keep playing."],
+  ["authentication_error", true, "Your Anthropic key was rejected. Fix or clear it above."],
+  ["rate_limit_error", false, "Shared Claude limit reached (30 calls a minute). Agents are retrying; add your own Anthropic key to skip the limit."],
+];
+
+export function claudeError(text: string) {
+  const hit = CLAUDE_ERRORS.find(([type]) => text.includes(type));
+  return hit ? { fatal: hit[1], message: hit[2] } : null;
+}
+
 type Logged = { source?: string; event?: { type?: string; payload?: Record<string, any> } };
 
 let loaded: Promise<[WebAssembly.Module, Awaited<ReturnType<typeof sqlite3InitModule>>]> | null = null;
