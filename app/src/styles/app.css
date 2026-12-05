@@ -510,7 +510,8 @@ input:focus-visible {
   border-radius: var(--radius-pill);
 }
 
-.field input {
+.field input,
+.field select {
   flex: 1;
   min-width: 60px;
   border: 0;
@@ -775,4 +776,37 @@ input:focus-visible {
   .rp-burst__num {
     font-size: 80px;
   }
+}
+
+.feed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-height: 420px;
+  overflow-y: auto;
+}
+
+.feed__text {
+  margin: 0;
+  font: 500 14px/20px var(--font-sans);
+  white-space: pre-wrap;
+}
+
+.feed__tool {
+  padding: 4px var(--space-2);
+  border: 2px solid var(--on-bright);
+  border-radius: var(--radius-xs);
+  background: rgba(255, 255, 255, 0.6);
+  font-size: 12px;
+  line-height: 16px;
+  word-break: break-all;
+}
+
+.feed__tool--call {
+  font-weight: 700;
+}
+
+.feed__tool.is-bad {
+  color: var(--red-800);
+  border-color: var(--red-800);
 }

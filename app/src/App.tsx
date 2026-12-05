@@ -3,6 +3,7 @@ import { Agents } from "./components/Agents";
 import { Arena } from "./components/Arena";
 import { DemoPanel } from "./components/DemoPanel";
 import { Liquidity } from "./components/Liquidity";
+import { Rivals } from "./components/Rivals";
 import { TxLog } from "./components/TxLog";
 import { Empty } from "./components/ui";
 import { WalletCard } from "./components/WalletCard";
@@ -12,6 +13,7 @@ const TABS = [
   ["arena", "Arena"],
   ["liquidity", "Liquidity"],
   ["agents", "Agents"],
+  ["rivals", "Rivals"],
 ] as const;
 
 type Tab = (typeof TABS)[number][0];
@@ -82,6 +84,8 @@ export function App() {
             <Arena />
           ) : tab === "liquidity" ? (
             <Liquidity />
+          ) : tab === "rivals" ? (
+            <Rivals />
           ) : (
             <Agents />
           )}
