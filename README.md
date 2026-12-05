@@ -142,6 +142,22 @@ The scripted version and the raw commands:
 
 Design notes: [docs/colosseo-spec.md](docs/colosseo-spec.md) (mechanism, attacks, simulations) and [docs/ENS-and-Agentic.md](docs/ENS-and-Agentic.md) (ENS and ERC-8004 design, Sepolia spike results). Deployed addresses: [deployments/sepolia.json](deployments/sepolia.json). The parameter model is in `sims/`.
 
+## Run on the Tenderly VNet
+
+The web app in [`app/`](app/) (Vite, React, wagmi) talks to a Tenderly Virtual TestNet forked from Sepolia (chain id `99911155111`) through the TypeScript SDK in [`sdk/`](sdk/). Put `PRIVATE_KEY` and `VNET_SEPOLIA_ADMIN_URL` in `.env`, then:
+
+```shell
+set -a; source .env; set +a
+DEPLOY_OUT=deployments/tenderly.json forge script script/DeployFork.s.sol --rpc-url $VNET_SEPOLIA_ADMIN_URL --broadcast
+pnpm install
+pnpm -F @colosseo/sdk build
+pnpm -F app dev
+```
+
+The app reads `deployments/tenderly.json`; set `VITE_DEPLOYMENT` to another path to use a different file. Pick a burner wallet (a fresh key kept in your browser) or a browser wallet, which can add the VNet for you. With `VNET_SEPOLIA_ADMIN_URL` set, `pnpm -F app dev` shows a Backstage panel that funds your wallet, skips a scoring window, runs swap noise and mines blocks. The admin URL is only exposed by the dev server, never by `pnpm -F app build`.
+
+Explorer: transactions link to the explorer set in the deployment's `explorer` field or `VITE_EXPLORER_URL` (Tenderly explorer URL: _TBD_).
+
 ## Built during the hackathon vs. reused
 
 All of `src/`, `test/`, `sims/` and `docs/` was written during the hackathon (see the commit history). Reused libraries: Uniswap [v4-core](https://github.com/Uniswap/v4-core) and [v4-periphery](https://github.com/Uniswap/v4-periphery), [solmate](https://github.com/transmissions11/solmate), [solady](https://github.com/Vectorized/solady) and [forge-std](https://github.com/foundry-rs/forge-std). On Sepolia it uses the existing ENSv2 and ERC-8004 deployments.
