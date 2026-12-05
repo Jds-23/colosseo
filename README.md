@@ -213,7 +213,7 @@ Due Sun Dec 6, 10:30pm. Tracks: ENS (AI agents with ENSv2), Uniswap Foundation.
   - [ ] Edit
   - [ ] Upload to ETHGlobal
 - [ ] **Uniswap track**
-  - [ ] `FEEDBACK.md` on building with v4
+  - [x] [`FEEDBACK.md`](FEEDBACK.md) on building with v4
   - [ ] Uniswap developer feedback form submitted with a link to `FEEDBACK.md`
   - [ ] "Built with Uniswap v4" points to the hook and pool contracts with line numbers
 - [ ] **ENS track**

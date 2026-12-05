@@ -1,0 +1,31 @@
+# Building with Uniswap v4: feedback
+
+Colosseo scores LP agents on-chain. [`ColosseoHook`](src/ColosseoHook.sol) is a meter on a v4 pool: it records the block-start price, books LVR and raw fees per registered range, and keeps a full-range benchmark. Five v4 LP vaults ([`Vault`](src/Vault.sol), [`Seat`](src/Seat.sol), [`CrownVault`](src/CrownVault.sol), [`FollowVault`](src/FollowVault.sol), [`Accountant`](src/Accountant.sol)) hold the positions. Everything runs against the real Sepolia PoolManager in [`test/fork/`](test/fork/ForkBase.sol).
+
+## What worked well
+
+- **Singleton plus flash accounting.** A vault rebalance (remove liquidity, swap to the new ratio, add liquidity) is one `unlock` with one settlement at the end ([`Vault.unlockCallback`](src/Vault.sol#L212)). The Arena moves the leader's seat and the CrownVault in the same transaction. On v3 this would have been several pools' worth of transfers.
+- **`feeGrowthInside` as a pattern to copy.** We needed LVR per range, on ticks. v4's outside-value trick mapped over directly: the hook keeps `lvrOutsideX128` and `rawFeeOutside` per registered tick and flips them on crossings ([`_cross`](src/ColosseoHook.sol#L392)), so `lvrGrowthInside(lo, hi)` costs the same as v4's fee math. `TickBitmap` worked unchanged on our own bitmap ([`_crossRegistered`](src/ColosseoHook.sol#L368)).
+- **`StateLibrary` / `extsload`.** `getSlot0`, `getFeeGrowthGlobals` and `getPositionLiquidity` gave the hook and vaults all the pool state they needed without the PoolManager exposing getters.
+- **Transient storage in hooks.** `beforeSwap` stores the start tick and the input token's `feeGrowthGlobal` with `tstore`, and `afterSwap` reads them back ([L176–L212](src/ColosseoHook.sol#L176)). Cheap and clean.
+- **Test harness.** `Deployers`, `PoolSwapTest`, `PoolModifyLiquidityTest`, `PoolNestedActionsTest` and `deployCodeTo` to a flag-encoded address ([`ArenaBase`](test/utils/ArenaBase.sol#L67)) got the first hook test running in minutes. The same routers run on a Sepolia fork.
+- **Meter-only hooks are cheap to reason about.** Returning a zero `BeforeSwapDelta` and a zero `afterSwap` delta meant no custom accounting risk: the hook can be wrong about scores but can't move anyone's tokens.
+
+## Friction
+
+1. **The swap's fee is not given to `afterSwap`.** The `Swap` event carries the fee, but hooks don't get it. We rebuilt it from the `BalanceDelta`, `key.fee` and the protocol fee in slot0, through `ProtocolFeeLibrary.calculateSwapFee` ([`_lpFee`](src/ColosseoHook.sol#L231)). For fee per unit of liquidity we diff `feeGrowthGlobal` across the swap, which needs `beforeSwap` just to snapshot it. An `afterSwap` argument with the LP fee amount (and the fee rate actually applied) would remove both, and a class of edge cases: a swap that starts at zero liquidity needed its own fix ([dcfe1ab](https://github.com/Jds-23/colosseo/commit/dcfe1ab)).
+2. **Hooks can't see which ticks a swap crossed.** `afterSwap` only knows the end state. We walk our own bitmap from the start tick to the end tick, and a swap that crosses a registered tick has its whole fee booked to the start range, an approximation we document in the spec. A tick-crossing callback, or a list of crossed initialized ticks, would make per-range hook accounting exact.
+3. **Liquidity hooks are all-or-nothing per pool.** We only care about our own vaults' positions. Turning on `beforeAddLiquidity`/`beforeRemoveLiquidity` would charge every LP on the pool for hook gas, so instead our vaults call `hook.touch(key)` before every `modifyLiquidity` ([`Vault._modify`](src/Vault.sol#L259)) and the hook trusts a registrar allowlist ([`touch`/`register`](src/ColosseoHook.sol#L254)). A way to opt individual positions (by owner or salt) into liquidity callbacks would avoid this side channel.
+4. **Hook address mining fights constructor args.** The hook's address depends on its init code, and our hook's admin is the factory, whose address depends on deploy order. The deploy script predicts the factory's address from the deployer nonce (`nonce + 7`) before mining the hook salt ([`DeployFork`](script/DeployFork.s.sol#L99)); adding one deployment in between breaks it. `HookMiner` also lives under `v4-periphery/test/shared/`, not `src/`, and in a forge script `new X{salt: s}` goes through the CREATE2 deployer, which you have to pass to `HookMiner.find` yourself. A documented "mine against CREATE2 deployer from a script" recipe, or a hook pattern with a post-deploy `initialize`, would help.
+5. **Collecting fees means `modifyLiquidity(0)`.** It works and returns the fees as the caller delta ([`Vault._sync`](src/Vault.sol#L304)), but the docs don't present it as the way to collect fees, and the two `BalanceDelta` return values (caller delta including fees, and fees alone) are easy to mix up.
+6. **ERC-20 settlement ordering.** `sync` → transfer → `settle` ([`Vault._pay`](src/Vault.sol#L280)) is easy to get wrong, and the native-currency path (`settle{value}` with no `sync`) is different enough that we rejected native ETH pools in the vaults rather than maintain two paths ([L105](src/Vault.sol#L105)). A periphery `CurrencySettler` in `src/` (it is under test utils today) would be the obvious thing to import.
+7. **Contract size.** A vault that does deposit, withdraw, emergency withdraw, migrate and rebalance through one `unlockCallback` lands at 18–21 KB. Our vaults are clones with immutable args. Slimmer `PoolKey`/`BalanceDelta` helpers, or examples of splitting callback logic, would help vault builders.
+8. **Remappings.** `v4-core` only comes in nested under `v4-periphery/lib/`, and different files import it as `v4-core/` and `@uniswap/v4-core/`, so we need both remappings ([`remappings.txt`](remappings.txt)).
+
+## Requests, in order of impact
+
+1. Pass the LP fee amount (and applied fee rate) to `afterSwap`.
+2. Expose crossed initialized ticks to hooks, or add an opt-in tick-cross callback.
+3. Per-position opt-in for liquidity callbacks.
+4. Move `HookMiner` and `CurrencySettler` out of test folders, with a forge-script recipe for mining against the CREATE2 deployer.
+5. Document fee collection through `modifyLiquidity(0)` and the meaning of its two return deltas.
