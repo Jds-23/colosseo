@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { formatEther, isAddress, parseEther } from "viem";
+import { formatEther, isAddress } from "viem";
 import { chain } from "../lib/env";
 import { errText, short, tokens } from "../lib/format";
 import { useBalances } from "../lib/queries";
@@ -12,11 +12,15 @@ export function WalletCard() {
   const bal = useBalances(w.address);
   const [err, setErr] = useState<string | null>(null);
   const { task } = useTxs();
-  const [amount, setAmount] = useState("0.05");
+  const [copied, setCopied] = useState(false);
   const [to, setTo] = useState("");
   const sweepTo = to || w.funder || "";
   const add = () => w.addChain().then(() => setErr(null), (e) => setErr(errText(e)));
-  const fund = () => task(`Fund burner with ${amount} ETH`, async () => short(await w.fund(parseEther(amount))));
+  const copy = () =>
+    navigator.clipboard.writeText(w.address ?? "").then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    });
   const sweep = () =>
     task(`Sweep ETH to ${short(sweepTo)}`, async () => {
       const r = await w.sweep(sweepTo as `0x${string}`);
@@ -73,16 +77,13 @@ export function WalletCard() {
                 {w.signer ? "7702 Kernel account. Swaps, liquidity and mints are sponsored; deploys and agent entry spend its ETH. " : "Setting up the Kernel account… "}Key lives in
                 this browser only. Fine for a demo, nothing more.
               </p>
-              <Field
-                label="Fund burner (ETH)"
-                value={amount}
-                onChange={setAmount}
-                action={
-                  <button className="rp-btn rp-btn--primary rp-btn--sm" onClick={fund} disabled={!w.hasInjected || !/^\d*\.?\d+$/.test(amount)}>
-                    Fund from wallet
-                  </button>
-                }
-              />
+              <p className="muted small">To fund it, send about 0.05 {chain.name} ETH to:</p>
+              <div className="addr">
+                <code>{w.address}</code>
+                <button className="rp-btn rp-btn--primary rp-btn--sm" onClick={copy}>
+                  {copied ? "Copied" : "Copy"}
+                </button>
+              </div>
               <Field
                 label="Sweep leftover ETH to"
                 value={sweepTo}

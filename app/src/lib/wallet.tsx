@@ -3,7 +3,6 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import { createWalletClient, http, toHex, type Address, type Hash } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { createConfig, useConnect, useConnection, useDisconnect, useWalletClient } from "wagmi";
-import { getWalletClient } from "wagmi/actions";
 import { injected } from "wagmi/connectors";
 import { createSmartAccountClient, storedKey, type SmartAccountClient } from "./aa";
 import { chain, explorer, publicClient, rpcUrl } from "./env";
@@ -31,7 +30,6 @@ type Ctx = {
   disconnect: () => void;
   addChain: () => Promise<void>;
   funder: Address | null;
-  fund: (value: bigint) => Promise<Hash>;
   sweep: (to: Address) => Promise<{ hash: Hash; value: bigint }>;
 };
 
@@ -101,16 +99,6 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     await eth.request({ method: "wallet_switchEthereumChain", params: [{ chainId: toHex(chain.id) }] });
   };
 
-  const fund = async (value: bigint) => {
-    if (!burnerAddress) throw new Error("No burner");
-    if (conn.status !== "connected") await connect.mutateAsync({ connector: wagmiConfig.connectors[0] });
-    if (Number(await ethereum()?.request({ method: "eth_chainId" })) !== chain.id) await addChain();
-    const c = await getWalletClient(wagmiConfig, { chainId: chain.id });
-    const hash = await c.sendTransaction({ to: burnerAddress, value });
-    await publicClient.waitForTransactionReceipt({ hash });
-    return hash;
-  };
-
   const sweep = async (to: Address) => {
     const account = privateKeyToAccount(storedKey(BURNER));
     const balance = await publicClient.getBalance({ address: account.address });
@@ -143,7 +131,6 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     },
     addChain,
     funder: conn.status === "connected" ? (conn.address ?? null) : null,
-    fund,
     sweep,
   };
 
