@@ -28,6 +28,9 @@ const alto = spawn(
     ["--glamsterdam-enabled", "true"],
     ["--static-max-priority-fee-per-gas", "1"],
     ["--max-block-range", "9"],
+    ["--simulation-call-gas-limit", "15000000"],
+    ["--binary-search-max-retries", "10"],
+    ["--binary-search-gas-allowance", "12000000"],
     ["--public-client-log-level", "warn"],
     ["--rpc-log-level", "warn"],
   ]
