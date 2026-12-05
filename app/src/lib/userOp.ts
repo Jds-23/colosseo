@@ -1,6 +1,7 @@
 import { arenaAbi, arenaFactoryAbi, confirm, crownVaultAbi, seatAbi, type Call } from "@colosseo/sdk";
 import { decodeErrorResult, zeroAddress, type Hex, type TransactionReceipt } from "viem";
 import type { SmartAccountClient } from "./aa";
+import type { SessionClient } from "./session";
 import { errText } from "./format";
 import type { Signer } from "./wallet";
 
@@ -50,7 +51,7 @@ export class UserOpError extends Error {
   }
 }
 
-export async function executeUserOp(client: SmartAccountClient, calls: Call[], onState: (s: UserOpState) => void = () => {}) {
+export async function executeUserOp(client: SmartAccountClient | SessionClient, calls: Call[], onState: (s: UserOpState) => void = () => {}) {
   let userOpHash: Hex | undefined;
   for (let attempt = 1; ; attempt++) {
     try {
