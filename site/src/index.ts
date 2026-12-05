@@ -17,13 +17,16 @@ async function mock(req: Request, dumb: boolean) {
 	return new Response(stream, { headers: { "content-type": "text/event-stream", "cache-control": "no-cache" } });
 }
 
+const fail = (status: number, type: string, message: string) => Response.json({ type: "error", error: { type, message } }, { status });
+
 async function messages(req: Request, env: Env) {
-	let key = req.headers.get("x-user-key");
+	const own = req.headers.get("x-user-key");
+	let key = own;
 	if (!key) {
 		key = env.ANTHROPIC_API_KEY;
 		if (!key) return mock(req, false);
 		const { success } = await env.LIMIT.limit({ key: req.headers.get("cf-connecting-ip") ?? "unknown" });
-		if (!success) return new Response("rate limited", { status: 429 });
+		if (!success) return fail(429, "rate_limit_error", "Shared Claude limit reached (30 calls a minute). Wait a minute or add your own Anthropic key.");
 	}
 	let body: { model?: unknown; max_tokens?: number };
 	try {
@@ -41,6 +44,15 @@ async function messages(req: Request, env: Env) {
 	const beta = req.headers.get("anthropic-beta");
 	if (beta) headers.set("anthropic-beta", beta);
 	const res = await fetch(ANTHROPIC, { method: "POST", headers, body: JSON.stringify(body) });
+	if (res.status === 401 && own) return fail(401, "authentication_error", "Your Anthropic key was rejected.");
+	if (!own && (res.status === 401 || res.status === 403 || res.status === 400)) {
+		const text = await res.text();
+		if (res.status !== 400 || text.includes("credit balance")) {
+			console.error("anthropic", res.status, text);
+			return fail(402, "credit_error", "Shared Claude credit is used up. Add your own Anthropic key to keep playing.");
+		}
+		return new Response(text, { status: 400, headers: { "content-type": "application/json" } });
+	}
 	const out = new Headers(res.headers);
 	for (const h of [...out.keys()]) if (h.startsWith("anthropic-") || h === "request-id") out.delete(h);
 	return new Response(res.body, { status: res.status, headers: out });

@@ -4,7 +4,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { keccak256, parseEther, toBytes, zeroAddress, type Address, type Hash, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { PERSONAS, instructions, type Persona } from "../agents/personas";
-import { createAgent, type AgentEvent } from "../agents/runtime";
+import { claudeError, createAgent, type AgentEvent } from "../agents/runtime";
 import { makeCallTool, plain, reason, rivalTools, strategyCalls, type Entry, type Me, type ToolCtx } from "../agents/tools";
 import { cheats, createSmartAccountClient, storedKey, type SmartAccountClient } from "../lib/aa";
 import { ARENA_KEY, customArena, deployment, publicClient as client, txUrl } from "../lib/env";
@@ -61,6 +61,13 @@ export function Rivals() {
   const [stepping, setStepping] = useState(false);
   const [auto, setAuto] = useState(false);
   const [roundError, setRoundError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const halt = useRef<string | null>(null);
+  const fresh = () => {
+    halt.current = null;
+    setNotice(null);
+  };
+  const nice = (err: unknown) => claudeError(errText(err))?.message ?? errText(err);
   const [entering, setEntering] = useState(false);
   const agents = useRef<Record<string, Awaited<ReturnType<typeof createAgent>>>>({});
   const ctxs = useRef<Record<string, ToolCtx>>({});
@@ -154,21 +161,27 @@ export function Rivals() {
   const enterAll = async (only = PERSONAS) => {
     setEntering(true);
     for (const p of only) {
+      if (halt.current) break;
       if (rivalsRef.current[p.label].entered) continue;
       feed(p.label, () => ({ round: 0, items: [], running: true }));
       try {
         await (await live(p)).ask(ENTRY);
         await pending.current[p.label];
       } catch (err) {
-        feed(p.label, (f) => ({ ...f, items: [...f.items, { kind: "error", text: errText(err) }] }));
+        feed(p.label, (f) => ({ ...f, items: [...f.items, { kind: "error", text: nice(err) }] }));
       } finally {
         feed(p.label, (f) => ({ ...f, running: false }));
       }
     }
+    if (halt.current) setRoundError(halt.current);
     setEntering(false);
   };
 
   const onEvent = (label: string) => (e: AgentEvent) => {
+    const c = e.type === "run.failed" || e.type === "model.attempt.retrying" ? claudeError(JSON.stringify(e.payload)) : null;
+    if (c?.fatal) halt.current = c.message;
+    else if (c) setNotice(c.message);
+    else if (e.type === "assistant.delta") setNotice(null);
     const id = e.payload.item_id as string | undefined;
     feed(label, (f) => {
       const items = [...f.items];
@@ -186,7 +199,7 @@ export function Rivals() {
       } else if (e.type === "tool.result") {
         if (e.payload.status !== "error" && e.payload.status !== "failed") return f;
         items.push({ kind: "error", text: compact(e.payload.result) });
-      } else if (e.type === "run.failed") items.push({ kind: "error", text: compact(e.payload.error ?? e.payload) });
+      } else if (e.type === "run.failed") items.push({ kind: "error", text: c?.message ?? compact(e.payload.error ?? e.payload) });
       else return f;
       return { ...f, items };
     });
@@ -264,16 +277,18 @@ export function Rivals() {
           const a = await live(p);
           await a.ask(`Round ${n}. Arena summary: ${summary}. Decide and act.`);
         } catch (err) {
-          feed(p.label, (f) => ({ ...f, items: [...f.items, { kind: "error", text: errText(err) }] }));
+          feed(p.label, (f) => ({ ...f, items: [...f.items, { kind: "error", text: nice(err) }] }));
         } finally {
           feed(p.label, (f) => ({ ...f, running: false }));
         }
       }),
     ));
     qc.invalidateQueries();
+    if (halt.current) throw new Error(halt.current);
   };
 
   const guarded = async () => {
+    fresh();
     setStepping(true);
     try {
       await step();
@@ -339,6 +354,7 @@ export function Rivals() {
   };
 
   const runChallenge = async () => {
+    fresh();
     const seats = new Set((await leaderboard(client, d)).map((r) => r.seat.toLowerCase()));
     for (const p of PERSONAS) {
       const e = rivalsRef.current[p.label].entered;
@@ -367,10 +383,11 @@ export function Rivals() {
         qc.invalidateQueries();
       }
     } catch (e) {
-      setRoundError(errText(e));
+      setRoundError(nice(e));
     } finally {
       setStepping(false);
     }
+    if (halt.current) return setRoundError(halt.current);
     await enterAll(PERSONAS.filter((p) => !p.bot));
     if (!PERSONAS.every((p) => rivalsRef.current[p.label].entered)) return;
     const from = roundRef.current + 1;
@@ -397,6 +414,8 @@ export function Rivals() {
   const [userKey, setUserKey] = useState(() => localStorage.getItem(USER_KEY) ?? "");
   const saveUserKey = (v: string) => {
     setUserKey(v);
+    fresh();
+    setRoundError(null);
     if (v) localStorage.setItem(USER_KEY, v);
     else localStorage.removeItem(USER_KEY);
   };
@@ -411,7 +430,7 @@ export function Rivals() {
             <button className="rp-btn rp-btn--primary rp-btn--sm" disabled={entering || stepping || auto} onClick={runChallenge}>
               {challenge?.running ? "Challenge running…" : `Run challenge (${ROUNDS} rounds)`}
             </button>
-            <button className="rp-btn rp-btn--outline rp-btn--sm" disabled={entering || allSeated} onClick={() => enterAll()}>
+            <button className="rp-btn rp-btn--outline rp-btn--sm" disabled={entering || allSeated} onClick={() => (fresh(), enterAll())}>
               {entering ? "Entering…" : allSeated ? "Rivals seated" : "Enter rivals"}
             </button>
           </div>
@@ -486,6 +505,7 @@ export function Rivals() {
             ))}
           </dl>
         )}
+        {notice && <p className="muted small">{notice}</p>}
         {roundError && <p className="error small">{roundError}</p>}
       </section>
 
