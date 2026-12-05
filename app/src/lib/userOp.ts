@@ -1,4 +1,4 @@
-import { arenaAbi, confirm, crownVaultAbi, seatAbi, type Call } from "@colosseo/sdk";
+import { arenaAbi, arenaFactoryAbi, confirm, crownVaultAbi, seatAbi, type Call } from "@colosseo/sdk";
 import { decodeErrorResult, zeroAddress, type Hex, type TransactionReceipt } from "viem";
 import type { SmartAccountClient } from "./aa";
 import { errText } from "./format";
@@ -23,7 +23,7 @@ const callGas = (estimate: bigint) => {
   return g;
 };
 const RETRYABLE = ["Invalid Smart Account nonce", "Paymaster contract has not been deployed", "simulateValidation", "took too long", "timed out"];
-const errorsAbi = [...arenaAbi, ...seatAbi, ...crownVaultAbi].filter((x) => x.type === "error");
+const errorsAbi = [...arenaAbi, ...seatAbi, ...crownVaultAbi, ...arenaFactoryAbi].filter((x) => x.type === "error");
 
 const retryable = (e: unknown) => {
   const t = `${(e as Error)?.message ?? ""} ${(e as { details?: string })?.details ?? ""} ${String(e)}`;

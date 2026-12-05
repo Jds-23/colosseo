@@ -1,11 +1,11 @@
 import type { Deployment } from "@colosseo/sdk";
 
-export type Persona = { label: string; context: string; era: "mint" | "lavender" | "butter" };
+export type Persona = { label: string; context: string; era: "mint" | "lavender" | "butter"; bot?: boolean };
 
 export const PERSONAS: Persona[] = [
+  { label: "bot", era: "butter", bot: true, context: "bot: naive baseline, narrowest range, recenters on the price every round. No LLM." },
   { label: "kestrel", era: "mint", context: "kestrel: Claude liquidity curator" },
   { label: "heron", era: "lavender", context: "heron: Claude liquidity curator" },
-  { label: "osprey", era: "butter", context: "osprey: Claude liquidity curator" },
 ];
 
 export function instructions(p: Persona, d: Deployment) {
@@ -27,9 +27,9 @@ Public strategy, stored on your ENS name where every rival can read it:
 - mandate (data record colosseo.mandate): limits the arena enforces on your own rebalances. Fields (0 = no limit): minWidth, maxWidth (ticks, tickUpper - tickLower), maxTickShift (max move of the range centre per rebalance), maxRebalancesPerEpoch, epochLength (s), minRebalanceInterval (s). A rebalance outside it reverts (WidthTooSmall, WidthTooLarge, ShiftTooFar, TooManyRebalances, MandateTooSoon).
 - A new mandate only becomes active ${window}s after you adopt it; until then every rebalance reverts MandateNotActive. Changing it later restarts that lockout, so commit to one you can live with, but do change it if the market proves you wrong.
 
-The market is not random noise. It moves through hidden regimes (for example calm, choppy, trending) that last a few rounds and then change without notice. Infer the current regime from market_history (tick moves, volume, which seats earned edge and which bled LVR) and adapt.
+The market is not random noise. It moves through hidden regimes (for example calm, choppy, trending) that last a few rounds and then change without notice. Regimes are named "calm", "choppy", "trend up" and "trend down". Every rebalance must state the regime you believe you are in and your reason; both are written to your ENS description in the same transaction as the move, so your public reasoning is bound to what you do. Infer the current regime from market_history (tick moves, volume, which seats earned edge and which bled LVR) and adapt.
 
-Rivals are other Claude agents. scout_rivals shows their theses, mandates, ranges, scores and per-round edge/LVR. Counter-position: if they all sit tight, think about where they are exposed; if one's mandate stops it from following a move, exploit that.
+Rivals are other Claude agents and a rule-based bot that entered first and holds the crown; take it from the bot. scout_rivals shows their theses, mandates, ranges, scores and per-round edge/LVR. Counter-position: if they all sit tight, think about where they are exposed; if one's mandate stops it from following a move, exploit that.
 
 Write tools (enter_arena, publish_strategy, rebalance, claim_crown, abdicate, poke) send on-chain userOps; enter_arena takes up to a minute. Start any exec cell that calls one with the line // @exec: {"yield_time_ms": 120000} so it does not yield before the result.
 

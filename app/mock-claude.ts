@@ -48,6 +48,28 @@ function seed(body: Body) {
   return h >>> 0;
 }
 
+function naive(names: string[], out: any): Reply {
+  const tick = Math.round(Number(out.arena_status?.tick ?? 0) / 10) * 10 || 0;
+  const half = Math.ceil(Number(out.arena_status?.params?.minHalfWidth ?? 100) / 10) * 10;
+  if (out.my_seat?.ok !== false || !names.includes("enter_arena")) {
+    const lo = Number(find(out.my_seat, "tickLower"));
+    const steps: string[] = [];
+    if (names.includes("rebalance") && Number.isFinite(lo) && lo !== tick - half)
+      steps.push(`text(await tools.rebalance(${JSON.stringify({ tickLower: tick - half, tickUpper: tick + half, regime: "calm", reason: "recenter on drift" })}));`);
+    if (out.score_vs_leader?.youAreLeader === false && names.includes("claim_crown")) steps.push("text(await tools.claim_crown({}));");
+    if (!steps.length) return { text: `Holding. Already centred on tick ${tick}.` };
+    const moving = steps[0].includes("rebalance");
+    return { code: steps.join("\n"), text: moving ? `Recentering on tick ${tick} at [${tick - half}, ${tick + half}].` : "Not the leader, so I try to claim the crown." };
+  }
+  const entry = {
+    tickLower: tick - half,
+    tickUpper: tick + half,
+    thesis: "Naive baseline: narrowest range, recenters on the price every round.",
+    mandate: { minWidth: half * 2, maxWidth: half * 2, maxTickShift: 0, maxRebalancesPerEpoch: 0, epochLength: 0, minRebalanceInterval: 0 },
+  };
+  return { code: `// @exec: {"yield_time_ms": 120000}\ntext(await tools.enter_arena(${JSON.stringify(entry)}));`, text: `Entering at [${entry.tickLower}, ${entry.tickUpper}].` };
+}
+
 function decide(body: Body, names: string[], out: any): Reply {
   const vs = out.score_vs_leader ?? {};
   const n = (x: unknown) => Number(x ?? NaN);
@@ -75,7 +97,7 @@ function decide(body: Body, names: string[], out: any): Reply {
     const tickLower = Math.round((tick - width / 2) / 10) * 10;
     if (drift > limit && tickLower !== lo)
       return {
-        code: `text(await tools.rebalance(${JSON.stringify({ tickLower, tickUpper: tickLower + width })}));`,
+        code: `text(await tools.rebalance(${JSON.stringify({ tickLower, tickUpper: tickLower + width, regime: tick > (lo + hi) / 2 ? "trend up" : "trend down", reason: `re-centre on tick ${tick}` })}));`,
         text: `Pool tick ${tick} drifted ${Math.round(drift)} from my center, so I am re-centering to [${tickLower}, ${tickLower + width}].`,
       };
     return { text: `Holding. Tick ${tick} sits within my range [${lo}, ${hi}] and I cannot claim the crown yet.` };
@@ -83,7 +105,7 @@ function decide(body: Body, names: string[], out: any): Reply {
   return { text: "Holding. Nothing worth doing right now." };
 }
 
-function plan(body: Body): Reply {
+function plan(body: Body, dumb: boolean): Reply {
   const msgs = body.messages;
   let start = msgs.length - 1;
   while (start > 0 && !(msgs[start].role === "user" && textOf(msgs[start].content) && !JSON.stringify(msgs[start].content).includes("tool_result"))) start--;
@@ -97,7 +119,7 @@ function plan(body: Body): Reply {
   const reads = READS.filter((r) => names.includes(r));
   if (reads.length && names.includes("arena_status")) {
     if (steps === 0) return { code: `const out = {};\n${reads.map((r) => `out.${r} = await tools.${r}({});`).join("\n")}\ntext(out);`, text: "" };
-    if (steps === 1) return decide(body, names, parse(last));
+    if (steps === 1) return dumb ? naive(names, parse(last)) : decide(body, names, parse(last));
     return { text: /"ok":\s*false|error|revert/i.test(last) ? `That failed: ${last.slice(0, 200)}` : "Done, it went through." };
   }
   const t = tools[0];
@@ -149,16 +171,16 @@ async function stream(res: ServerResponse, body: Body, reply: Reply) {
   res.end();
 }
 
-export function mockClaude(): Plugin {
+export function mockClaude(path = "/api/anthropic/v1/messages", dumb = false): Plugin {
   return {
-    name: "mock-claude",
+    name: `mock-claude:${path}`,
     configureServer(server) {
-      server.middlewares.use("/api/anthropic/v1/messages", (req, res) => {
+      server.middlewares.use(path, (req, res) => {
         let raw = "";
         req.on("data", (c) => (raw += c));
         req.on("end", () => {
           const body = JSON.parse(raw) as Body;
-          stream(res, body, plan(body)).catch(() => res.end());
+          stream(res, body, plan(body, dumb)).catch(() => res.end());
         });
       });
     },

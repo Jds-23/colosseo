@@ -2,7 +2,11 @@ import raw from "@deployment";
 import { chainOf, loadDeployment, forkChain, type Deployment } from "@colosseo/sdk";
 import { createPublicClient, http, type Hash, type PublicClient } from "viem";
 
-export const deployment: Deployment | null = raw && raw.arena ? loadDeployment(raw) : null;
+const arenaParam = new URLSearchParams(location.search).get("arena")?.toLowerCase();
+export const ARENA_KEY = (a: string) => `colosseo.arena.${a.toLowerCase()}`;
+const saved = arenaParam ? JSON.parse(localStorage.getItem(ARENA_KEY(arenaParam)) ?? "null") : null;
+export const customArena: boolean = !!saved;
+export const deployment: Deployment | null = raw && raw.arena ? loadDeployment({ ...raw, ...saved }) : null;
 export const chain = deployment ? chainOf(deployment) : forkChain;
 export const rpcUrl: string = import.meta.env.VITE_RPC_URL || chain.rpcUrls.default.http[0];
 export const publicClient = createPublicClient({ chain, transport: http(rpcUrl, { retryCount: 1 }), batch: { multicall: true } }) as PublicClient;

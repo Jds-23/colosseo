@@ -12,6 +12,7 @@ const load = () => (loaded ??= Promise.all([WebAssembly.compileStreaming(fetch(w
 
 export async function createAgent(o: {
   model?: string;
+  endpoint?: string;
   instructions: string;
   tools: ToolDef[];
   callTool: (name: string, input: any, signal: AbortSignal) => Promise<unknown>;
@@ -54,7 +55,7 @@ export async function createAgent(o: {
       scope,
       provider: "claude",
       model: o.model ?? "claude-haiku-5-5",
-      endpoint: `${location.origin}/api/anthropic/v1/messages`,
+      endpoint: `${location.origin}${o.endpoint ?? "/api/anthropic/v1/messages"}`,
       session_id: Contracts.sessionUuid(),
       subscription: false,
       instructions: o.instructions,
