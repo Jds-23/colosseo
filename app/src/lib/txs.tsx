@@ -1,14 +1,16 @@
-import { confirm, type Wallet } from "@colosseo/sdk";
+import type { Call } from "@colosseo/sdk";
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from "react";
 import type { Hash, TransactionReceipt } from "viem";
 import { errText } from "./format";
+import { sendCalls, UserOpError } from "./userOp";
+import { useWallet } from "./wallet";
 
-export type Tx = { id: number; label: string; hash?: Hash; status: "pending" | "ok" | "failed"; detail?: string; at: number };
+export type Tx = { id: number; label: string; hash?: Hash; userOp?: Hash; calls?: number; status: "pending" | "ok" | "failed"; detail?: string; at: number };
 
 type Ctx = {
   txs: Tx[];
-  send: (wallet: Wallet, label: string, fn: () => Promise<Hash>) => Promise<TransactionReceipt>;
+  send: (label: string, calls: Call[]) => Promise<TransactionReceipt>;
   task: (label: string, fn: () => Promise<string | void>) => Promise<void>;
   clear: () => void;
 };
@@ -17,43 +19,52 @@ const TxCtx = createContext<Ctx | null>(null);
 
 export function TxProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient();
+  const { signer } = useWallet();
   const [txs, setTxs] = useState<Tx[]>([]);
   const next = useRef(1);
 
   const patch = (id: number, p: Partial<Tx>) => setTxs((all) => all.map((t) => (t.id === id ? { ...t, ...p } : t)));
-  const start = (label: string) => {
+  const start = (label: string, p: Partial<Tx> = {}) => {
     const id = next.current++;
-    setTxs((all) => [{ id, label, status: "pending" as const, at: Date.now() }, ...all].slice(0, 30));
+    setTxs((all) => [{ id, label, status: "pending" as const, at: Date.now(), ...p }, ...all].slice(0, 30));
     return id;
   };
 
-  const send = useCallback(async (wallet: Wallet, label: string, fn: () => Promise<Hash>) => {
-    const id = start(label);
-    try {
-      const hash = await fn();
-      patch(id, { hash });
-      const r = await confirm(wallet, hash);
-      patch(id, { status: "ok" });
-      return r;
-    } catch (e) {
-      patch(id, { status: "failed", detail: errText(e) });
-      throw e;
-    } finally {
-      qc.invalidateQueries();
-    }
-  }, [qc]);
+  const send = useCallback(
+    async (label: string, calls: Call[]) => {
+      const id = start(label, { calls: calls.length });
+      try {
+        if (!signer) throw new Error("No wallet");
+        const { receipt } = await sendCalls(signer, calls, (s) => {
+          if (s.phase === "bundling") patch(id, { userOp: s.userOpHash });
+          if (s.phase === "retrying") patch(id, { detail: `Retrying: ${s.error}` });
+        });
+        patch(id, { status: "ok", hash: receipt.transactionHash, detail: undefined });
+        return receipt;
+      } catch (e) {
+        patch(id, { status: "failed", detail: errText(e), ...(e instanceof UserOpError && e.txHash ? { hash: e.txHash } : {}) });
+        throw e;
+      } finally {
+        qc.invalidateQueries();
+      }
+    },
+    [qc, signer],
+  );
 
-  const task = useCallback(async (label: string, fn: () => Promise<string | void>) => {
-    const id = start(label);
-    try {
-      const detail = await fn();
-      patch(id, { status: "ok", detail: detail || undefined });
-    } catch (e) {
-      patch(id, { status: "failed", detail: errText(e) });
-    } finally {
-      qc.invalidateQueries();
-    }
-  }, [qc]);
+  const task = useCallback(
+    async (label: string, fn: () => Promise<string | void>) => {
+      const id = start(label);
+      try {
+        const detail = await fn();
+        patch(id, { status: "ok", detail: detail || undefined });
+      } catch (e) {
+        patch(id, { status: "failed", detail: errText(e) });
+      } finally {
+        qc.invalidateQueries();
+      }
+    },
+    [qc],
+  );
 
   return <TxCtx.Provider value={{ txs, send, task, clear: () => setTxs([]) }}>{children}</TxCtx.Provider>;
 }

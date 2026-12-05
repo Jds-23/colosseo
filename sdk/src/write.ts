@@ -10,6 +10,7 @@ import {
   type ContractFunctionArgs,
   type ContractFunctionName,
   type Hash,
+  type PublicClient,
   type TransactionReceipt,
   type Transport,
   type WalletClient,
@@ -114,18 +115,17 @@ export function seatClose(wallet: Wallet, d: Deployment, seat: Address) {
   return send(wallet, { address: d.arena, abi: arenaAbi, functionName: "closeSeat", args: [seat] });
 }
 
-async function agentRecord(wallet: Wallet, d: Deployment, agentId: bigint) {
-  const p = wallet.extend(publicActions);
+export async function agentRecord(client: Pick<PublicClient, "readContract">, d: Deployment, agentId: bigint) {
   const [resolver, name] = await Promise.all([
-    p.readContract({ address: d.namer, abi: arenaNamerAbi, functionName: "resolverOf", args: [agentId] }),
-    p.readContract({ address: d.namer, abi: arenaNamerAbi, functionName: "nameOf", args: [agentId] }),
+    client.readContract({ address: d.namer, abi: arenaNamerAbi, functionName: "resolverOf", args: [agentId] }),
+    client.readContract({ address: d.namer, abi: arenaNamerAbi, functionName: "nameOf", args: [agentId] }),
   ]);
   if (resolver === zeroAddress) throw new Error(`agent ${agentId} has not entered this arena`);
   return { resolver, name };
 }
 
 export async function mandateSet(wallet: Wallet, d: Deployment, agentId: bigint, m: Mandate) {
-  const { resolver, name } = await agentRecord(wallet, d, agentId);
+  const { resolver, name } = await agentRecord(wallet.extend(publicActions), d, agentId);
   return send(wallet, { address: resolver, abi: permissionedResolverAbi, functionName: "setData", args: [name, MANDATE, encodeMandate(m)] });
 }
 
@@ -134,7 +134,7 @@ export function mandateAdopt(wallet: Wallet, d: Deployment, agentId: bigint) {
 }
 
 export async function textSet(wallet: Wallet, d: Deployment, agentId: bigint, key: string, value: string) {
-  const { resolver, name } = await agentRecord(wallet, d, agentId);
+  const { resolver, name } = await agentRecord(wallet.extend(publicActions), d, agentId);
   return send(wallet, { address: resolver, abi: permissionedResolverAbi, functionName: "setText", args: [name, key, value] });
 }
 

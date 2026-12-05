@@ -5,26 +5,26 @@
   "crownVault": "0x5791A8C889e67Ce7F065eB96c854bC20faC055bA",
   "deployer": "0xdd84167f325E7fd205FDAc5c6D4342b78303154d",
   "factory": "0xFF2262a084be2ab95BafD32F93EEce2dd8ea8f50",
-  "hook": "0x30C2CCF67CCb3Db37F3d7fE0AdeF368fcfA150C0",
+  "hook": "0x41A7335BBF25E3d40F6c74590871370651dF10C0",
   "modifyLiquidityTest": "0x754Bea8d409C9a52640043E73A11F371F348637a",
   "namer": "0x95c09C420FcB0C33b7c4fE944D2C32E5cd25B37e",
   "params": {
     "marginBps": 10,
     "maxSeats": 3,
-    "minAge": 1800,
+    "minAge": 180,
     "minHalfWidth": 100,
-    "minReign": 120,
+    "minReign": 12,
     "perfBps": 2000,
-    "scoreWindow": 600,
+    "scoreWindow": 60,
     "seatSize": 10000000000000000000,
-    "window": 1800
+    "window": 180
   },
-  "poolId": "0x30b5ad1d785080c9c0a5707479cf59b84a6f9da9244f13aec1d4e6ceabfd78c9",
+  "poolId": "0xe915ef6845033329aa06fc5c1ac10003c60a606e1ee24ff505292f53f9cd95ad",
   "poolKey": {
     "currency0": "0x06da2101021a7dB8858Daed95a122A4C78fFF9cd",
     "currency1": "0x83Bb4FD641B8121E88a5e9F331b33cE45097a10f",
     "fee": 500,
-    "hooks": "0x30C2CCF67CCb3Db37F3d7fE0AdeF368fcfA150C0",
+    "hooks": "0x41A7335BBF25E3d40F6c74590871370651dF10C0",
     "tickSpacing": 10
   },
   "poolSwapTest": "0x6ed9EDb40278644fBD5a84a84ce9e401Aa662223",

@@ -1,5 +1,15 @@
 {
   "name": "colosseo",
   "private": true,
-  "packageManager": "pnpm@10.27.0"
+  "packageManager": "pnpm@10.27.0",
+  "scripts": {
+    "aa:fork": "tsx script/aa/fork.mts"
+  },
+  "devDependencies": {
+    "@pimlico/alto": "0.0.0-main.20261202T095933",
+    "@pimlico/mock-paymaster": "^0.0.8",
+    "prool": "^0.0.25",
+    "tsx": "^4.23.15",
+    "viem": "^2.58.10"
+  }
 }

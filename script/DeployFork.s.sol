@@ -36,9 +36,6 @@ contract DeployFork is Script {
     using stdJson for string;
     using PoolIdLibrary for PoolKey;
 
-    uint32 constant W = HookParams.WINDOW_LOW;
-    uint32 constant N = 3 * W;
-    uint32 constant R_MIN = 120;
     uint16 constant M_BPS = 10;
     uint256 constant S = 1e19;
     uint8 constant K = 3;
@@ -58,11 +55,17 @@ contract DeployFork is Script {
     CrownVault crownVault;
     Scorer scorer;
     string label;
+    uint32 W;
+    uint32 N;
+    uint32 R_MIN;
 
     function run() external {
         j = vm.readFile(string.concat(vm.projectRoot(), "/deployments/sepolia.json"));
         manager = IPoolManager(j.readAddress(".uniswap.poolManager"));
         label = vm.envOr("ARENA_LABEL", string("eth-usdc"));
+        W = uint32(vm.envOr("DEMO_WINDOW", uint256(HookParams.WINDOW_LOW)));
+        N = 3 * W;
+        R_MIN = W / 5 < 12 ? 12 : W / 5;
         uint256 pk = vm.envUint("PRIVATE_KEY");
         deployer = vm.addr(pk);
         vm.startBroadcast(pk);
@@ -89,13 +92,11 @@ contract DeployFork is Script {
     function _deploy() internal {
         ArenaNamer namerImpl = new ArenaNamer();
         address predicted = vm.computeCreateAddress(deployer, vm.getNonce(deployer) + 7);
-        bytes memory args = HookParams.args(manager, predicted);
+        bytes memory args = abi.encode(manager, W, HookParams.WINDOW_HIGH, HookParams.MIN_HOLD_FLOOR, predicted);
         (address target, bytes32 salt) = HookMiner.find(
             j.readAddress(".uniswap.create2Deployer"), HookParams.FLAGS, type(ColosseoHook).creationCode, args
         );
-        hook = new ColosseoHook{salt: salt}(
-            manager, HookParams.WINDOW_LOW, HookParams.WINDOW_HIGH, HookParams.MIN_HOLD_FLOOR, predicted
-        );
+        hook = new ColosseoHook{salt: salt}(manager, W, HookParams.WINDOW_HIGH, HookParams.MIN_HOLD_FLOOR, predicted);
         require(address(hook) == target, "hook");
         Accountant acc = new Accountant(manager, hook);
         Seat seatImpl = new Seat(manager, hook, acc);
@@ -135,7 +136,7 @@ contract DeployFork is Script {
         );
     }
 
-    function _params() internal pure returns (Arena.Params memory) {
+    function _params() internal view returns (Arena.Params memory) {
         return Arena.Params({
             seatSize: S,
             maxSeats: K,

@@ -27,8 +27,11 @@ export function TxLog() {
                   <span className="tx__label">{t.label}</span>
                   <span className="tx__meta">
                     {t.status === "pending" ? "Pending" : t.status === "ok" ? "Done" : "Failed"}
+                    {t.userOp && <code title={t.userOp}>userOp {short(t.userOp)}</code>}
+                    {t.userOp && t.hash && "→"}
                     {t.hash && (url ? <a href={url} target="_blank" rel="noreferrer">{short(t.hash)}</a> : <code>{short(t.hash)}</code>)}
                   </span>
+                  {t.userOp && t.calls !== undefined && <span className="tx__detail">1 userOp · {t.calls} calls · sponsored</span>}
                   {t.detail && <span className="tx__detail">{t.detail}</span>}
                 </span>
               </li>

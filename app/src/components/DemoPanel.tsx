@@ -1,16 +1,16 @@
-import { createAdmin } from "@colosseo/sdk";
-import { useMemo } from "react";
+import { mintCalls } from "@colosseo/sdk";
 import { parseEther } from "viem";
-import { adminUrl, deployment as d } from "../lib/env";
-import { tokens } from "../lib/format";
+import { deployment } from "../lib/env";
+import { admin as cheat, marketRound } from "../lib/market";
 import { useTxs } from "../lib/txs";
 import { useWallet } from "../lib/wallet";
 
 export function DemoPanel() {
-  const admin = useMemo(() => (adminUrl && d ? createAdmin(adminUrl, d) : null), []);
-  const { task } = useTxs();
-  const { address } = useWallet();
-  if (!admin || !d) return null;
+  const { send, task } = useTxs();
+  const { address, signer } = useWallet();
+  const d = deployment;
+  const admin = cheat;
+  if (!d) return null;
   const window = d.params.window;
 
   return (
@@ -19,35 +19,39 @@ export function DemoPanel() {
         <h3>Backstage</h3>
         <span className="tag tag--blush">Demo</span>
       </div>
-      <p className="muted small">Fork cheats. Bend time, move the market.</p>
+      <p className="muted small">{admin ? "Fork cheats. Bend time, move the market." : "Mint test tokens, move the market."}</p>
       <div className="grid2">
         <button
           className="rp-btn rp-btn--outline rp-btn--sm"
-          disabled={!address}
-          onClick={() =>
-            task("Fund your wallet", async () => {
-              const r = await admin.fund(address!, parseEther("100"), parseEther("1000000"));
-              return `${tokens(r.eth)} ETH, ${tokens(r.token0)} / ${tokens(r.token1)} tokens`;
-            })
-          }
+          disabled={!address || !signer}
+          onClick={() => send("Fund your wallet", mintCalls(d, address!, parseEther("1000000"))).catch(() => {})}
         >
           Fund me
         </button>
         <button
           className="rp-btn rp-btn--outline rp-btn--sm"
-          onClick={() => task(`Skip ${window}s`, async () => `Block ${(await admin.timeSkip(window)).clock.block}`)}
-        >
-          +1 window
-        </button>
-        <button
-          className="rp-btn rp-btn--outline rp-btn--sm"
-          onClick={() => task("Swap noise", async () => `${(await admin.noise(10, parseEther("60"))).rounds} rounds`)}
+          onClick={() =>
+            task("Swap noise", async () => {
+              const r = await marketRound({ rounds: admin ? 3 : 1, align: false, seats: [] });
+              return `${r.ops.length} sponsored userOps from the market account${admin ? `, +${r.skipped}s` : ""}`;
+            })
+          }
         >
           Swap noise
         </button>
-        <button className="rp-btn rp-btn--outline rp-btn--sm" onClick={() => task("Mine 10 blocks", async () => `Block ${(await admin.mine(10)).clock.block}`)}>
-          Mine 10
-        </button>
+        {admin && (
+          <>
+            <button
+              className="rp-btn rp-btn--outline rp-btn--sm"
+              onClick={() => task(`Skip ${window}s`, async () => `Block ${(await admin.timeSkip(window)).clock.block}`)}
+            >
+              +1 window
+            </button>
+            <button className="rp-btn rp-btn--outline rp-btn--sm" onClick={() => task("Mine 10 blocks", async () => `Block ${(await admin.mine(10)).clock.block}`)}>
+              Mine 10
+            </button>
+          </>
+        )}
       </div>
     </section>
   );

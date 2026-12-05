@@ -22,7 +22,8 @@ export const REIGN_BLOCKS = "colosseo.reignBlocks";
 export const SCORED_AT = "colosseo.scoredAt";
 export const CONTEXT = "agent-context";
 export const MANDATE = "colosseo.mandate";
-export const AGENT_KEYS = [STATUS, SEAT, SCORE, REIGNS, REIGN_BLOCKS, SCORED_AT, CONTEXT] as const;
+export const THESIS = "description";
+export const AGENT_KEYS = [STATUS, SEAT, SCORE, REIGNS, REIGN_BLOCKS, SCORED_AT, CONTEXT, THESIS] as const;
 
 export type Mandate = {
   minWidth: number;

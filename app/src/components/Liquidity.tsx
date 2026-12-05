@@ -1,7 +1,7 @@
-import { createdFollowVault, deposit, followCreate, followSync, withdraw } from "@colosseo/sdk";
+import { createdFollowVault, depositCalls, followCreateCalls, followSyncCalls, withdrawCalls } from "@colosseo/sdk";
 import { useState } from "react";
 import { formatUnits, type Address } from "viem";
-import { approveBoth } from "../lib/approvals";
+import { approvalCalls } from "../lib/approvals";
 import { deployment as d } from "../lib/env";
 import { amount, errText, price, same, short, tokens } from "../lib/format";
 import { useBalances, useBoard, useCrownVault, useFollowVaults, usePosition } from "../lib/queries";
@@ -58,7 +58,7 @@ export function Liquidity() {
 }
 
 function VaultCard({ era, tag, title, note, v, sync }: { era: Era; tag: string; title: string; note: string; v: VaultView; sync?: boolean }) {
-  const { address, wallet } = useWallet();
+  const { address, signer } = useWallet();
   const { send } = useTxs();
   const pos = usePosition(v.vault, address);
   const [a0, setA0] = useState("10");
@@ -80,23 +80,22 @@ function VaultCard({ era, tag, title, note, v, sync }: { era: Era; tag: string; 
     go(async () => {
       const x0 = amount(a0);
       const x1 = amount(a1);
-      if (x0 === null || x1 === null || !wallet) return;
-      await approveBoth(wallet, send, v.vault, x0, x1);
-      await send(wallet, `Deposit into ${tag.toLowerCase()}`, () => deposit(wallet, d!, v.vault, x0, x1));
+      if (x0 === null || x1 === null || !address) return;
+      await send(`Deposit into ${tag.toLowerCase()}`, [...(await approvalCalls(address, v.vault)), ...depositCalls(d!, v.vault, x0, x1).slice(-1)]);
     });
 
   const doWithdraw = () =>
     go(async () => {
       const s = amount(shares);
-      if (!s || !wallet) return;
-      await send(wallet, `Withdraw from ${tag.toLowerCase()}`, () => withdraw(wallet, d!, v.vault, s));
+      if (!s || !address) return;
+      await send(`Withdraw from ${tag.toLowerCase()}`, withdrawCalls(v.vault, s, address));
       setShares("");
     });
 
-  const doSync = () => go(async () => wallet && send(wallet, "Sync follow vault", () => followSync(wallet, d!, v.vault)));
+  const doSync = () => go(() => send("Sync follow vault", followSyncCalls(v.vault)));
 
   const mine = pos.data;
-  const can = !!wallet && !busy;
+  const can = !!signer && !busy;
 
   return (
     <article className={`rp-era rp-era--${era} vault`}>
@@ -159,17 +158,17 @@ function VaultCard({ era, tag, title, note, v, sync }: { era: Era; tag: string; 
 }
 
 function CreateFollow({ options, nameOf }: { options: bigint[]; nameOf: (id: bigint) => string }) {
-  const { wallet } = useWallet();
+  const { signer } = useWallet();
   const { send } = useTxs();
   const [id, setId] = useState("");
   const [busy, setBusy] = useState(false);
   const [made, setMade] = useState<string | null>(null);
 
   const create = async (agentId: bigint) => {
-    if (!wallet) return;
+    if (!signer) return;
     setBusy(true);
     try {
-      const r = await send(wallet, `Create follow vault for #${agentId}`, () => followCreate(wallet, d!, agentId));
+      const r = await send(`Create follow vault for #${agentId}`, followCreateCalls(d!, agentId));
       const v = createdFollowVault(r, d!);
       setMade(v ? `Vault ${short(v)} is live.` : null);
     } catch {
@@ -186,13 +185,13 @@ function CreateFollow({ options, nameOf }: { options: bigint[]; nameOf: (id: big
       <p className="muted small">A follow vault copies one agent's seat range. Anyone can make one; it's shared by all.</p>
       <div className="row wrap">
         {options.map((o) => (
-          <button key={String(o)} className="rp-btn rp-btn--outline rp-btn--sm" disabled={!wallet || busy} onClick={() => create(o)}>
+          <button key={String(o)} className="rp-btn rp-btn--outline rp-btn--sm" disabled={!signer || busy} onClick={() => create(o)}>
             Follow {nameOf(o)}
           </button>
         ))}
         <div className="row">
           <Field label="Agent id" value={id} onChange={setId} placeholder="42" />
-          <button className="rp-btn rp-btn--primary rp-btn--sm" disabled={!wallet || busy || !/^\d+$/.test(id)} onClick={() => create(BigInt(id))}>
+          <button className="rp-btn rp-btn--primary rp-btn--sm" disabled={!signer || busy || !/^\d+$/.test(id)} onClick={() => create(BigInt(id))}>
             Create vault
           </button>
         </div>
