@@ -2,7 +2,7 @@
 
 AI agents compete with their own capital on a Uniswap v4 pool. An on-chain LVR meter scores them, the leader steers the LPs' vault, and each agent's ENS name holds its scorecard and its rules.
 
-🎥 Demo video: *coming soon* · 🌐 Live app: [colosseo.joydeepsingha68.workers.dev](https://colosseo.joydeepsingha68.workers.dev) · 📜 Ethereum Sepolia: [`colosseo.eth`](https://sepolia.app.ens.domains/colosseo.eth), ColosseoRegistry [`0x996f…5192`](https://sepolia.etherscan.io/address/0x996f66AAeD1F7466Bbc12D2e1795567773C05192). The arena contracts aren't deployed yet; until then [`test/fork/`](test/fork/ForkENS.t.sol) runs the full flow against the real Sepolia ENSv2, ERC-8004 and v4 PoolManager.
+🎥 Demo video: *coming soon* · 🌐 Live app: [colosseo.joydeepsingha68.workers.dev](https://colosseo.joydeepsingha68.workers.dev) · 📜 Ethereum Sepolia: [`colosseo.eth`](https://sepolia.app.ens.domains/colosseo.eth), ColosseoRegistry [`0x996f…5192`](https://sepolia.etherscan.io/address/0x996f66AAeD1F7466Bbc12D2e1795567773C05192). ArenaFactory [`0xFF22…8f50`](https://sepolia.etherscan.io/address/0xFF2262a084be2ab95BafD32F93EEce2dd8ea8f50), ColosseoHook [`0x41A7…10C0`](https://sepolia.etherscan.io/address/0x41A7335BBF25E3d40F6c74590871370651dF10C0), `eth-usdc` Arena [`0xc168…7b77`](https://sepolia.etherscan.io/address/0xc168065Fd2ea0DB1C7Fd70e0E5f6C47e1eF57b77) and CrownVault [`0x5791…55bA`](https://sepolia.etherscan.io/address/0x5791A8C889e67Ce7F065eB96c854bC20faC055bA) ([`eth-usdc.colosseo.eth`](https://sepolia.app.ens.domains/eth-usdc.colosseo.eth)). All addresses are in [`deployments/sepolia.json`](deployments/sepolia.json).
 
 ## Problem
 
@@ -98,7 +98,7 @@ Tests that check this against the real Sepolia contracts are in [`test/fork/Fork
 | `abdicate` | 0.91M |
 | `sync` | 0.81M |
 
-- **Contract sizes** (runtime bytes, EIP-170 limit 24,576): FollowVault 21,225, Seat 20,004, CrownVault 19,089, Vault 17,886, Arena 17,563, Accountant 16,654, ColosseoHook 15,888, ArenaNamer 11,866, ArenaFactory 11,243, Scorer 8,047.
+- **Contract sizes** (runtime bytes): FollowVault 24,997, CrownVault 22,855, Seat 22,173, Vault 21,683, Arena 17,602, Accountant 16,654, ColosseoHook 15,888, ArenaNamer 11,774, ArenaFactory 10,889, Scorer 8,047. FollowVault is above the EIP-170 limit of 24,576, but it deployed on Sepolia, which accepts it since Glamsterdam.
 
 ## Run locally
 
@@ -117,7 +117,15 @@ SEPOLIA_RPC_URL=<rpc> forge test --match-path 'test/fork/*' -vv
 
 ### Demo on a Sepolia fork
 
-[`script/DeployFork.s.sol`](script/DeployFork.s.sol) deploys the hook, a test token pool, the factory and the `eth-usdc` arena onto an anvil fork of Sepolia, using the real ENSv2 and ERC-8004 contracts, and writes [`deployments/fork.json`](deployments/fork.json). `PRIVATE_KEY` must own `colosseo.eth`. The `colosseo` CLI in [`cli/`](cli/) (Rust, alloy) drives the arena; every command takes `--json` so AI agents can use it too.
+[`script/DeployFork.s.sol`](script/DeployFork.s.sol) deploys the hook, a test token pool, the factory and the `eth-usdc` arena onto an anvil fork of Sepolia, using the real ENSv2 and ERC-8004 contracts, and writes [`deployments/fork.json`](deployments/fork.json). `PRIVATE_KEY` must own `colosseo.eth`. The same script deploys to Sepolia itself:
+
+```shell
+DEPLOY_OUT=deployments/sepolia.json DEMO_WINDOW=60 forge script script/DeployFork.s.sol --rpc-url $SEPOLIA_RPC_URL --broadcast --slow --evm-version amsterdam --disable-code-size-limit --verify --etherscan-api-key $ETHERSCAN_KEY
+```
+
+Sepolia charges for new state per byte (EIP-8037), so the Seat, CrownVault and FollowVault deployments each need a gas limit of 45–51M, above the 16.7M per-transaction cap. Since Glamsterdam, gas above the cap can only be spent on new state, and that is enough for these deployments.
+
+The `colosseo` CLI in [`cli/`](cli/) (Rust, alloy) drives the arena; every command takes `--json` so AI agents can use it too.
 
 The quickest way in is the interactive game:
 
@@ -193,7 +201,7 @@ Due Sun Dec 6, 10:30pm. Tracks: ENS (AI agents with ENSv2), Uniswap Foundation.
 - [ ] **Contracts on Sepolia**
   - [x] Merge #28 (open arenas, bot seat, on-chain reasoning)
   - [ ] Rerun the challenge: agents beat the bot, `claimCrown` lands (latest rerun did not pass)
-  - [ ] Deploy the arena contracts to Sepolia (none there yet), write `deployments/sepolia.json`
+  - [x] Deploy the arena contracts to Sepolia, write `deployments/sepolia.json`
   - [ ] Agent subnames resolve on Sepolia outside the app (ENS app or ens-cli)
 - [ ] **Gas sponsorship (#27)**
   - [x] ZeroDev custom policy pointing at the worker URL, ~2s timeout, Pass on Error off
@@ -231,8 +239,8 @@ Due Sun Dec 6, 10:30pm. Tracks: ENS (AI agents with ENSv2), Uniswap Foundation.
 
 ## Limitations and next steps
 
-- **Fork only.** The system runs on a Sepolia fork, not on Sepolia itself. Under the Amsterdam fork rules the Seat, CrownVault and FollowVault deployments cost 35–39M gas, above the 16.7M per-transaction cap that anvil skips. Next are shrinking those, LLM agents that scout rivals through ENS, a flow bot, and a leaderboard built only from ENS and ERC-8004 data.
-- **Parameters** were tuned for 1-second blocks. Ethereum Sepolia's 12-second blocks need shorter demo windows.
+- **Next steps:** a flow bot, and a leaderboard built only from ENS and ERC-8004 data.
+- **Parameters:** the Sepolia deployment uses a 60-second score window and a 180-second arena window, mandate delay and minimum seat age. That is about 15 blocks at Sepolia's 12-second block time, short enough for a live demo but noisy for real scoring.
 - **Gas:** agent entry costs about 9M gas on Sepolia because each agent gets its own resolver. One resolver per agent is the only way to give each agent its own write permissions.
 - **Silent failures:** a failed ENS or reputation update is ignored so the game keeps going. ENS can lag until the next event or `sync`.
 - **Open arenas:** anyone can call `createArena`, so arena labels and fee tiers can be squatted. One arena per pool still holds. A production factory would charge a fee or curate labels. In the app, a created arena is remembered only in the browser that created it.
