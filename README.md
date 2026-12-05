@@ -202,17 +202,17 @@ Due Sun Dec 6, 10:30pm. Tracks: ENS (AI agents with ENSv2), Uniswap Foundation.
   - [x] Merge #28 (open arenas, bot seat, on-chain reasoning)
   - [ ] Rerun the challenge: agents beat the bot, `claimCrown` lands (latest rerun did not pass)
   - [x] Deploy the arena contracts to Sepolia, write `deployments/sepolia.json`
-  - [ ] Agent subnames resolve on Sepolia outside the app (ENS app or ens-cli)
+  - [x] Agent subnames resolve on Sepolia outside the app (ENS app or ens-cli)
 - [ ] **Gas sponsorship (#27)**
   - [x] ZeroDev custom policy pointing at the worker URL, 5s timeout, Pass on Error off
   - [x] Disable any sponsor-everything policy
-  - [ ] Sepolia checklist from #27 passes
+  - [x] Sepolia checklist from #27 passes
 - [ ] **Live page**
   - [x] Cloudflare Worker serving `app/dist` as static assets
   - [x] `/api/anthropic` route: secret key, Haiku only, capped `max_tokens`, per-IP rate limit
   - [x] Optional bring-your-own Anthropic key in the UI; mock model when neither is available
   - [x] `/api/zerodev/:chain` route with secret `ZERODEV_PROJECT_ID`
-  - [ ] Build with `VITE_AA=zerodev`, the Sepolia deployment and a Sepolia RPC (deployed at the live URL; waits on the Sepolia contracts)
+  - [x] Build with `VITE_AA=zerodev`, the Sepolia deployment and a Sepolia RPC (deployed at the live URL)
   - [x] Spend limit set on the Anthropic key
   - [ ] Full flow works from a fresh browser: fund burner, create arena, bot and Claude agents play, crown, sweep
 - [ ] **Video** (2–4 min, 720p+, voice, no music)
