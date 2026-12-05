@@ -6,3 +6,4 @@ export * from "./write";
 export * from "./admin";
 export * from "./calls";
 export * from "./market";
+export * from "./allocate";
