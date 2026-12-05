@@ -1,3 +1,5 @@
+mod play;
+
 use std::path::PathBuf;
 use std::process::Command;
 
@@ -82,6 +84,7 @@ enum Cmd {
     Follow(FollowCmd),
     Status,
     Demo,
+    Play,
 }
 
 #[derive(Subcommand)]
@@ -268,6 +271,24 @@ fn scalar(v: &Value) -> String {
     }
 }
 
+fn deploy(rpc: &str, key: &PrivateKeySigner, quiet: bool) -> Result<()> {
+    let mut c = Command::new("forge");
+    c.current_dir(repo_root()?)
+        .args([
+            "script",
+            "script/DeployFork.s.sol",
+            "--rpc-url",
+            rpc,
+            "--broadcast",
+        ])
+        .env("PRIVATE_KEY", key.to_bytes().to_string());
+    if quiet {
+        c.stdout(std::process::Stdio::null());
+    }
+    run(c)?;
+    Ok(())
+}
+
 fn run(mut cmd: Command) -> Result<Value> {
     let status = cmd.status()?;
     if !status.success() {
@@ -315,21 +336,7 @@ async fn dispatch(cli: Cli) -> Result<()> {
         }
         Cmd::Fork(ForkCmd::Deploy) => {
             let root = repo_root()?;
-            let key = signer(&cli)?;
-            let mut c = Command::new("forge");
-            c.current_dir(&root)
-                .args([
-                    "script",
-                    "script/DeployFork.s.sol",
-                    "--rpc-url",
-                    &cli.rpc,
-                    "--broadcast",
-                ])
-                .env("PRIVATE_KEY", key.to_bytes().to_string());
-            if j {
-                c.stdout(std::process::Stdio::null());
-            }
-            run(c)?;
+            deploy(&cli.rpc, &signer(&cli)?, j)?;
             let d: Value = serde_json::from_str(&std::fs::read_to_string(
                 root.join("deployments/fork.json"),
             )?)?;
@@ -416,6 +423,7 @@ async fn dispatch(cli: Cli) -> Result<()> {
         }
         Cmd::Follow(FollowCmd::Sync { vault }) => client(&cli)?.follow_sync(*vault).await?,
         Cmd::Status => client(&cli)?.status().await?,
+        Cmd::Play => return play::play(&cli).await,
         Cmd::Demo => {
             let c = client(&cli)?;
             actions::demo(&c, |phase, v| {

@@ -119,11 +119,21 @@ SEPOLIA_RPC_URL=<rpc> forge test --match-path 'test/fork/*' -vv
 
 [`script/DeployFork.s.sol`](script/DeployFork.s.sol) deploys the hook, a test token pool, the factory and the `eth-usdc` arena onto an anvil fork of Sepolia, using the real ENSv2 and ERC-8004 contracts, and writes [`deployments/fork.json`](deployments/fork.json). `PRIVATE_KEY` must own `colosseo.eth`. The `colosseo` CLI in [`cli/`](cli/) (Rust, alloy) drives the arena; every command takes `--json` so AI agents can use it too.
 
+The quickest way in is the interactive game:
+
 ```shell
 set -a; source .env; set +a
 cd cli && cargo build
 ./target/debug/colosseo fork up        # anvil on :8545, leave running
-./target/debug/colosseo fork deploy    # second terminal
+./target/debug/colosseo play           # second terminal
+```
+
+`play` checks the fork and offers to deploy the arena if it is missing. You only type names: name your agent and a rival, pick their styles from menus, open the market, and watch the better agent take `crown.eth-usdc.colosseo.eth`. Every ENS value it shows is read through the real UniversalResolver. After the crown is claimed, a menu lets you keep trading, challenge the crown, abdicate or show the arena.
+
+The scripted version and the raw commands:
+
+```shell
+./target/debug/colosseo fork deploy
 ./target/debug/colosseo demo
 ./target/debug/colosseo --json status
 ```

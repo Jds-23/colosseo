@@ -111,7 +111,7 @@ impl Colosseo {
         Scorer::new(self.d.fork.scorer, self.provider.clone())
     }
 
-    fn ens(&self) -> Ens {
+    pub fn ens(&self) -> Ens {
         Ens::new(self.d.sepolia.ens.universal_resolver, self.provider.clone())
     }
 
@@ -392,7 +392,7 @@ impl Colosseo {
         }))
     }
 
-    async fn reputation(&self, agent: U256) -> Value {
+    pub async fn reputation(&self, agent: U256) -> Value {
         let rep = Reputation::new(self.d.sepolia.erc8004.reputation, self.provider.clone());
         let mut out = json!({});
         for tag in ["crowned", "reignBlocks", "evicted"] {
@@ -491,10 +491,23 @@ impl Colosseo {
         }))
     }
 
+    pub async fn label_taken(&self, label: &str) -> Result<bool> {
+        Ok(self.namer().labelTaken(keccak256(label)).call().await?)
+    }
+
+    pub async fn leader_seat(&self) -> Result<Address> {
+        Ok(self.arena().leaderSeat().call().await?)
+    }
+
     pub async fn score(&self, seat: Address, other: Address) -> Result<(I256, I256, bool)> {
         let s = self.scorer().scoreN(seat, other).call().await?;
         Ok((s.sSeat, s.sOther, s.ok))
     }
+}
+
+pub fn agent_key(name: &str, arena: Address) -> Result<PrivateKeySigner> {
+    let seed = keccak256([name.as_bytes(), arena.as_slice()].concat());
+    Ok(PrivateKeySigner::from_bytes(&seed)?)
 }
 
 pub fn mandate_json(m: &Mandate) -> Value {
@@ -539,8 +552,8 @@ pub async fn demo(c: &Colosseo, mut emit: impl FnMut(&str, Value)) -> Result<()>
         ("kestrel", -1000, 1000, "hawk"),
         ("heron", -2000, 2000, "wader"),
     ] {
-        let key = PrivateKeySigner::from_bytes(&keccak256(format!("colosseo-demo-{label}-{tag}")))?;
-        let label = if c.namer().labelTaken(keccak256(label)).call().await? {
+        let key = agent_key(&format!("colosseo-demo-{label}-{tag}"), c.d.fork.arena)?;
+        let label = if c.label_taken(label).await? {
             format!("{label}-{tag}")
         } else {
             label.to_string()

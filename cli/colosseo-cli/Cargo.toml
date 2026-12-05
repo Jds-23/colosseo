@@ -14,3 +14,5 @@ clap.workspace = true
 tokio.workspace = true
 serde_json.workspace = true
 eyre.workspace = true
+dialoguer = "0.12"
+console = "0.16"
