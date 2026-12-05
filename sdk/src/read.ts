@@ -6,6 +6,7 @@ import {
   colosseoHookAbi,
   followVaultAbi,
   identityRegistryAbi,
+  lpNamerAbi,
   reputationRegistryAbi,
   scorerAbi,
   seatAbi,
@@ -302,3 +303,13 @@ export async function leaderboard(client: PublicClient, d: Deployment) {
 }
 
 export type LeaderboardRow = Awaited<ReturnType<typeof leaderboard>>[number];
+
+export async function lpRecord(client: PublicClient, d: Deployment, lp: Address) {
+  if (!d.lpNamer) return null;
+  const [resolver, name] = await Promise.all([
+    client.readContract({ address: d.lpNamer, abi: lpNamerAbi, functionName: "resolverOf", args: [lp] }),
+    client.readContract({ address: d.lpNamer, abi: lpNamerAbi, functionName: "nameOf", args: [lp] }),
+  ]);
+  if (resolver === zeroAddress) return null;
+  return { resolver, name, ens: dnsDecode(name) };
+}

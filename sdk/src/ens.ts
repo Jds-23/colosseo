@@ -52,6 +52,40 @@ export const encodeMandate = (m: Mandate): Hex => encodeAbiParameters(mandatePar
 
 export const decodeMandate = (data: Hex): Mandate => ({ ...decodeAbiParameters(mandateParams, data)[0] });
 
+export const APPETITE = "colosseo.appetite";
+
+export type Appetite = {
+  minWidth: number;
+  maxWidth: number;
+  maxRebalancesPerEpoch: number;
+  minReigns: number;
+  minMarginBps: number;
+  maxStaleBlocks: number;
+  maxMovesPerDay: number;
+};
+
+const appetiteParams = [
+  {
+    type: "tuple",
+    components: [
+      { name: "minWidth", type: "int24" },
+      { name: "maxWidth", type: "int24" },
+      { name: "maxRebalancesPerEpoch", type: "uint8" },
+      { name: "minReigns", type: "uint16" },
+      { name: "minMarginBps", type: "uint16" },
+      { name: "maxStaleBlocks", type: "uint32" },
+      { name: "maxMovesPerDay", type: "uint8" },
+    ],
+  },
+] as const;
+
+export const encodeAppetite = (a: Appetite): Hex => encodeAbiParameters(appetiteParams, [a]);
+
+export const decodeAppetite = (data: Hex): Appetite => ({ ...decodeAbiParameters(appetiteParams, data)[0] });
+
+export const fitsAppetite = (m: Mandate, a: Appetite) =>
+  m.minWidth >= a.minWidth && m.maxWidth <= a.maxWidth && m.maxRebalancesPerEpoch <= a.maxRebalancesPerEpoch;
+
 export function dnsEncode(name: string): Hex {
   const out: number[] = [];
   for (const label of name.split(".").filter(Boolean)) {
@@ -121,6 +155,16 @@ export async function ensMandate(client: PublicClient, d: Deployment, name: stri
   if (!data || data === "0x") return null;
   try {
     return decodeMandate(data);
+  } catch {
+    return null;
+  }
+}
+
+export async function ensAppetite(client: PublicClient, d: Deployment, name: string) {
+  const data = await ensData(client, d, name, APPETITE);
+  if (!data || data === "0x") return null;
+  try {
+    return decodeAppetite(data);
   } catch {
     return null;
   }

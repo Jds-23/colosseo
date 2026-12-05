@@ -4,6 +4,7 @@ import {
   arenaFactoryAbi,
   followVaultAbi,
   identityRegistryAbi,
+  lpNamerAbi,
   mockErc20Abi,
   modifyLiquidityTestAbi,
   permissionedResolverAbi,
@@ -13,7 +14,7 @@ import {
   vaultAbi,
 } from "./abis";
 import type { Deployment, PoolKey } from "./deployment";
-import { CONTEXT, MANDATE, encodeMandate, type Mandate } from "./ens";
+import { APPETITE, CONTEXT, MANDATE, encodeAppetite, encodeMandate, type Appetite, type Mandate } from "./ens";
 import { NO_SWAP, agentRecord, openedSeat, registeredAgent, type SeatOpen } from "./write";
 
 export type Call = { to: Address; value?: bigint; data: Hex };
@@ -81,6 +82,15 @@ export function mandateCalls(resolver: Address, name: Hex, m: Mandate): Call[] {
   return [{ to: resolver, data: encodeFunctionData({ abi: permissionedResolverAbi, functionName: "setData", args: [name, MANDATE, encodeMandate(m)] }) }];
 }
 
+export function appetiteCalls(resolver: Address, name: Hex, a: Appetite): Call[] {
+  return [{ to: resolver, data: encodeFunctionData({ abi: permissionedResolverAbi, functionName: "setData", args: [name, APPETITE, encodeAppetite(a)] }) }];
+}
+
+export function claimCalls(d: Deployment, label: string): Call[] {
+  if (!d.lpNamer) throw new Error("deployment has no lpNamer");
+  return [{ to: d.lpNamer, data: encodeFunctionData({ abi: lpNamerAbi, functionName: "claim", args: [label] }) }];
+}
+
 export function adoptMandateCalls(d: Deployment, agentId: bigint): Call[] {
   return [{ to: d.arena, data: encodeFunctionData({ abi: arenaAbi, functionName: "adoptMandate", args: [agentId] }) }];
 }
@@ -106,6 +116,10 @@ export function depositCalls(d: Deployment, vault: Address, amount0Max: bigint, 
 
 export function withdrawCalls(vault: Address, shares: bigint, to: Address): Call[] {
   return [{ to: vault, data: encodeFunctionData({ abi: vaultAbi, functionName: "withdraw", args: [shares, to] }) }];
+}
+
+export function migrateCalls(from: Address, shares: bigint, to: Address, minSharesOut = 0n): Call[] {
+  return [{ to: from, data: encodeFunctionData({ abi: vaultAbi, functionName: "migrate", args: [shares, to, minSharesOut] }) }];
 }
 
 export function followCreateCalls(d: Deployment, agentId: bigint): Call[] {

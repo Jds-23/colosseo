@@ -8,6 +8,7 @@ const artifacts: [string, string, string][] = [
   ["arenaAbi", "Arena.sol", "Arena"],
   ["arenaFactoryAbi", "ArenaFactory.sol", "ArenaFactory"],
   ["arenaNamerAbi", "ArenaNamer.sol", "ArenaNamer"],
+  ["lpNamerAbi", "LpNamer.sol", "LpNamer"],
   ["scorerAbi", "Scorer.sol", "Scorer"],
   ["seatAbi", "Seat.sol", "Seat"],
   ["crownVaultAbi", "CrownVault.sol", "CrownVault"],
