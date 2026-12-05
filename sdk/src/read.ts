@@ -157,6 +157,28 @@ export async function vaultInfo(client: PublicClient, vault: Address) {
   return { vault, totalValue, liquidity, tickLower, tickUpper, totalSupply, curator, idle0, idle1 };
 }
 
+export async function driftBps(client: PublicClient, d: Deployment, vault: Address) {
+  const v = { address: vault, abi: vaultAbi } as const;
+  const [id, cap] = await client.multicall({
+    allowFailure: false,
+    contracts: [
+      { ...v, functionName: "id" },
+      { ...v, functionName: "MAX_DRIFT_BPS" },
+    ],
+  });
+  const [[h], [s]] = await client.multicall({
+    allowFailure: false,
+    contracts: [
+      { address: d.hook, abi: colosseoHookAbi, functionName: "closeState", args: [id] },
+      { address: d.sepolia.uniswap.stateView, abi: stateViewAbi, functionName: "getSlot0", args: [id] },
+    ],
+  });
+  const diff = s > h ? s - h : h - s;
+  if (h === 0n || diff > h) return { bps: Infinity, cap: Number(cap) };
+  const num = ((diff * (s + h) + h - 1n) / h) * 10_000n * 100n;
+  return { bps: Number((num + h - 1n) / h) / 100, cap: Number(cap) };
+}
+
 export async function position(client: PublicClient, vault: Address, user: Address) {
   const v = { address: vault, abi: vaultAbi } as const;
   const [shares, totalSupply, totalValue] = await client.multicall({
