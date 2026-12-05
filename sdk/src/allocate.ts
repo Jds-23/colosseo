@@ -53,7 +53,7 @@ export function decide({ holding, candidates, appetite, block, movesToday }: Dec
   const current = candidates.find((c) => c.vault?.toLowerCase() === holding.vault.toLowerCase()) ?? null;
   if (current && best.vault?.toLowerCase() === holding.vault.toLowerCase()) return { action: "hold", reasons: [`already in best: ${label(best)}`], best };
   if (movesToday >= appetite.maxMovesPerDay) return { action: "hold", reasons: [`${movesToday} moves today, limit ${appetite.maxMovesPerDay}`], best };
-  const why = current ? reject(current, appetite, block) : "current vault unknown";
+  const why = current ? reject(current, appetite, block) : "current vault is not scored (crown vacant or unknown vault)";
   const costBps = holding.value === 0n ? 0 : Number((holding.exitFee * 10_000n) / holding.value);
   const reasons: string[] = [];
   if (why) reasons.push(`current ${current ? label(current) : holding.vault} unfit: ${why}`);
