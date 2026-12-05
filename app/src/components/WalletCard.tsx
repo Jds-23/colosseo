@@ -11,7 +11,7 @@ export function WalletCard() {
   const w = useWallet();
   const bal = useBalances(w.address);
   const [err, setErr] = useState<string | null>(null);
-  const { task } = useTxs();
+  const { task, pending } = useTxs();
   const [copied, setCopied] = useState(false);
   const [to, setTo] = useState("");
   const sweepTo = to || w.funder || "";
@@ -21,8 +21,9 @@ export function WalletCard() {
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     });
+  const sweepLabel = `Sweep ETH to ${short(sweepTo)}`;
   const sweep = () =>
-    task(`Sweep ETH to ${short(sweepTo)}`, async () => {
+    task(sweepLabel, async () => {
       const r = await w.sweep(sweepTo as `0x${string}`);
       return `${formatEther(r.value)} ETH · ${short(r.hash)}`;
     });
@@ -90,8 +91,8 @@ export function WalletCard() {
                 onChange={setTo}
                 placeholder="0x…"
                 action={
-                  <button className="rp-btn rp-btn--outline rp-btn--sm" onClick={sweep} disabled={!isAddress(sweepTo) || !bal.data?.eth}>
-                    Sweep
+                  <button className="rp-btn rp-btn--outline rp-btn--sm" onClick={sweep} disabled={!isAddress(sweepTo) || !bal.data?.eth || pending(sweepLabel)}>
+                    {pending(sweepLabel) ? "Sweeping…" : "Sweep"}
                   </button>
                 }
               />

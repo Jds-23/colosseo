@@ -12,6 +12,7 @@ type Ctx = {
   txs: Tx[];
   send: (label: string, calls: Call[]) => Promise<TransactionReceipt>;
   task: (label: string, fn: () => Promise<string | void>) => Promise<void>;
+  pending: (label: string) => boolean;
   clear: () => void;
 };
 
@@ -66,7 +67,7 @@ export function TxProvider({ children }: { children: ReactNode }) {
     [qc],
   );
 
-  return <TxCtx.Provider value={{ txs, send, task, clear: () => setTxs([]) }}>{children}</TxCtx.Provider>;
+  return <TxCtx.Provider value={{ txs, send, task, pending: (l) => txs.some((t) => t.label === l && t.status === "pending"), clear: () => setTxs([]) }}>{children}</TxCtx.Provider>;
 }
 
 export function useTxs() {
