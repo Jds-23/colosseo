@@ -933,3 +933,135 @@ input:focus-visible {
     padding: var(--space-4);
   }
 }
+
+.home {
+  height: 100vh;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.home .top {
+  padding: var(--space-4) var(--space-8);
+}
+
+.home__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-left: auto;
+}
+
+.home__body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: var(--space-6);
+  padding: 0 var(--space-8) var(--space-6);
+  max-width: 1440px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.home__body.is-closed {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.home__chat {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.home__chat > * {
+  flex: 1;
+  min-height: 0;
+}
+
+.home__view {
+  display: flex;
+  flex-direction: column;
+}
+
+.home__view[hidden] {
+  display: none;
+}
+
+.home__rail {
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  padding: 0 var(--space-2) var(--space-2) 0;
+}
+
+.portfolio__total {
+  font: 800 16px/1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+
+.portfolio__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.portfolio__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: baseline;
+  gap: var(--space-3);
+  font-size: 14px;
+}
+
+.portfolio__name {
+  font-weight: 800;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.portfolio__pct {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.portfolio__value {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+@media (max-width: 1080px) {
+  .home {
+    height: auto;
+    min-height: 100vh;
+    overflow: visible;
+  }
+
+  .home__body {
+    grid-template-columns: 1fr;
+  }
+
+  .home__chat {
+    height: calc(100vh - 96px);
+  }
+
+  .home__rail {
+    overflow: visible;
+  }
+}
+
+@media (max-width: 640px) {
+  .home .top {
+    padding: var(--space-4);
+  }
+
+  .home__body {
+    padding: 0 var(--space-4) var(--space-4);
+  }
+}

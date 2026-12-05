@@ -22,6 +22,7 @@
   },
   "factory": "0xFF2262a084be2ab95BafD32F93EEce2dd8ea8f50",
   "hook": "0x41A7335BBF25E3d40F6c74590871370651dF10C0",
+  "lpNamer": "0x3775949D75dbdAF0F8Dd4cb49Df995C14BAa05a6",
   "modifyLiquidityTest": "0x754Bea8d409C9a52640043E73A11F371F348637a",
   "namer": "0x95c09C420FcB0C33b7c4fE944D2C32E5cd25B37e",
   "params": {
@@ -44,6 +45,13 @@
     "tickSpacing": 10
   },
   "poolSwapTest": "0x6ed9EDb40278644fBD5a84a84ce9e401Aa662223",
+  "pools": [
+    {
+      "label": "eth-usdc-30",
+      "fee": 3000,
+      "tickSpacing": 60
+    }
+  ],
   "scorer": "0x4FEC7ee1D3Be357401C8E8E47153BF39e1291907",
   "tokens": {
     "currency0": "0x06da2101021a7dB8858Daed95a122A4C78fFF9cd",

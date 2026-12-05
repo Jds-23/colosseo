@@ -1,0 +1,90 @@
+.autopilot {
+  --chat-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --chat-line: color-mix(in srgb, var(--ink) 14%, transparent);
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 var(--space-2) var(--space-2) 0;
+  color: var(--ink);
+}
+
+.autopilot__cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+  gap: var(--space-6);
+  align-items: start;
+}
+
+.autopilot__col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.autopilot__name {
+  font: 700 15px/1.4 var(--chat-mono);
+  overflow-wrap: anywhere;
+}
+
+.autopilot__taste {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  align-items: flex-start;
+}
+
+.autopilot__textarea {
+  width: 100%;
+  resize: vertical;
+  padding: var(--space-2) var(--space-3);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-md);
+  background: var(--surface-paper);
+  color: var(--ink);
+  font: 500 14px/1.5 var(--font-sans);
+}
+
+.autopilot__log {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.autopilot__entry {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-left: var(--space-3);
+  border-left: 2px solid var(--chat-line);
+}
+
+.autopilot__entry.is-bad {
+  border-left-color: var(--red-500);
+}
+
+.autopilot__entry-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font: 400 12px/1.5 var(--chat-mono);
+}
+
+.autopilot__text {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.autopilot__reasons {
+  font: 400 11px/1.5 var(--chat-mono);
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 1080px) {
+  .autopilot__cols {
+    grid-template-columns: 1fr;
+  }
+}

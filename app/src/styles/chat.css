@@ -1,0 +1,332 @@
+.chat {
+  --chat-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --chat-line: color-mix(in srgb, var(--ink) 14%, transparent);
+  --chat-soft: color-mix(in srgb, var(--ink) 5%, transparent);
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  color: var(--ink);
+}
+
+.chat--center {
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-6);
+}
+
+.chat__connect {
+  max-width: 420px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.chat__connect h2 {
+  margin: 0;
+  font: 800 28px/1.1 var(--font-display);
+}
+
+.chat__connect-actions {
+  display: flex;
+  gap: var(--space-2);
+  justify-content: center;
+  margin-top: var(--space-2);
+}
+
+.chat__kicker {
+  margin: 0;
+  font: 500 11px/1.4 var(--chat-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.chat__hint {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.chat__log {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scroll-behavior: smooth;
+}
+
+.chat__inner {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: var(--space-6) var(--space-4) var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.chat__empty {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-8) 0 var(--space-4);
+}
+
+.chat__empty p:last-child {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.5;
+}
+
+.msg {
+  font-size: 15px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.msg--user {
+  align-self: flex-end;
+  max-width: 80%;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  border-bottom-right-radius: var(--radius-xs);
+  background: var(--chat-soft);
+  border: var(--stroke-hair) solid var(--chat-line);
+}
+
+.msg--assistant {
+  align-self: stretch;
+}
+
+.msg--error {
+  font: 400 12px/1.5 var(--chat-mono);
+  color: var(--red-500);
+  border-left: 2px solid var(--red-500);
+  padding: var(--space-1) var(--space-3);
+}
+
+.chip {
+  align-self: flex-start;
+  max-width: 100%;
+  font: 400 12px/1.5 var(--chat-mono);
+  color: var(--ink-muted);
+}
+
+.chip__head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  max-width: 100%;
+  padding: 2px var(--space-2);
+  border: var(--stroke-hair) solid var(--chat-line);
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.chip__head:hover {
+  background: var(--chat-soft);
+}
+
+.chip__name {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.chip__sum {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.chip--bad .chip__head,
+.chip--bad .chip__icon,
+.chip--bad .chip__name {
+  color: var(--red-500);
+  border-color: color-mix(in srgb, var(--red-500) 40%, transparent);
+}
+
+.chip__body {
+  margin-top: var(--space-1);
+  border-left: 2px solid var(--chat-line);
+  padding-left: var(--space-3);
+}
+
+.chip__body pre {
+  margin: 0;
+  padding: var(--space-1) 0;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.chip__out {
+  color: var(--ink);
+}
+
+.thread {
+  align-self: stretch;
+  margin-left: var(--space-4);
+  padding: var(--space-1) 0 var(--space-1) var(--space-3);
+  border-left: 2px solid var(--chat-line);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.thread__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font: 400 12px/1.5 var(--chat-mono);
+  color: var(--ink-muted);
+}
+
+.thread__dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--butter-200);
+}
+
+.thread__dot--mint {
+  background: var(--teal-400);
+}
+
+.thread__dot--lavender {
+  background: var(--violet-400);
+}
+
+.thread__dot--butter {
+  background: var(--amber-400);
+}
+
+.thread__dot--blush {
+  background: var(--blush-200);
+}
+
+.thread__name {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.thread__q,
+.thread__step {
+  font: 400 12px/1.5 var(--chat-mono);
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+}
+
+.thread__q::before {
+  content: "› ";
+}
+
+.thread__step--bad,
+.thread__answer--bad,
+.thread--bad .thread__name {
+  color: var(--red-500);
+}
+
+.thread__answer {
+  font-size: 14px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.thread__answer--live {
+  color: var(--ink-muted);
+}
+
+.chat__thinking {
+  font: 400 12px/1.5 var(--chat-mono);
+  color: var(--ink-muted);
+  animation: chat-pulse 1.6s ease-in-out infinite;
+}
+
+.chat__dock {
+  max-width: 760px;
+  width: 100%;
+  margin: 0 auto;
+  padding: var(--space-2) var(--space-4) var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.chat__starters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.starter {
+  font: 400 12px/1.4 var(--chat-mono);
+  color: var(--ink);
+  background: transparent;
+  border: var(--stroke-hair) solid var(--chat-line);
+  border-radius: var(--radius-pill);
+  padding: var(--space-1) var(--space-3);
+  cursor: pointer;
+}
+
+.starter:hover:not(:disabled) {
+  background: var(--chat-soft);
+}
+
+.starter:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.chat__form {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2);
+  border: var(--stroke-hair) solid var(--chat-line);
+  border-radius: var(--radius-md);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+  background: var(--surface-paper);
+}
+
+.chat__form:focus-within {
+  border-color: var(--ink);
+}
+
+.chat__input {
+  flex: 1;
+  resize: none;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--ink);
+  font: 400 15px/1.5 var(--font-sans);
+  field-sizing: content;
+  min-height: 24px;
+  max-height: 160px;
+  padding: 2px 0;
+}
+
+.chat__input:disabled {
+  opacity: 0.6;
+}
+
+@keyframes chat-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat__thinking {
+    animation: none;
+  }
+}

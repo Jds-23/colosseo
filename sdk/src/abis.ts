@@ -2402,6 +2402,794 @@ export const arenaNamerAbi = [
   }
 ] as const;
 
+export const lpNamerAbi = [
+  {
+    "type": "constructor",
+    "inputs": [
+      {
+        "name": "_factory",
+        "type": "address",
+        "internalType": "contract IVerifiableFactory"
+      },
+      {
+        "name": "registryImpl",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "_resolverImpl",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "_expiry",
+        "type": "uint64",
+        "internalType": "uint64"
+      },
+      {
+        "name": "_parentName",
+        "type": "bytes",
+        "internalType": "bytes"
+      }
+    ],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "APPETITE",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "string",
+        "internalType": "string"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "claim",
+    "inputs": [
+      {
+        "name": "label",
+        "type": "string",
+        "internalType": "string"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "r",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "expiry",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "factory",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "contract IVerifiableFactory"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "labelTaken",
+    "inputs": [
+      {
+        "name": "",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "bool",
+        "internalType": "bool"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "nameOf",
+    "inputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "bytes",
+        "internalType": "bytes"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "parentName",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "bytes",
+        "internalType": "bytes"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "registry",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "contract IUserRegistry"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "resolverImpl",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "resolverOf",
+    "inputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "event",
+    "name": "Claimed",
+    "inputs": [
+      {
+        "name": "lp",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "label",
+        "type": "string",
+        "indexed": false,
+        "internalType": "string"
+      },
+      {
+        "name": "resolver",
+        "type": "address",
+        "indexed": false,
+        "internalType": "address"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "error",
+    "name": "AlreadyClaimed",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "BadLabel",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "LabelTaken",
+    "inputs": []
+  }
+] as const;
+
+export const accountantAbi = [
+  {
+    "type": "constructor",
+    "inputs": [
+      {
+        "name": "_poolManager",
+        "type": "address",
+        "internalType": "contract IPoolManager"
+      },
+      {
+        "name": "_hook",
+        "type": "address",
+        "internalType": "contract ColosseoHook"
+      }
+    ],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "checkpoint",
+    "inputs": [
+      {
+        "name": "curator",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "getLp",
+    "inputs": [
+      {
+        "name": "lp",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "tuple",
+        "internalType": "struct Accountant.Lp",
+        "components": [
+          {
+            "name": "entryTs",
+            "type": "uint32",
+            "internalType": "uint32"
+          },
+          {
+            "name": "reign",
+            "type": "uint32",
+            "internalType": "uint32"
+          },
+          {
+            "name": "lF",
+            "type": "uint128",
+            "internalType": "uint128"
+          },
+          {
+            "name": "snapFee",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "snapLvr",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "snapLsec",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "snapCost",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "phiFeeSnapX128",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "lvrGlobalSnapX128",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "vaultFeesAcc",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "vaultLvrAcc",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "vaultLsecAcc",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "rebalanceCostAcc",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "benchmarkFeesAcc",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "benchmarkLvrAcc",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "hwmCarry",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "x0Dep",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "y0Dep",
+            "type": "uint256",
+            "internalType": "uint256"
+          }
+        ]
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "hook",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "contract ColosseoHook"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "id",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "bytes32",
+        "internalType": "PoolId"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "onDeposit",
+    "inputs": [
+      {
+        "name": "lp",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "x0",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "y0",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "s",
+        "type": "uint160",
+        "internalType": "uint160"
+      },
+      {
+        "name": "shOld",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "lF",
+        "type": "uint128",
+        "internalType": "uint128"
+      }
+    ],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "onEmergencyWithdraw",
+    "inputs": [
+      {
+        "name": "lp",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "shares",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "sharesBefore",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "sqrtPriceHat",
+        "type": "uint160",
+        "internalType": "uint160"
+      },
+      {
+        "name": "valueAtHat",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "sqrtPriceLive",
+        "type": "uint160",
+        "internalType": "uint160"
+      },
+      {
+        "name": "valueAtLive",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "fee",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "excess",
+        "type": "int256",
+        "internalType": "int256"
+      },
+      {
+        "name": "hodlPnl",
+        "type": "int256",
+        "internalType": "int256"
+      },
+      {
+        "name": "cuts",
+        "type": "tuple[]",
+        "internalType": "struct Accountant.Cut[]",
+        "components": [
+          {
+            "name": "curator",
+            "type": "address",
+            "internalType": "address"
+          },
+          {
+            "name": "amount",
+            "type": "uint256",
+            "internalType": "uint256"
+          }
+        ]
+      }
+    ],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "onWithdraw",
+    "inputs": [
+      {
+        "name": "lp",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "shares",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "sharesBefore",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "sqrtPriceHat",
+        "type": "uint160",
+        "internalType": "uint160"
+      },
+      {
+        "name": "valueAtHat",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "fee",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "excess",
+        "type": "int256",
+        "internalType": "int256"
+      },
+      {
+        "name": "hodlPnl",
+        "type": "int256",
+        "internalType": "int256"
+      },
+      {
+        "name": "cuts",
+        "type": "tuple[]",
+        "internalType": "struct Accountant.Cut[]",
+        "components": [
+          {
+            "name": "curator",
+            "type": "address",
+            "internalType": "address"
+          },
+          {
+            "name": "amount",
+            "type": "uint256",
+            "internalType": "uint256"
+          }
+        ]
+      }
+    ],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "pendingNet",
+    "inputs": [
+      {
+        "name": "lp",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "netVault",
+        "type": "int256",
+        "internalType": "int256"
+      },
+      {
+        "name": "netBenchmark",
+        "type": "int256",
+        "internalType": "int256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "pendingPnlSinceEntry",
+    "inputs": [
+      {
+        "name": "lp",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "t",
+        "type": "tuple",
+        "internalType": "struct Accountant.PnlSinceEntry",
+        "components": [
+          {
+            "name": "vaultFees",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "vaultLvr",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "rebalanceCost",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "benchmarkFees",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "benchmarkLvr",
+            "type": "uint256",
+            "internalType": "uint256"
+          }
+        ]
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "perfBps",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint16",
+        "internalType": "uint16"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "poolManager",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "contract IPoolManager"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "previewExitFee",
+    "inputs": [
+      {
+        "name": "lp",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "shares",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "fee",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "excess",
+        "type": "int256",
+        "internalType": "int256"
+      },
+      {
+        "name": "h",
+        "type": "int256",
+        "internalType": "int256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "reignCount",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "reigns",
+    "inputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "curator",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "ts",
+        "type": "uint32",
+        "internalType": "uint32"
+      },
+      {
+        "name": "idxFee",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "idxLvr",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "idxCost",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "phiFee",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "lvrGlobal",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "vault",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "contract IVaultState"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "error",
+    "name": "NotVault",
+    "inputs": []
+  }
+] as const;
+
 export const scorerAbi = [
   {
     "type": "constructor",

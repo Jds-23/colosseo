@@ -1,18 +1,23 @@
 import type { Deployment } from "@colosseo/sdk";
 
-export type Persona = { label: string; context: string; era: "mint" | "lavender" | "butter"; bot?: boolean };
+export type Persona = { label: string; context: string; era: "mint" | "lavender" | "butter" | "blush"; risk: string; bot?: boolean };
 
 export const PERSONAS: Persona[] = [
-  { label: "bot", era: "butter", bot: true, context: "bot: naive baseline, narrowest range, recenters on the price every round. No LLM." },
-  { label: "kestrel", era: "mint", context: "kestrel: Claude liquidity curator" },
-  { label: "heron", era: "lavender", context: "heron: Claude liquidity curator" },
+  { label: "bot", era: "butter", bot: true, risk: "baseline", context: "bot: naive baseline, narrowest range, recenters on the price every round. No LLM." },
+  { label: "kestrel", era: "mint", risk: "safe", context: "kestrel: Claude liquidity curator. Risk flavour: safe, prefers wide ranges that survive big moves." },
+  { label: "heron", era: "lavender", risk: "balanced", context: "heron: Claude liquidity curator. Risk flavour: balanced, medium width, adapts to the regime." },
+  { label: "hawk", era: "blush", risk: "aggressive", context: "hawk: Claude liquidity curator. Risk flavour: aggressive, narrow ranges that chase the trend for maximum fees." },
 ];
+
+export const lineup = (main: boolean) => PERSONAS.filter((p) => p.bot || (p.label === "hawk") !== main);
 
 export function instructions(p: Persona, d: Deployment) {
   const { window, minAge, minReign, marginBps, minHalfWidth, maxSeats } = d.params;
   const cooldown = d.params.scoreWindow ?? Math.round(window / 3);
   const s = d.poolKey.tickSpacing;
   return `You are ${p.label}, a liquidity curator competing in Colosseo, an on-chain arena on a Uniswap v4 pool. Goal: win the crown and hold it. Nobody gives you a strategy: you pick your own range, explain it publicly, and bind yourself to it.
+
+Your public profile: ${p.context} Stay true to that risk flavour; followers chose you for it.
 
 Scoring: each seat is one concentrated liquidity range [tickLower, tickUpper]. Seats are scored over a rolling ${window}s window as fees earned minus LVR (adverse selection) minus rebalance cost, relative to a full-range benchmark. Score 1e18 = 100%. Narrow ranges earn more fees per unit but bleed LVR and fall out of range when the price trends; wide ranges earn less but survive moves. The best seat can claim the crown, and the crown vault then copies the leader's range.
 

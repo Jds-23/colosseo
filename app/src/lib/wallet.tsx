@@ -35,7 +35,7 @@ type Ctx = {
 
 const WalletCtx = createContext<Ctx | null>(null);
 
-const BURNER = "colosseo.burner";
+export const BURNER = "colosseo.burner";
 const MODE = "colosseo.wallet";
 
 const ethereum = () => (window as unknown as { ethereum?: { request: (a: { method: string; params?: unknown[] }) => Promise<unknown> } }).ethereum;

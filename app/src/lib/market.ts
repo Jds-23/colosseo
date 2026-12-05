@@ -1,7 +1,7 @@
-import { MAX_PRICE_LIMIT, MIN_PRICE_LIMIT, alignCalls, approveCalls, colosseoHookAbi, createAdmin, mintCalls, mockErc20Abi, noiseCalls, pokeCalls, scorerAbi, seatAbi, slot, stateViewAbi, swapCall, type Call } from "@colosseo/sdk";
+import { MAX_PRICE_LIMIT, MIN_PRICE_LIMIT, alignCalls, approveCalls, colosseoHookAbi, createAdmin, mintCalls, mockErc20Abi, noiseCalls, pokeCalls, scorerAbi, seatAbi, slot, stateViewAbi, swapCall, type Call, type Deployment } from "@colosseo/sdk";
 import { formatEther, parseEther, type Address } from "viem";
 import { cheats, createSmartAccountClient, storedKey, type SmartAccountClient } from "./aa";
-import { adminUrl, deployment as d, publicClient } from "./env";
+import { adminUrl, deployment, publicClient } from "./env";
 import { executeUserOp, type UserOpState } from "./userOp";
 
 export const NOISE = parseEther("60");
@@ -9,14 +9,14 @@ const MINT = parseEther("1000000");
 const Q128 = 2n ** 128n;
 const WAD = 10n ** 18n;
 
-export const admin = adminUrl && cheats && d ? createAdmin(adminUrl, d) : null;
+export const admin = adminUrl && cheats && deployment ? createAdmin(adminUrl, deployment) : null;
 
 let market: Promise<SmartAccountClient> | null = null;
 export const marketClient = () => (market ??= createSmartAccountClient(storedKey("colosseo.market")));
 
-async function topUp(me: Address): Promise<Call[]> {
-  const bal = await publicClient.readContract({ address: d!.tokens.currency0, abi: mockErc20Abi, functionName: "balanceOf", args: [me] });
-  return bal < NOISE * 20n ? mintCalls(d!, me, MINT) : [];
+async function topUp(d: Deployment, me: Address): Promise<Call[]> {
+  const bal = await publicClient.readContract({ address: d.tokens.currency0, abi: mockErc20Abi, functionName: "balanceOf", args: [me] });
+  return bal < NOISE * 20n ? mintCalls(d, me, MINT) : [];
 }
 
 export type Regime = { name: string; chop: bigint; trend: bigint; align: boolean };
@@ -46,21 +46,23 @@ export function regimeFor(round: number) {
   return schedule[round - 1];
 }
 
-function regimeCalls(r: Regime): Call[] {
-  const calls = r.chop ? noiseCalls(d!, r.chop) : approveCalls(d!, d!.poolSwapTest);
-  if (r.trend > 0n) calls.push(swapCall(d!, false, -r.trend, MAX_PRICE_LIMIT));
-  if (r.trend < 0n) calls.push(swapCall(d!, true, r.trend, MIN_PRICE_LIMIT));
+function regimeCalls(d: Deployment, r: Regime): Call[] {
+  const calls = r.chop ? noiseCalls(d, r.chop) : approveCalls(d, d.poolSwapTest);
+  if (r.trend > 0n) calls.push(swapCall(d, false, -r.trend, MAX_PRICE_LIMIT));
+  if (r.trend < 0n) calls.push(swapCall(d, true, r.trend, MIN_PRICE_LIMIT));
   return calls;
 }
 
 export type SeatRound = { seat: Address; inRange: boolean; edgeBps: number; lvrBps: number };
 export type MarketRound = { round: number; regime: string; tickStart: number; tickEnd: number; swaps: number; volume: number; seats: SeatRound[] };
 
-export const history: MarketRound[] = [];
+const histories: Record<string, MarketRound[]> = {};
+export const historyOf = (d: Deployment) => (histories[d.poolId] ??= []);
+export const history: MarketRound[] = deployment ? historyOf(deployment) : [];
 
-const tick = async () => (await publicClient.readContract({ address: d!.sepolia.uniswap.stateView, abi: stateViewAbi, functionName: "getSlot0", args: [d!.poolId] }))[1];
+const tick = async (d: Deployment) => (await publicClient.readContract({ address: d.sepolia.uniswap.stateView, abi: stateViewAbi, functionName: "getSlot0", args: [d.poolId] }))[1];
 
-async function snap(seats: Address[]) {
+async function snap(d: Deployment, seats: Address[]) {
   return Promise.all(
     seats.map(async (seat) => {
       const [lo, hi, l, value, book] = await Promise.all([
@@ -68,9 +70,9 @@ async function snap(seats: Address[]) {
         publicClient.readContract({ address: seat, abi: seatAbi, functionName: "tickUpper" }),
         publicClient.readContract({ address: seat, abi: seatAbi, functionName: "liquidity" }),
         publicClient.readContract({ address: seat, abi: seatAbi, functionName: "totalValue" }),
-        publicClient.readContract({ address: d!.scorer, abi: scorerAbi, functionName: "books", args: [seat] }),
+        publicClient.readContract({ address: d.scorer, abi: scorerAbi, functionName: "books", args: [seat] }),
       ]);
-      const [lvr] = await publicClient.readContract({ address: d!.hook, abi: colosseoHookAbi, functionName: "lvrGrowthInside", args: [d!.poolId, lo, hi] });
+      const [lvr] = await publicClient.readContract({ address: d.hook, abi: colosseoHookAbi, functionName: "lvrGrowthInside", args: [d.poolId, lo, hi] });
       return { seat, lo, hi, l, value, i: book[0], lvr };
     }),
   );
@@ -80,14 +82,14 @@ const bps = (x: bigint, value: bigint) => (value ? Number((x * 1_000_000n) / val
 
 export type MarketOp = { label: string; calls: number; userOpHash: `0x${string}`; txHash: `0x${string}` };
 
-export async function pokeSeats(seats: Address[]) {
-  if (seats.length) await executeUserOp(await marketClient(), pokeCalls(d!, seats));
+export async function pokeSeats(seats: Address[], d: Deployment = deployment!) {
+  if (seats.length) await executeUserOp(await marketClient(), pokeCalls(d, seats));
 }
 
-export async function whilePoking<T>(seats: Address[], work: Promise<T>): Promise<T> {
+export async function whilePoking<T>(seats: Address[], work: Promise<T>, d: Deployment = deployment!): Promise<T> {
   let inflight: Promise<void> | null = null;
   const t = setInterval(() => {
-    inflight ??= pokeSeats(seats)
+    inflight ??= pokeSeats(seats, d)
       .catch(() => {})
       .finally(() => (inflight = null));
   }, 60_000);
@@ -99,7 +101,8 @@ export async function whilePoking<T>(seats: Address[], work: Promise<T>): Promis
   }
 }
 
-export async function marketRound(o: { rounds: number; align: boolean; seats: Address[]; regime?: Regime; round?: number; onState?: (s: UserOpState) => void }) {
+export async function marketRound(o: { d?: Deployment; rounds: number; align: boolean; seats: Address[]; regime?: Regime; round?: number; onState?: (s: UserOpState) => void }) {
+  const d = o.d ?? deployment!;
   const client = await marketClient();
   const ops: MarketOp[] = [];
   const run = async (label: string, calls: Call[]) => {
@@ -108,21 +111,22 @@ export async function marketRound(o: { rounds: number; align: boolean; seats: Ad
     ops.push({ label, calls: calls.length, userOpHash, txHash: receipt.transactionHash });
   };
   const r = o.regime;
-  const [tickStart, before] = await Promise.all([tick(), r ? snap(o.seats) : []]);
-  const step = admin ? (await slot(publicClient, d!)) / BigInt(Math.max(o.rounds, 1)) : 0n;
+  const [tickStart, before] = await Promise.all([tick(d), r ? snap(d, o.seats) : []]);
+  const step = admin ? (await slot(publicClient, d)) / BigInt(Math.max(o.rounds, 1)) : 0n;
   let swaps = 0;
   let volume = 0n;
   for (let i = 0; i < o.rounds; i++) {
     if (admin) await admin.timeSkip(step);
-    const calls = r ? regimeCalls(r) : noiseCalls(d!, NOISE);
+    const calls = r ? regimeCalls(d, r) : noiseCalls(d, NOISE);
     swaps += r ? (r.chop ? 2 : 0) + (r.trend ? 1 : 0) : 2;
     volume += r ? r.chop * 2n + (r.trend < 0n ? -r.trend : r.trend) : NOISE * 2n;
-    await run(r ? "Market swaps" : "Swap noise", [...(i === 0 ? await topUp(client.account.address) : []), ...calls]);
+    await run(r ? "Market swaps" : "Swap noise", [...(i === 0 ? await topUp(d, client.account.address) : []), ...calls]);
   }
   const align = r ? r.align && o.align : o.align;
-  await run(align ? "Align + poke" : "Poke seats", [...(align ? await alignCalls(publicClient, d!) : []), ...pokeCalls(d!, o.seats)]);
+  await run(align ? "Align + poke" : "Poke seats", [...(align ? await alignCalls(publicClient, d) : []), ...pokeCalls(d, o.seats)]);
   if (r) {
-    const [tickEnd, after] = await Promise.all([tick(), snap(o.seats)]);
+    const history = historyOf(d);
+    const [tickEnd, after] = await Promise.all([tick(d), snap(d, o.seats)]);
     history.push({
       round: o.round ?? history.length + 1,
       regime: r.name,

@@ -22,7 +22,7 @@ import {
 import { BaseError, ContractFunctionRevertedError, zeroAddress, type Address, type Hash, type Hex, type PublicClient } from "viem";
 import type { SmartAccountClient } from "../lib/aa";
 import { errText } from "../lib/format";
-import { REGIMES, history } from "../lib/market";
+import { REGIMES, historyOf } from "../lib/market";
 import { executeUserOp, revertReason } from "../lib/userOp";
 import type { ToolDef } from "./runtime";
 
@@ -156,7 +156,7 @@ export function makeCallTool(ctx: ToolCtx) {
   const tools: Record<string, (input: any) => Promise<unknown>> = {
     arena_status: async () => {
       const s = await arenaStatus(client, d);
-      return { clock: s.clock, tick: s.pool.tick, leader: s.leader, leaderSeat: s.leaderSeat, reignStart: s.reignStart, params: s.params, crownVault: s.crownVault, crown: s.crown?.name };
+      return { clock: s.clock, tick: s.pool.tick, tickSpacing: d.poolKey.tickSpacing, leader: s.leader, leaderSeat: s.leaderSeat, reignStart: s.reignStart, params: s.params, crownVault: s.crownVault, crown: s.crown?.name };
     },
     leaderboard: async () =>
       (await leaderboard(client, d)).map((r) => ({
@@ -187,11 +187,11 @@ export function makeCallTool(ctx: ToolCtx) {
           scoreOk: r.scoreOk,
           isLeader: r.isLeader,
           reigns: r.reigns,
-          recent: history.slice(-5).flatMap((h) => h.seats.filter((s) => s.seat === r.seat).map(({ inRange, edgeBps, lvrBps }) => ({ round: h.round, inRange, edgeBps, lvrBps }))),
+          recent: historyOf(d).slice(-5).flatMap((h) => h.seats.filter((s) => s.seat === r.seat).map(({ inRange, edgeBps, lvrBps }) => ({ round: h.round, inRange, edgeBps, lvrBps }))),
         })),
     market_history: async () => {
       const n = await names();
-      return history.map(({ regime: _, seats, ...h }) => ({
+      return historyOf(d).map(({ regime: _, seats, ...h }) => ({
         ...h,
         move: h.tickEnd - h.tickStart,
         seats: seats.map(({ seat, ...s }) => ({ name: n[seat.toLowerCase()] ?? seat, ...s })),

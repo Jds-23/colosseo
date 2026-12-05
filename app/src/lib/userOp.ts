@@ -1,6 +1,7 @@
 import { arenaAbi, arenaFactoryAbi, confirm, crownVaultAbi, seatAbi, type Call } from "@colosseo/sdk";
 import { decodeErrorResult, zeroAddress, type Hex, type TransactionReceipt } from "viem";
 import type { SmartAccountClient } from "./aa";
+import type { SessionClient } from "./session";
 import { errText } from "./format";
 import type { Signer } from "./wallet";
 
@@ -15,19 +16,20 @@ const MAX_RETRIES = 3;
 const RETRY_MS = 3000;
 const MIN_CALL_GAS = 3_000_000n;
 const MAX_CALL_GAS = 14_000_000n;
+const MAX_OP_GAS = 16_000_000n;
 
-const callGas = (estimate: bigint) => {
-  const g = estimate * 2n;
-  if (g < MIN_CALL_GAS) return MIN_CALL_GAS;
-  if (g > MAX_CALL_GAS) return estimate > MAX_CALL_GAS ? estimate : MAX_CALL_GAS;
+const callGas = (estimate: bigint, room: bigint) => {
+  const max = room < MAX_CALL_GAS ? room : MAX_CALL_GAS;
+  const g = estimate * 2n < MIN_CALL_GAS ? MIN_CALL_GAS : estimate * 2n;
+  if (g > max) return estimate > max ? estimate : max;
   return g;
 };
 const RETRYABLE = ["Invalid Smart Account nonce", "Paymaster contract has not been deployed", "simulateValidation", "took too long", "timed out"];
 const errorsAbi = [...arenaAbi, ...seatAbi, ...crownVaultAbi, ...arenaFactoryAbi].filter((x) => x.type === "error");
 
 const retryable = (e: unknown) => {
-  const t = `${(e as Error)?.message ?? ""} ${(e as { details?: string })?.details ?? ""} ${String(e)}`;
-  return RETRYABLE.some((m) => t.includes(m));
+  const t = `${(e as Error)?.message ?? ""} ${(e as { details?: string })?.details ?? ""} ${String(e)}`.toLowerCase();
+  return RETRYABLE.some((m) => t.includes(m.toLowerCase()));
 };
 
 export function revertReason(data?: Hex | string) {
@@ -50,7 +52,7 @@ export class UserOpError extends Error {
   }
 }
 
-export async function executeUserOp(client: SmartAccountClient, calls: Call[], onState: (s: UserOpState) => void = () => {}) {
+export async function executeUserOp(client: SmartAccountClient | SessionClient, calls: Call[], onState: (s: UserOpState) => void = () => {}) {
   let userOpHash: Hex | undefined;
   for (let attempt = 1; ; attempt++) {
     try {
@@ -59,7 +61,10 @@ export async function executeUserOp(client: SmartAccountClient, calls: Call[], o
       const gas = await client.estimateUserOperationGas({ callData });
       userOpHash = await client.sendUserOperation({
         callData,
-        callGasLimit: callGas(gas.callGasLimit),
+        callGasLimit: callGas(
+          gas.callGasLimit,
+          MAX_OP_GAS - ((gas.verificationGasLimit + gas.preVerificationGas + (gas.paymasterVerificationGasLimit ?? 0n) + (gas.paymasterPostOpGasLimit ?? 0n)) * 5n) / 4n,
+        ),
         verificationGasLimit: gas.verificationGasLimit,
         preVerificationGas: gas.preVerificationGas,
       });
