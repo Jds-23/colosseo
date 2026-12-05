@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createConcierge } from "../agents/concierge";
+import { manager, type ThreadItem } from "../agents/manager";
+import { PERSONAS } from "../agents/personas";
 import { createProposalBus, type ChatItem, type ProposalState } from "../agents/proposal";
 import { claudeError, type AgentEvent } from "../agents/runtime";
 import { deployment, publicClient } from "../lib/env";
@@ -9,6 +11,7 @@ import { ConfirmCard } from "./ConfirmCard";
 import "../styles/chat.css";
 
 type Concierge = Awaited<ReturnType<typeof createConcierge>>;
+type Ask = { kind: "ask"; agent: string; question: string; items: ThreadItem[]; done: boolean };
 
 const KICKOFF = "The user just opened the app. Greet them and check their wallet.";
 const STARTERS = ["Fund my wallet", "I want to invest", "Show my portfolio", "Rebalance to lower risk"];
@@ -47,6 +50,53 @@ function ToolChip({ item, running }: { item: Extract<ChatItem, { kind: "tool" }>
           <pre>{item.name === "exec" ? String((item.input as { code?: string } | undefined)?.code ?? "") : text(item.input)}</pre>
           {!pending && <pre className="chip__out">{text(item.result)}</pre>}
         </div>
+      )}
+    </div>
+  );
+}
+
+const askOf = (agent: string, question: string) =>
+  ((manager.state().feed as { kind: string }[]).filter((f) => f.kind === "ask") as Ask[])
+    .reverse()
+    .find((a) => a.agent.toLowerCase() === agent.toLowerCase() && a.question.trim() === question.trim());
+
+function StrategyThread({ item, running }: { item: Extract<ChatItem, { kind: "tool" }>; running: boolean }) {
+  const input = (item.input ?? {}) as { agent?: string; pool?: string; question?: string };
+  const r = item.result as { ok?: boolean; agent?: string; pool?: string; answer?: string; error?: string } | undefined;
+  const pending = r === undefined && !item.failed;
+  const [live, setLive] = useState<ThreadItem[]>([]);
+  const agent = String(r?.agent ?? input.agent ?? "strategy");
+  const question = String(input.question ?? "");
+
+  useEffect(() => {
+    if (!pending) return;
+    const pick = () => setLive(askOf(agent, question)?.items ?? []);
+    pick();
+    return manager.subscribe(pick);
+  }, [pending, agent, question]);
+
+  const era = PERSONAS.find((p) => p.label === agent.toLowerCase())?.era ?? "butter";
+  const steps = live.filter((x) => x.kind !== "text");
+  const draft = [...live].reverse().find((x) => x.kind === "text")?.text;
+  return (
+    <div className={`thread${item.failed ? " thread--bad" : ""}`}>
+      <div className="thread__head">
+        <span className={`thread__dot thread__dot--${era}`} />
+        <span className="thread__name">{agent}</span>
+        {(r?.pool ?? input.pool) && <span className="thread__pool">{r?.pool ?? input.pool}</span>}
+      </div>
+      <div className="thread__q">{question}</div>
+      {steps.map((x, i) => (
+        <div key={i} className={`thread__step${x.kind === "error" ? " thread__step--bad" : ""}`}>
+          {x.kind === "tx" && x.tx ? `${x.text || "tx"} ${short(x.tx)}` : clip(x.text, 120)}
+        </div>
+      ))}
+      {pending ? (
+        <div className="thread__answer thread__answer--live">{draft ?? (running ? "thinking…" : "waiting")}</div>
+      ) : item.failed || r?.ok === false ? (
+        <div className="thread__answer thread__answer--bad">{r?.error ?? text(item.result)}</div>
+      ) : (
+        <div className="thread__answer">{r?.answer ?? text(item.result)}</div>
       )}
     </div>
   );
@@ -227,7 +277,8 @@ export function Chat() {
                   {it.text}
                 </div>
               );
-            if (it.kind === "tool") return <ToolChip key={it.id} item={it} running={busy} />;
+            if (it.kind === "tool")
+              return it.name === "ask_strategy" ? <StrategyThread key={it.id} item={it} running={busy} /> : <ToolChip key={it.id} item={it} running={busy} />;
             if (it.kind === "proposal") {
               const p = proposals[it.proposalId] ?? bus.get(it.proposalId);
               return p ? <ConfirmCard key={it.id} p={p} bus={bus} /> : null;

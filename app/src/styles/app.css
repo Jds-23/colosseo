@@ -978,6 +978,15 @@ input:focus-visible {
   min-height: 0;
 }
 
+.home__view {
+  display: flex;
+  flex-direction: column;
+}
+
+.home__view[hidden] {
+  display: none;
+}
+
 .home__rail {
   min-height: 0;
   overflow-y: auto;

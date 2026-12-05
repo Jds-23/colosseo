@@ -32,5 +32,12 @@
   "tokens": {
     "currency0": "0x06da2101021a7dB8858Daed95a122A4C78fFF9cd",
     "currency1": "0x83Bb4FD641B8121E88a5e9F331b33cE45097a10f"
-  }
+  },
+  "pools": [
+    {
+      "label": "eth-usdc-30",
+      "fee": 3000,
+      "tickSpacing": 60
+    }
+  ]
 }

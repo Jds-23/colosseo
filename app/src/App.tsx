@@ -5,6 +5,7 @@ import { Chat } from "./components/Chat";
 import { DemoPanel } from "./components/DemoPanel";
 import { Liquidity } from "./components/Liquidity";
 import { Pitch } from "./components/Pitch";
+import { Pools } from "./components/Pools";
 import { Portfolio } from "./components/Portfolio";
 import { Rivals } from "./components/Rivals";
 import { TxLog } from "./components/TxLog";
@@ -39,6 +40,7 @@ const noArena = (
 
 export function App() {
   const [tab, setTab] = useState<Tab | null>(route);
+  const [hash, setHash] = useState(location.hash);
   const [theme, setTheme] = useState(() => localStorage.getItem("colosseo.theme") ?? "light");
 
   useEffect(() => {
@@ -47,16 +49,19 @@ export function App() {
   }, [theme]);
 
   useEffect(() => {
-    const on = () => setTab(route());
+    const on = () => {
+      setTab(route());
+      setHash(location.hash);
+    };
     window.addEventListener("hashchange", on);
     return () => window.removeEventListener("hashchange", on);
   }, []);
 
   const toggle = <ThemeToggle theme={theme} onToggle={() => setTheme(theme === "light" ? "dark" : "light")} />;
-  return tab ? <Advanced tab={tab} setTab={setTab} toggle={toggle} /> : <Home toggle={toggle} />;
+  return tab ? <Advanced tab={tab} setTab={setTab} toggle={toggle} /> : <Home toggle={toggle} pools={hash === "#pools"} />;
 }
 
-function Home({ toggle }: { toggle: ReactNode }) {
+function Home({ toggle, pools }: { toggle: ReactNode; pools: boolean }) {
   const [open, setOpen] = useState(() => localStorage.getItem("colosseo.rail") !== "closed");
 
   useEffect(() => {
@@ -67,6 +72,14 @@ function Home({ toggle }: { toggle: ReactNode }) {
     <div className="shell rp-story home">
       <header className="top">
         <Brand />
+        <nav className="tabs">
+          <button className={`tab${pools ? "" : " is-on"}`} onClick={() => (location.hash = "")}>
+            Invest
+          </button>
+          <button className={`tab${pools ? " is-on" : ""}`} onClick={() => (location.hash = "pools")}>
+            Pools
+          </button>
+        </nav>
         <div className="home__actions">
           <a className="link-btn" href="#advanced">
             Advanced
@@ -78,7 +91,18 @@ function Home({ toggle }: { toggle: ReactNode }) {
         </div>
       </header>
       <div className={`home__body${open ? "" : " is-closed"}`}>
-        <main className="home__chat">{deployment ? <Chat /> : noArena}</main>
+        <main className="home__chat">
+          {!deployment ? (
+            noArena
+          ) : (
+            <>
+              <div className="home__view" hidden={pools}>
+                <Chat />
+              </div>
+              {pools && <Pools />}
+            </>
+          )}
+        </main>
         {open && (
           <aside className="home__rail">
             <WalletCard />

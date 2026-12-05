@@ -49,8 +49,9 @@ function seed(body: Body) {
 }
 
 function naive(names: string[], out: any): Reply {
-  const tick = Math.round(Number(out.arena_status?.tick ?? 0) / 10) * 10 || 0;
-  const half = Math.ceil(Number(out.arena_status?.params?.minHalfWidth ?? 100) / 10) * 10;
+  const s = Number(out.arena_status?.tickSpacing ?? 10);
+  const tick = Math.round(Number(out.arena_status?.tick ?? 0) / s) * s || 0;
+  const half = Math.ceil(Number(out.arena_status?.params?.minHalfWidth ?? 100) / s) * s;
   if (out.my_seat?.ok !== false || !names.includes("enter_arena")) {
     const lo = Number(find(out.my_seat, "tickLower"));
     const steps: string[] = [];

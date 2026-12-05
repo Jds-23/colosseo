@@ -46,6 +46,7 @@ export type Deployment = {
   poolSwapTest: Address;
   scorer: Address;
   tokens: { currency0: Address; currency1: Address };
+  pools?: { label: string; fee: number; tickSpacing: number }[];
   sepolia: Sepolia;
 };
 

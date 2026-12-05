@@ -172,6 +172,80 @@
   color: var(--ink);
 }
 
+.thread {
+  align-self: stretch;
+  margin-left: var(--space-4);
+  padding: var(--space-1) 0 var(--space-1) var(--space-3);
+  border-left: 2px solid var(--chat-line);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.thread__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font: 400 12px/1.5 var(--chat-mono);
+  color: var(--ink-muted);
+}
+
+.thread__dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--butter-200);
+}
+
+.thread__dot--mint {
+  background: var(--teal-400);
+}
+
+.thread__dot--lavender {
+  background: var(--violet-400);
+}
+
+.thread__dot--butter {
+  background: var(--amber-400);
+}
+
+.thread__dot--blush {
+  background: var(--blush-200);
+}
+
+.thread__name {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.thread__q,
+.thread__step {
+  font: 400 12px/1.5 var(--chat-mono);
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+}
+
+.thread__q::before {
+  content: "› ";
+}
+
+.thread__step--bad,
+.thread__answer--bad,
+.thread--bad .thread__name {
+  color: var(--red-500);
+}
+
+.thread__answer {
+  font-size: 14px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.thread__answer--live {
+  color: var(--ink-muted);
+}
+
 .confirm {
   border: var(--stroke-hair) solid var(--chat-line);
   border-radius: var(--radius-md);

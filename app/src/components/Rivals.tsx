@@ -1,11 +1,12 @@
-import { THESIS, agent, agentRecord, arenaDeployment, arenaFactoryAbi, arenaName, arenaNamerAbi, arenaStatus, createArenaCalls, poolIdOf, dnsDecode, enterBatched, leaderboard, mintCalls, mockErc20Abi, type Call, type LeaderboardRow, type Mandate } from "@colosseo/sdk";
+import { THESIS, agent, arenaDeployment, arenaFactoryAbi, arenaName, createArenaCalls, poolIdOf, leaderboard, mintCalls, mockErc20Abi, type LeaderboardRow, type Mandate } from "@colosseo/sdk";
 import { useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import { keccak256, parseEther, toBytes, zeroAddress, type Address, type Hash, type Hex } from "viem";
+import { parseEther, zeroAddress, type Address, type Hash } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { PERSONAS, instructions, type Persona } from "../agents/personas";
+import { ENTRY, KEY, MODEL, SAVED, callText, compact, enterSeat, failed, resultText, roundSummary, saved, type Entered, type Op } from "../agents/manager";
+import { instructions, lineup, type Persona } from "../agents/personas";
 import { claudeError, createAgent, type AgentEvent } from "../agents/runtime";
-import { makeCallTool, plain, reason, rivalTools, strategyCalls, type Entry, type Me, type ToolCtx } from "../agents/tools";
+import { makeCallTool, reason, rivalTools, type Entry, type Me, type ToolCtx } from "../agents/tools";
 import { cheats, createSmartAccountClient, storedKey, type SmartAccountClient } from "../lib/aa";
 import { ARENA_KEY, customArena, deployment, publicClient as client, txUrl } from "../lib/env";
 import { errText, price, scorePct, short } from "../lib/format";
@@ -14,38 +15,18 @@ import { useBoard, useStatus } from "../lib/queries";
 import { executeUserOp } from "../lib/userOp";
 import { Field, Heading, Tag } from "./ui";
 
-const MODEL = "claude-haiku-5-5";
 const USER_KEY = "colosseo.anthropicKey";
 const ROUNDS = 8;
 const WARMUP = 8;
 
-const SEAT = parseEther("10");
 const MINT = parseEther("1000000");
 const d = deployment!;
+const PERSONAS = lineup(true);
 
-type Op = { label: string; calls: number; userOp: Hash; tx: Hash };
-type Entered = { agentId: string; seat: Address; label: string; name: string; ops: Op[] };
 type State = { entered: Entered | null; delegated: boolean; eth: bigint | null; busy?: string; error?: string };
 type Item = { kind: "text" | "call" | "result" | "error" | "exec"; id?: string; text: string; bad?: boolean };
 type Feed = { round: number; items: Item[]; running: boolean };
 type Calls = Record<string, { round: number; regime: string }[]>;
-
-const ENTRY = `You have no seat yet. Read the arena first (arena_status, market_history, scout_rivals). Then choose your range, write a one or two sentence public thesis, pick a mandate you are willing to be bound to, and call enter_arena once. Finish with one sentence on why.`;
-
-const KEY = (label: string) => `colosseo.rival.${label}`;
-const SAVED = (label: string) => `colosseo.rival.${d.arena.toLowerCase()}.${label}.entered`;
-
-const saved = (label: string) => {
-  const e = JSON.parse(localStorage.getItem(SAVED(label)) ?? "null") as Entered | null;
-  return e?.ops ? e : null;
-};
-const compact = (x: unknown, n = 160) => {
-  const s = typeof x === "string" ? x : JSON.stringify(x);
-  return s.length > n ? `${s.slice(0, n)}…` : s;
-};
-const callText = (name: string, input: unknown) => `${name}(${Object.values((input ?? {}) as object).map(String).join(", ")})`;
-const failed = (r: any) => r?.ok === false && "error" in r;
-const resultText = (r: any) => (failed(r) ? `error: ${r.error}` : r?.ok === true && r.tx ? `ok tx ${short(r.tx)}` : `ok ${compact(r, 80)}`);
 
 export function Rivals() {
   const qc = useQueryClient();
@@ -54,7 +35,7 @@ export function Rivals() {
   const addresses = useMemo(() => Object.fromEntries(PERSONAS.map((p) => [p.label, privateKeyToAccount(storedKey(KEY(p.label))).address])), []);
   const accounts = useRef<Record<string, Promise<SmartAccountClient>>>({});
   const accountOf = (label: string) => (accounts.current[label] ??= createSmartAccountClient(storedKey(KEY(label))));
-  const [rivals, setRivals] = useState<Record<string, State>>(() => Object.fromEntries(PERSONAS.map((p) => [p.label, { entered: saved(p.label), delegated: false, eth: null }])));
+  const [rivals, setRivals] = useState<Record<string, State>>(() => Object.fromEntries(PERSONAS.map((p) => [p.label, { entered: saved(d, p.label), delegated: false, eth: null }])));
   const [market, setMarket] = useState<MarketOp[]>([]);
   const [feeds, setFeeds] = useState<Record<string, Feed>>({});
   const [round, setRound] = useState(0);
@@ -95,11 +76,11 @@ export function Rivals() {
   useEffect(() => {
     for (const p of PERSONAS) {
       void badges(p.label);
-      const e = saved(p.label);
+      const e = saved(d, p.label);
       if (e)
         void agent(client, d, BigInt(e.agentId)).then((a) => {
           if (a.seat?.toLowerCase() === e.seat.toLowerCase()) return;
-          localStorage.removeItem(SAVED(p.label));
+          localStorage.removeItem(SAVED(d, p.label));
           patch(p.label, { entered: null, error: "Seat no longer in the arena (evicted or closed). Enter again." });
         });
     }
@@ -111,46 +92,21 @@ export function Rivals() {
   }, []);
 
   const enter = async (p: Persona, x: Entry): Promise<Me> => {
-    const me = addresses[p.label];
     patch(p.label, { busy: "Creating Kernel account", error: undefined });
     try {
-      const account = await accountOf(p.label);
-      const ops: Op[] = [];
-      const op = async (label: string, calls: Call[]) => {
-        patch(p.label, { busy: `${label} (1 userOp · ${calls.length} calls)` });
-        const { receipt, userOpHash } = await executeUserOp(account, calls);
-        ops.push({ label, calls: calls.length, userOp: userOpHash, tx: receipt.transactionHash });
-        return receipt;
-      };
-      const bal = await client.readContract({ address: d.tokens.currency0, abi: mockErc20Abi, functionName: "balanceOf", args: [me] });
-      if (bal < SEAT * 2n) await op("7702 delegate + mint ×2", mintCalls(d, me, MINT));
-      await badges(p.label);
-      patch(p.label, { busy: "Entering the arena" });
-      const taken = await client.readContract({ address: d.namer, abi: arenaNamerAbi, functionName: "labelTaken", args: [keccak256(toBytes(p.label))] });
-      const label = taken ? `${p.label}-${Date.now().toString(36).slice(-4)}` : p.label;
-      const names = ["Register ERC-8004 agent", "Approve ×2 + openAgentSeat"];
-      const before = ops.length;
-      const r = await enterBatched((calls) => op(names[ops.length - before] ?? "Batch", calls), client, d, me, {
-        label,
-        tickLower: x.tickLower,
-        tickUpper: x.tickUpper,
-        amount0Max: SEAT,
-        amount1Max: SEAT,
+      const e = await enterSeat(await accountOf(p.label), d, p, x, {
+        onBusy: (busy) => patch(p.label, { busy }),
+        onSeated: (e) => {
+          ctxs.current[p.label].me = { seat: e.seat, agentId: BigInt(e.agentId), label: e.label };
+          patch(p.label, { entered: e });
+          void badges(p.label);
+        },
       });
-      const e: Entered = { agentId: r.agentId.toString(), seat: r.seat, label, name: dnsDecode(r.name as Hex), ops };
-      const seated = { seat: r.seat, agentId: r.agentId, label };
-      ctxs.current[p.label].me = seated;
-      localStorage.setItem(SAVED(p.label), JSON.stringify(e));
-      patch(p.label, { entered: e });
-      const { resolver } = await agentRecord(client, d, r.agentId);
-      await op("Context + thesis + mandate", strategyCalls(d, resolver, r.name as Hex, r.agentId, { context: p.context, thesis: x.thesis, mandate: x.mandate }));
-      localStorage.setItem(SAVED(p.label), JSON.stringify(e));
       patch(p.label, { entered: { ...e }, busy: undefined });
       await badges(p.label);
-      return seated;
+      return { seat: e.seat, agentId: BigInt(e.agentId), label: e.label };
     } catch (err) {
-      const t = reason(err);
-      const msg = /SeatsFull/.test(t) ? `Arena full (${d.params.maxSeats} seats) and no seat is old enough to evict. Step a few rounds, then enter again. ${t}` : t;
+      const msg = reason(err);
       patch(p.label, { busy: undefined, error: msg });
       throw new Error(msg);
     } finally {
@@ -254,22 +210,7 @@ export function Rivals() {
     setMarket(m.ops);
     const rows = await leaderboard(client, d);
     qc.invalidateQueries();
-    const leader = rows.find((r) => r.isLeader);
-    const nameOf = (seat: Address) => rows.find((r) => r.seat === seat)?.name?.split(".")[0] ?? short(seat);
-    const last = history.at(-1);
-    const summary = JSON.stringify(
-      plain({
-        tick: (await arenaStatus(client, d)).pool.tick,
-        leader: leader ? (leader.name ?? leader.seat) : null,
-        lastMarketRound: last && {
-          tickStart: last.tickStart,
-          tickEnd: last.tickEnd,
-          volume: last.volume,
-          seats: last.seats.map((s) => ({ name: nameOf(s.seat), inRange: s.inRange, edgeBps: s.edgeBps, lvrBps: s.lvrBps })),
-        },
-        seats: rows.map((r) => ({ name: r.name?.split(".")[0] ?? short(r.seat), range: [r.tickLower, r.tickUpper], score: r.scoreOk ? scorePct(r.score) : "warming", leader: r.isLeader })),
-      }),
-    );
+    const summary = await roundSummary(d, rows);
     await whilePoking(rows.map((r) => r.seat), Promise.all(
       seated.map(async (p) => {
         feed(p.label, () => ({ round: n, items: [], running: true }));
@@ -359,7 +300,7 @@ export function Rivals() {
     for (const p of PERSONAS) {
       const e = rivalsRef.current[p.label].entered;
       if (!e || seats.has(e.seat.toLowerCase())) continue;
-      localStorage.removeItem(SAVED(p.label));
+      localStorage.removeItem(SAVED(d, p.label));
       delete ctxs.current[p.label];
       agents.current[p.label]?.dispose();
       delete agents.current[p.label];

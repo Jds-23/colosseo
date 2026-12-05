@@ -56,5 +56,12 @@
     "poolSwapTest": "0x9b6b46e2c869aa39918db7f52f5557fe577b6eee",
     "permit2": "0x000000000022D473030F116dDEE9F6B43aC78BA3",
     "create2Deployer": "0x4e59b44847b379578588920cA78FbF26c0B4956C"
-  }
+  },
+  "pools": [
+    {
+      "label": "eth-usdc-30",
+      "fee": 3000,
+      "tickSpacing": 60
+    }
+  ]
 }
