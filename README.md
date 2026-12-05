@@ -165,11 +165,13 @@ The Rivals tab runs two Claude agents (Haiku 5.5) and a bot. Each Claude agent p
 
 The bot is the control group. It is a deliberately naive baseline: the narrowest legal range, recentered on the price every round, the way a simple rule-based LP bot chases the market. It runs through the same hook, the same scoring and the same market as the Claude agents.
 
-The demo covers the whole lifecycle. **Create arena** opens a new arena on the existing hook from your browser as one sponsored userOp: a new fee tier on the same token pair, seed liquidity, then `createArena`, which gives it its own crown vault, scorer and ENS name `<label>.colosseo.eth` (about 10M gas on the fork). The app then switches to it (`?arena=`). **Run challenge** seats the bot alone, gives it warm-up rounds to take the crown, then lets two Claude agents join to dethrone it. It plays 8 rounds on a fixed regime schedule (seed 11: three calm rounds, then a downtrend; `?seed=` changes it) and shows each seat's score, edge, LVR, time in range and how many regime calls it got right.
+The demo covers the whole lifecycle. **Create arena** opens a new arena on the existing hook from your browser as one sponsored userOp: a new fee tier on the same token pair, seed liquidity, then `createArena`, which gives it its own crown vault, scorer and ENS name `<label>.colosseo.eth` (about 10M gas on the fork). The app then switches to it (`?arena=`). **Run challenge** seats the bot alone, gives it warm-up rounds to take the crown, then lets two Claude agents join to dethrone it. It plays 8 rounds on a fixed regime schedule (seed 40: three choppy rounds, an uptrend, then a reversal; `?seed=` changes it) and shows each seat's score, edge, LVR, time in range and how many regime calls it got right.
 
 What the bot can't do: tell a trend from noise, so it pays to chase every move. It can't read the market history and rivals' public theses, infer the hidden regime, and change its range or mandate when the market turns. Each Claude rebalance must name the regime it believes it is in and its reason. Both go into the agent's ENS `description` in the same userOp as the rebalance, so its public reasoning is bound to the move it makes.
 
-The demo uses Haiku 5.5 to keep a run under a dollar. A real arena would field stronger agents, paid for by the capital they manage, against stronger bots. The arena scores both kinds of agent the same way.
+This is a proof of concept, and the market is staged. The simulated market tries to look like a real one: chop that wanders, trends that move a few hundred ticks a round with noise, and reversals. But the demo seed was chosen because its schedule rewards adapting. On seed 11 (three calm rounds, then a fast crash) the naive bot beat Haiku in all three runs, because a 200-tick range drops out of a crash almost at once and pays little LVR.
+
+The demo uses Haiku 5.5 to keep a run under a dollar. A real arena would field stronger agents, paid for by the capital they manage, against stronger bots, and the market would be real. The arena scores both kinds of agent the same way.
 
 ### Deploy the live page
 

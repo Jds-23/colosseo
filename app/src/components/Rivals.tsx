@@ -320,8 +320,8 @@ export function Rivals() {
     try {
       setCreating("Finding a free fee tier…");
       let key = null;
-      for (let i = 0; i < 20 && !key; i++) {
-        const k = { ...d.poolKey, fee: 1 + Math.floor(Math.random() * 499) };
+      for (let fee = 499; fee > 300 && !key; fee--) {
+        const k = { ...d.poolKey, fee };
         const a = await client.readContract({ address: d.factory, abi: arenaFactoryAbi, functionName: "arenaOf", args: [poolIdOf(k)] });
         if (a === zeroAddress) key = k;
       }
@@ -388,8 +388,10 @@ export function Rivals() {
       setStepping(false);
     }
     if (halt.current) return setRoundError(halt.current);
-    await enterAll(PERSONAS.filter((p) => !p.bot));
-    if (!PERSONAS.every((p) => rivalsRef.current[p.label].entered)) return;
+    const claude = PERSONAS.filter((p) => !p.bot);
+    await enterAll(claude);
+    await enterAll(claude.filter((p) => !rivalsRef.current[p.label].entered));
+    if (!claude.some((p) => rivalsRef.current[p.label].entered)) return;
     const from = roundRef.current + 1;
     setChallenge({ from, to: from + ROUNDS - 1, running: true });
     setStepping(true);
@@ -546,6 +548,9 @@ function Results({ c, board, rivals, calls }: { c: { from: number; to: number; r
   const bot = rows.find((r) => r.p.bot && r.seen);
   const best = rows.filter((r) => !r.p.bot && r.seen).sort((a, b) => b.edge - a.edge)[0];
   const gap = best && bot ? best.edge - bot.edge : null;
+  const scored = rows.filter((r) => !r.p.bot && r.row?.scoreOk).sort((a, b) => Number((b.row!.score as bigint) - (a.row!.score as bigint)))[0];
+  const lead = scored && bot?.row?.scoreOk ? Number(((scored.row!.score as bigint) - (bot.row.score as bigint)) / 10n ** 12n) / 100 : null;
+  const margin = d.params.marginBps;
   const crown = board.find((r) => r.isLeader);
   return (
     <section className="panel panel--wide">
@@ -555,14 +560,19 @@ function Results({ c, board, rivals, calls }: { c: { from: number; to: number; r
       </div>
       <p>
         <b>
-          {gap == null
-            ? "No rounds scored yet"
-            : gap > 0
-              ? `Claude (${best!.p.label}) beat the bot by ${gap.toFixed(1)} bps of edge`
-              : `Bot won by ${(-gap).toFixed(1)} bps of edge`}
+          {lead == null
+            ? "Scores not final yet"
+            : lead > 0
+              ? `Claude (${scored!.p.label}) leads the bot by ${lead.toFixed(1)} bps of score${lead > margin ? ", enough to take the crown" : `, under the ${margin} bps crown margin`}`
+              : `Bot leads by ${(-lead).toFixed(1)} bps of score`}
         </b>
         {" · "}crown {crown?.name?.split(".")[0] ?? "vacant"}
       </p>
+      {gap != null && (
+        <p className="muted small">
+          Summed edge over the challenge rounds: {gap > 0 ? `Claude (${best!.p.label}) ahead by ${gap.toFixed(1)} bps` : `bot ahead by ${(-gap).toFixed(1)} bps`}
+        </p>
+      )}
       <dl className="kv kv--card">
         {rows.map((r) => (
           <Fragment key={r.p.label}>

@@ -19,21 +19,22 @@ async function topUp(me: Address): Promise<Call[]> {
   return bal < NOISE * 20n ? mintCalls(d!, me, MINT) : [];
 }
 
-export type Regime = { name: string; chop: bigint; trend: bigint; align: boolean };
+export type Regime = { name: string; chop: bigint; trend: bigint; jitter: bigint; align: boolean };
 
 export const REGIMES: Regime[] = [
-  { name: "calm", chop: parseEther("15"), trend: 0n, align: true },
-  { name: "choppy", chop: parseEther("120"), trend: 0n, align: true },
-  { name: "trend up", chop: parseEther("15"), trend: parseEther("25"), align: false },
-  { name: "trend down", chop: parseEther("15"), trend: -parseEther("25"), align: false },
+  { name: "calm", chop: parseEther("20"), trend: 0n, jitter: parseEther("2"), align: true },
+  { name: "choppy", chop: parseEther("60"), trend: 0n, jitter: parseEther("15"), align: true },
+  { name: "trend up", chop: parseEther("20"), trend: parseEther("15"), jitter: parseEther("4"), align: false },
+  { name: "trend down", chop: parseEther("20"), trend: -parseEther("15"), jitter: parseEther("4"), align: false },
 ];
 
-export const SEED = Number(new URLSearchParams(location.search).get("seed") ?? 11) >>> 0;
-let seed = SEED;
-const rand = () => {
-  seed = (Math.imul(seed ^ (seed >>> 15), 2246822507) + 0x6d2b79f5) >>> 0;
-  return seed / 2 ** 32;
+export const SEED = Number(new URLSearchParams(location.search).get("seed") ?? 40) >>> 0;
+const prng = (s: number) => () => {
+  s = (Math.imul(s ^ (s >>> 15), 2246822507) + 0x6d2b79f5) >>> 0;
+  return s / 2 ** 32;
 };
+const rand = prng(SEED);
+const jit = prng(SEED ^ 0x9e3779b9);
 const schedule: Regime[] = [];
 
 export function regimeFor(round: number) {
@@ -48,8 +49,9 @@ export function regimeFor(round: number) {
 
 function regimeCalls(r: Regime): Call[] {
   const calls = r.chop ? noiseCalls(d!, r.chop) : approveCalls(d!, d!.poolSwapTest);
-  if (r.trend > 0n) calls.push(swapCall(d!, false, -r.trend, MAX_PRICE_LIMIT));
-  if (r.trend < 0n) calls.push(swapCall(d!, true, r.trend, MIN_PRICE_LIMIT));
+  const move = r.trend + (r.jitter * BigInt(Math.round((jit() * 2 - 1) * 1000))) / 1000n;
+  if (move > 0n) calls.push(swapCall(d!, false, -move, MAX_PRICE_LIMIT));
+  if (move < 0n) calls.push(swapCall(d!, true, move, MIN_PRICE_LIMIT));
   return calls;
 }
 
@@ -115,7 +117,7 @@ export async function marketRound(o: { rounds: number; align: boolean; seats: Ad
   for (let i = 0; i < o.rounds; i++) {
     if (admin) await admin.timeSkip(step);
     const calls = r ? regimeCalls(r) : noiseCalls(d!, NOISE);
-    swaps += r ? (r.chop ? 2 : 0) + (r.trend ? 1 : 0) : 2;
+    swaps += r ? (r.chop ? 2 : 0) + (r.trend || r.jitter ? 1 : 0) : 2;
     volume += r ? r.chop * 2n + (r.trend < 0n ? -r.trend : r.trend) : NOISE * 2n;
     await run(r ? "Market swaps" : "Swap noise", [...(i === 0 ? await topUp(client.account.address) : []), ...calls]);
   }
