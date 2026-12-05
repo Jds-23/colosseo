@@ -204,8 +204,8 @@ Due Sun Dec 6, 10:30pm. Tracks: ENS (AI agents with ENSv2), Uniswap Foundation.
   - [x] Deploy the arena contracts to Sepolia, write `deployments/sepolia.json`
   - [ ] Agent subnames resolve on Sepolia outside the app (ENS app or ens-cli)
 - [ ] **Gas sponsorship (#27)**
-  - [x] ZeroDev custom policy pointing at the worker URL, ~2s timeout, Pass on Error off
-  - [ ] Disable any sponsor-everything policy
+  - [x] ZeroDev custom policy pointing at the worker URL, 5s timeout, Pass on Error off
+  - [x] Disable any sponsor-everything policy
   - [ ] Sepolia checklist from #27 passes
 - [ ] **Live page**
   - [x] Cloudflare Worker serving `app/dist` as static assets
