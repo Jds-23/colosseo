@@ -246,85 +246,6 @@
   color: var(--ink-muted);
 }
 
-.confirm {
-  border: var(--stroke-hair) solid var(--chat-line);
-  border-radius: var(--radius-md);
-  padding: var(--space-3) var(--space-4);
-  background: var(--surface-paper);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.confirm--pending {
-  border-color: var(--ink);
-}
-
-.confirm__head,
-.confirm__foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  flex-wrap: wrap;
-}
-
-.confirm__title {
-  font-weight: 700;
-  font-size: 15px;
-}
-
-.confirm__status,
-.confirm__meta,
-.confirm__spin,
-.confirm__ok {
-  font: 500 11px/1.4 var(--chat-mono);
-  color: var(--ink-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-.confirm__ok {
-  color: var(--teal-400);
-  text-transform: none;
-}
-
-.confirm__ok a {
-  color: var(--link);
-}
-
-.confirm--failed .confirm__status,
-.confirm--rejected .confirm__status {
-  color: var(--red-500);
-}
-
-.confirm--done .confirm__status {
-  color: var(--teal-400);
-}
-
-.confirm__spin::before {
-  content: "◌ ";
-  display: inline-block;
-  animation: chat-spin 1.2s linear infinite;
-}
-
-.confirm__lines {
-  margin: 0;
-  padding-left: var(--space-4);
-  font: 400 13px/1.6 var(--chat-mono);
-}
-
-.confirm__actions {
-  display: flex;
-  gap: var(--space-2);
-}
-
-.confirm__error {
-  margin: 0;
-  font: 400 12px/1.5 var(--chat-mono);
-  color: var(--red-500);
-}
-
 .chat__thinking {
   font: 400 12px/1.5 var(--chat-mono);
   color: var(--ink-muted);
@@ -398,12 +319,6 @@
   opacity: 0.6;
 }
 
-@keyframes chat-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 @keyframes chat-pulse {
   50% {
     opacity: 0.45;
@@ -411,8 +326,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .chat__thinking,
-  .confirm__spin::before {
+  .chat__thinking {
     animation: none;
   }
 }

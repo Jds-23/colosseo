@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Agents } from "./components/Agents";
 import { Arena } from "./components/Arena";
-import { Chat } from "./components/Chat";
+import { Autopilot } from "./components/Autopilot";
 import { DemoPanel } from "./components/DemoPanel";
 import { Liquidity } from "./components/Liquidity";
 import { Pitch } from "./components/Pitch";
@@ -74,7 +74,7 @@ function Home({ toggle, pools }: { toggle: ReactNode; pools: boolean }) {
         <Brand />
         <nav className="tabs">
           <button className={`tab${pools ? "" : " is-on"}`} onClick={() => (location.hash = "")}>
-            Invest
+            Autopilot
           </button>
           <button className={`tab${pools ? " is-on" : ""}`} onClick={() => (location.hash = "pools")}>
             Pools
@@ -97,7 +97,7 @@ function Home({ toggle, pools }: { toggle: ReactNode; pools: boolean }) {
           ) : (
             <>
               <div className="home__view" hidden={pools}>
-                <Chat />
+                <Autopilot />
               </div>
               {pools && <Pools />}
             </>
