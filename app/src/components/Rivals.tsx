@@ -15,6 +15,7 @@ import { executeUserOp } from "../lib/userOp";
 import { Field, Heading, Tag } from "./ui";
 
 const MODEL = "claude-haiku-5-5";
+const USER_KEY = "colosseo.anthropicKey";
 const ROUNDS = 8;
 const WARMUP = 8;
 
@@ -393,6 +394,12 @@ export function Rivals() {
   const allSeated = PERSONAS.every((p) => rivals[p.label].entered);
   const leader = board.data?.find((r) => r.isLeader) ?? null;
   const vacant = !status.data || status.data.leaderSeat === zeroAddress;
+  const [userKey, setUserKey] = useState(() => localStorage.getItem(USER_KEY) ?? "");
+  const saveUserKey = (v: string) => {
+    setUserKey(v);
+    if (v) localStorage.setItem(USER_KEY, v);
+    else localStorage.removeItem(USER_KEY);
+  };
 
   return (
     <div className="page">
@@ -437,6 +444,11 @@ export function Rivals() {
         </p>
         {creating && <p className="muted small">{creating}</p>}
         {createError && <p className="error small">{createError}</p>}
+      </section>
+
+      <section className="panel panel--wide">
+        <Field label="Your Anthropic key (optional)" type="password" value={userKey} onChange={(v) => saveUserKey(v.trim())} placeholder="sk-ant-…" />
+        <p className="muted small">Sent only to this site's proxy, which then skips the shared rate limit.</p>
       </section>
 
       {challenge && <Results c={challenge} board={challenge.board ?? board.data ?? []} rivals={rivals} calls={calls} />}

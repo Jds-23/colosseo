@@ -3,12 +3,12 @@ import type { ReactNode } from "react";
 export const ERAS = ["mint", "lavender", "butter", "blush"] as const;
 export type Era = (typeof ERAS)[number];
 
-export function Field({ label, value, onChange, placeholder, action }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; action?: ReactNode }) {
+export function Field({ label, value, onChange, placeholder, action, type }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; action?: ReactNode; type?: string }) {
   return (
     <label className="field">
       <span className="field__label">{label}</span>
       <span className="field__row">
-        <input value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} spellCheck={false} />
+        <input type={type} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} spellCheck={false} />
         {action}
       </span>
     </label>
