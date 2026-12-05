@@ -28,8 +28,8 @@ const RETRYABLE = ["Invalid Smart Account nonce", "Paymaster contract has not be
 const errorsAbi = [...arenaAbi, ...seatAbi, ...crownVaultAbi, ...arenaFactoryAbi].filter((x) => x.type === "error");
 
 const retryable = (e: unknown) => {
-  const t = `${(e as Error)?.message ?? ""} ${(e as { details?: string })?.details ?? ""} ${String(e)}`;
-  return RETRYABLE.some((m) => t.includes(m));
+  const t = `${(e as Error)?.message ?? ""} ${(e as { details?: string })?.details ?? ""} ${String(e)}`.toLowerCase();
+  return RETRYABLE.some((m) => t.includes(m.toLowerCase()));
 };
 
 export function revertReason(data?: Hex | string) {
