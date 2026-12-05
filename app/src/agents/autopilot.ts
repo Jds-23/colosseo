@@ -1,6 +1,7 @@
 import {
   candidates,
   decide,
+  driftBps,
   ensAppetite,
   holding,
   lpRecord,
@@ -146,10 +147,16 @@ const SELECTORS: Record<string, string> = Object.fromEntries(
   ]),
 );
 
+const VAULT_ERRORS: Record<string, string> = Object.fromEntries(
+  ["Drift()", "Slippage()", "InsufficientShares()", "ZeroShares()", "ZeroLiquidity()", "InSync()", "UseSync()"].map((s) => [toFunctionSelector(s), s]),
+);
+
 export function policyError(err: unknown) {
   const x = err as { details?: string; message?: string };
   const text = `${errText(err)} ${x?.details ?? ""} ${x?.message ?? ""}`;
   if (/AA22/.test(text)) return "Blocked by session policy: the session key expired. Turn autopilot off and on to grant a new one.";
+  const vault = Object.entries(VAULT_ERRORS).find(([sel, name]) => text.toLowerCase().includes(sel) || text.includes(name))?.[1];
+  if (vault) return `Vault refused: ${vault}${vault === "Drift()" ? " — pool price moved too far from its last window close" : ""}; retrying next tick.`;
   if (!/AA2[34]/.test(text)) return errText(err);
   const sel = text.match(/AA2[34][\s\S]*?(0x[0-9a-fA-F]{8})/)?.[1];
   const name = sel && SELECTORS[sel.toLowerCase()];
@@ -214,19 +221,38 @@ let seq = 0;
 const uid = () => `${Date.now().toString(36)}-${(seq++).toString(36)}`;
 let explained = false;
 
+async function waiting(dec: Extract<Decision, { action: "move" }>) {
+  for (const [d, vault] of [
+    [dec.from.d, dec.from.vault],
+    [dec.target.d, dec.target.vault],
+  ] as const) {
+    const { bps, cap } = await driftBps(client, d, vault);
+    if (bps > cap)
+      return `Waiting: ${d.arenaLabel} price moved ${bps}bps from its last window close (vault cap ${cap}bps). The vault refuses deposits and withdrawals until it settles.`;
+  }
+  return null;
+}
+
 async function tick(owner: Hex, user: Address) {
   const { arenas, cs, dec, view } = await read(user);
   emit({ view });
   const last = st.log[0];
   const first = !explained;
   explained = true;
-  if (dec.action === "hold" && !first && last?.action === "hold" && last.reasons.join() === dec.reasons.join()) {
+  const wait = dec.action === "move" ? await waiting(dec) : null;
+  const sameReasons = last?.action === dec.action && last.reasons.join() === dec.reasons.join();
+  if (dec.action === "hold" && !first && sameReasons) {
     emit({ log: [{ ...last, at: Date.now(), count: last.count + 1 }, ...st.log.slice(1)] });
     return;
   }
-  const e: Entry = { id: uid(), at: Date.now(), action: dec.action, reasons: dec.reasons, count: 1 };
+  if (wait && sameReasons && last.text?.startsWith("Waiting:") && !last.tx && !last.error) {
+    emit({ log: [{ ...last, at: Date.now(), text: wait, count: last.count + 1 }, ...st.log.slice(1)] });
+    return;
+  }
+  const e: Entry = { id: uid(), at: Date.now(), action: dec.action, reasons: dec.reasons, text: wait ?? undefined, count: 1 };
   emit({ log: [e, ...st.log].slice(0, MAX) });
   const patch = (p: Partial<Entry>) => emit({ log: st.log.map((x) => (x.id === e.id ? { ...x, ...p } : x)) });
+  if (wait) return;
   if (dec.action !== "hold" || first) void explain(dec, view.appetite).then((text) => patch({ text }));
   if (dec.action === "hold") return;
   let calls: Call[];
