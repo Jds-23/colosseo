@@ -1,0 +1,58 @@
+import {
+  agent,
+  arenaStatus,
+  balances,
+  followVaultAbi,
+  followVaultOf,
+  leaderboard,
+  position,
+  vaultInfo,
+} from "@colosseo/sdk";
+import { useQuery } from "@tanstack/react-query";
+import type { Address } from "viem";
+import { deployment as d, publicClient as client } from "./env";
+
+const POLL = 4000;
+
+export const useStatus = () =>
+  useQuery({ queryKey: ["status"], queryFn: () => arenaStatus(client, d!), enabled: !!d, refetchInterval: POLL, retry: 1, retryOnMount: false });
+
+export const useBoard = () =>
+  useQuery({ queryKey: ["board"], queryFn: () => leaderboard(client, d!), enabled: !!d, refetchInterval: POLL, retry: 1, retryOnMount: false });
+
+export const useCrownVault = () =>
+  useQuery({ queryKey: ["crownVault"], queryFn: () => vaultInfo(client, d!.crownVault), enabled: !!d, refetchInterval: POLL, retry: 1, retryOnMount: false });
+
+export const useFollowVaults = (agentIds: bigint[]) =>
+  useQuery({
+    queryKey: ["follow", agentIds.map(String)],
+    enabled: !!d,
+    refetchInterval: POLL,
+    retry: 1,
+    retryOnMount: false,
+    queryFn: async () => {
+      const out = await Promise.all(
+        agentIds.map(async (agentId) => {
+          const v = await followVaultOf(client, d!, agentId);
+          if (!v) return null;
+          const [info, seat] = await Promise.all([
+            vaultInfo(client, v),
+            client.readContract({ address: v, abi: followVaultAbi, functionName: "seat" }),
+          ]);
+          return { ...info, agentId, seat };
+        }),
+      );
+      return out.filter((x) => x !== null);
+    },
+  });
+
+export type FollowVault = NonNullable<ReturnType<typeof useFollowVaults>["data"]>[number];
+
+export const usePosition = (vault: Address, user: Address | null) =>
+  useQuery({ queryKey: ["position", vault, user], queryFn: () => position(client, vault, user!), enabled: !!user, refetchInterval: POLL });
+
+export const useBalances = (user: Address | null) =>
+  useQuery({ queryKey: ["balances", user], queryFn: () => balances(client, d!, user!), enabled: !!d && !!user, refetchInterval: POLL });
+
+export const useAgent = (id: bigint) =>
+  useQuery({ queryKey: ["agent", String(id)], queryFn: () => agent(client, d!, id), enabled: !!d, refetchInterval: POLL * 2 });
