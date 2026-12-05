@@ -1,4 +1,4 @@
-import { createWalletClient, http, publicActions, toHex, type Address } from "viem";
+import { createWalletClient, http, MethodNotFoundRpcError, publicActions, toHex, type Address } from "viem";
 import { colosseoHookAbi, mockErc20Abi, poolSwapTestAbi, scorerAbi, stateViewAbi } from "./abis";
 import { chainOf, type Deployment } from "./deployment";
 import { confirm, ensureApprovals, send, type Wallet } from "./write";
@@ -18,7 +18,11 @@ export function createAdmin(url: string, d: Deployment, from: Address = d.deploy
     return { block: b.number, timestamp: b.timestamp };
   };
 
-  const setBalance = (addr: Address, wei: bigint) => rpc("tenderly_setBalance", [addr, toHex(wei)]);
+  const setBalance = (addr: Address, wei: bigint) =>
+    rpc("tenderly_setBalance", [addr, toHex(wei)]).catch((e) => {
+      if (e?.code !== MethodNotFoundRpcError.code) throw e;
+      return rpc("anvil_setBalance", [addr, toHex(wei)]);
+    });
 
   const fund = async (addr: Address, eth: bigint, tokens: bigint) => {
     await setBalance(addr, eth);
