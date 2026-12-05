@@ -22,7 +22,7 @@ type Tab = (typeof TABS)[number][0];
 
 const initialTab = (): Tab => {
   const h = location.hash.slice(1);
-  return TABS.some(([k]) => k === h) ? (h as Tab) : "arena";
+  return TABS.some(([k]) => k === h) ? (h as Tab) : "pitch";
 };
 
 export function App() {
