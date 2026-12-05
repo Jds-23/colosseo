@@ -31,7 +31,11 @@ export function TxLog() {
                     {t.userOp && t.hash && "→"}
                     {t.hash && (url ? <a href={url} target="_blank" rel="noreferrer">{short(t.hash)}</a> : <code>{short(t.hash)}</code>)}
                   </span>
-                  {t.userOp && t.calls !== undefined && <span className="tx__detail">1 userOp · {t.calls} calls · sponsored</span>}
+                  {t.userOp && t.calls !== undefined && (
+                    <span className="tx__detail">
+                      1 userOp · {t.calls} calls{t.status === "ok" && (t.sponsored ? " · sponsored" : " · paid from burner ETH")}
+                    </span>
+                  )}
                   {t.detail && <span className="tx__detail">{t.detail}</span>}
                 </span>
               </li>

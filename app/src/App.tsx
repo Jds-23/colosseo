@@ -3,6 +3,7 @@ import { Agents } from "./components/Agents";
 import { Arena } from "./components/Arena";
 import { DemoPanel } from "./components/DemoPanel";
 import { Liquidity } from "./components/Liquidity";
+import { Pitch } from "./components/Pitch";
 import { Rivals } from "./components/Rivals";
 import { TxLog } from "./components/TxLog";
 import { Empty } from "./components/ui";
@@ -10,6 +11,7 @@ import { WalletCard } from "./components/WalletCard";
 import { chain, deployment } from "./lib/env";
 
 const TABS = [
+  ["pitch", "Pitch"],
   ["arena", "Arena"],
   ["liquidity", "Liquidity"],
   ["agents", "Agents"],
@@ -20,7 +22,7 @@ type Tab = (typeof TABS)[number][0];
 
 const initialTab = (): Tab => {
   const h = location.hash.slice(1);
-  return TABS.some(([k]) => k === h) ? (h as Tab) : "arena";
+  return TABS.some(([k]) => k === h) ? (h as Tab) : "pitch";
 };
 
 export function App() {
@@ -71,9 +73,11 @@ export function App() {
         </button>
       </header>
 
-      <div className="layout">
+      <div className={`layout${tab === "pitch" ? " is-solo" : ""}`}>
         <main>
-          {!deployment ? (
+          {tab === "pitch" ? (
+            <Pitch />
+          ) : !deployment ? (
             <Empty title="No arena yet">
               <p>
                 No deployment found. Deploy to the {chain.name} and write <code>deployments/fork.json</code>, or point <code>VITE_DEPLOYMENT</code> at a
@@ -90,11 +94,13 @@ export function App() {
             <Agents />
           )}
         </main>
-        <aside className="rail">
-          <WalletCard />
-          <DemoPanel />
-          <TxLog />
-        </aside>
+        {tab !== "pitch" && (
+          <aside className="rail">
+            <WalletCard />
+            <DemoPanel />
+            <TxLog />
+          </aside>
+        )}
       </div>
 
       <footer className="rp-checker floor">
