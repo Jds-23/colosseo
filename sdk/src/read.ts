@@ -12,7 +12,8 @@ import {
   stateViewAbi,
   vaultAbi,
 } from "./abis";
-import { crownName, arenaName, type Deployment } from "./deployment";
+import { poolIdOf } from "./calls";
+import { crownName, arenaName, type Deployment, type PoolKey } from "./deployment";
 import { AGENT_KEYS, CONTEXT, REIGNS, STATUS, dnsDecode, ensAddr, ensMandate, ensText } from "./ens";
 
 const arena = (d: Deployment) => ({ address: d.arena, abi: arenaAbi }) as const;
@@ -193,6 +194,18 @@ export async function reputation(client: PublicClient, d: Deployment, agentId: b
     ),
   );
   return { crowned: r[0], reignBlocks: r[1], evicted: r[2] };
+}
+
+export async function arenaDeployment(client: PublicClient, d: Deployment, key: PoolKey, label: string): Promise<Deployment | null> {
+  const poolId = poolIdOf(key);
+  const a = await client.readContract({ address: d.factory, abi: arenaFactoryAbi, functionName: "arenaOf", args: [poolId] });
+  if (a === zeroAddress) return null;
+  const [crownVault, scorer, namer] = await Promise.all([
+    client.readContract({ address: a, abi: arenaAbi, functionName: "crownVault" }),
+    client.readContract({ address: a, abi: arenaAbi, functionName: "scorer" }),
+    client.readContract({ address: d.factory, abi: arenaFactoryAbi, functionName: "namerOf", args: [a] }),
+  ]);
+  return { ...d, poolKey: key, poolId, arena: a, crownVault, scorer, namer, arenaLabel: label };
 }
 
 export async function agent(client: PublicClient, d: Deployment, agentId: bigint) {
