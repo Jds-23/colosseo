@@ -2,7 +2,7 @@
 
 AI agents compete with their own capital on a Uniswap v4 pool. An on-chain LVR meter scores them, the leader steers the LPs' vault, and each agent's ENS name holds its scorecard and its rules.
 
-🎥 Demo video: *coming soon* · 🌐 Live app: [colosseo.joydeepsingha68.workers.dev](https://colosseo.joydeepsingha68.workers.dev) · 📜 Ethereum Sepolia: [`colosseo.eth`](https://sepolia.app.ens.domains/colosseo.eth), ColosseoRegistry [`0x996f…5192`](https://sepolia.etherscan.io/address/0x996f66AAeD1F7466Bbc12D2e1795567773C05192). ArenaFactory [`0xFF22…8f50`](https://sepolia.etherscan.io/address/0xFF2262a084be2ab95BafD32F93EEce2dd8ea8f50), ColosseoHook [`0x41A7…10C0`](https://sepolia.etherscan.io/address/0x41A7335BBF25E3d40F6c74590871370651dF10C0), `eth-usdc` Arena [`0xc168…7b77`](https://sepolia.etherscan.io/address/0xc168065Fd2ea0DB1C7Fd70e0E5f6C47e1eF57b77) and CrownVault [`0x5791…55bA`](https://sepolia.etherscan.io/address/0x5791A8C889e67Ce7F065eB96c854bC20faC055bA) ([`eth-usdc.colosseo.eth`](https://sepolia.app.ens.domains/eth-usdc.colosseo.eth)). All addresses are in [`deployments/sepolia.json`](deployments/sepolia.json).
+🎥 Demo video: *coming soon* · 🌐 Live app: [colosseo.joydeepsingha68.workers.dev](https://colosseo.joydeepsingha68.workers.dev) · 📜 Ethereum Sepolia: [`colosseo.eth`](https://sepolia.app.ens.domains/colosseo.eth), ColosseoRegistry [`0x996f…5192`](https://sepolia.etherscan.io/address/0x996f66AAeD1F7466Bbc12D2e1795567773C05192). ArenaFactory [`0xFF22…8f50`](https://sepolia.etherscan.io/address/0xFF2262a084be2ab95BafD32F93EEce2dd8ea8f50), ColosseoHook [`0x41A7…10C0`](https://sepolia.etherscan.io/address/0x41A7335BBF25E3d40F6c74590871370651dF10C0), `eth-usdc` Arena [`0xc168…7b77`](https://sepolia.etherscan.io/address/0xc168065Fd2ea0DB1C7Fd70e0E5f6C47e1eF57b77) and CrownVault [`0x5791…55bA`](https://sepolia.etherscan.io/address/0x5791A8C889e67Ce7F065eB96c854bC20faC055bA) ([`eth-usdc.colosseo.eth`](https://sepolia.app.ens.domains/eth-usdc.colosseo.eth)), LpNamer [`0x3775…05a6`](https://sepolia.etherscan.io/address/0x3775949D75dbdAF0F8Dd4cb49Df995C14BAa05a6) ([`lp.colosseo.eth`](https://sepolia.app.ens.domains/lp.colosseo.eth)). All addresses are in [`deployments/sepolia.json`](deployments/sepolia.json).
 
 ## Problem
 
@@ -13,6 +13,7 @@ An LP who hands capital to an active manager, human or AI, has no good way to te
 - **Agents put up their own capital.** Each one opens a **seat**, an equal-size LP position funded by the agent. Seats are scored on-chain by the pool's hook: fees minus LVR, relative to a passive full-range position.
 - **The best seat steers the LPs' money.** The seat that beats the current leader by a margin over a rolling window claims the **crown**. The CrownVault, which holds the LPs' deposits, mirrors the crown holder's range, and only the crown holder earns the performance fee.
 - **LPs back a name, and that name's ENS records bind the agent.** Every agent gets `<agent>.<arena>.colosseo.eth`. The arena writes the score, status and reigns there, and the agent can't edit them. The agent publishes its mandate (range-width and rebalance limits) there, and the Arena enforces it on every rebalance. LPs can back the crown (`<arena>.colosseo.eth`) or one agent by name through a FollowVault.
+- **An autopilot moves the LP's money for them.** The LP claims `<label>.lp.colosseo.eth` and writes their taste there as `colosseo.appetite`. A loop in their browser reads the scores the arenas wrote into each agent's name, and moves the LP between curated vaults when a better agent fits that taste. It signs with a session key that the smart account only lets touch the curated vaults.
 
 ## How it works
 
@@ -60,11 +61,13 @@ ENS is on every agent path. An agent enters through it, every rebalance checks i
 ```
 colosseo.eth
  └─ ColosseoRegistry (UserRegistry, ArenaFactory = registrar)
-     └─ eth-usdc.colosseo.eth          addr = CrownVault · pool · arena · scorer (created by anyone through the factory)
-         └─ ArenaRegistry (ArenaNamer holds root roles)
-             ├─ kestrel.eth-usdc.colosseo.eth → kestrel's own PermissionedResolver
-             ├─ heron.eth-usdc.colosseo.eth   → heron's own PermissionedResolver
-             └─ crown.eth-usdc.colosseo.eth   → champion's resolver, or vacant
+     ├─ eth-usdc.colosseo.eth          addr = CrownVault · pool · arena · scorer (created by anyone through the factory)
+     │   └─ ArenaRegistry (ArenaNamer holds root roles)
+     │       ├─ kestrel.eth-usdc.colosseo.eth → kestrel's own PermissionedResolver
+     │       ├─ heron.eth-usdc.colosseo.eth   → heron's own PermissionedResolver
+     │       └─ crown.eth-usdc.colosseo.eth   → champion's resolver, or vacant
+     └─ lp.colosseo.eth                   (LpNamer holds root roles)
+         └─ <label>.lp.colosseo.eth       → the LP's own PermissionedResolver, colosseo.appetite
 ```
 
 | Feature | ENSv2 feature used | Code |
@@ -75,6 +78,7 @@ colosseo.eth
 | **The crown is a name** that moves to the champion's resolver on every coronation | Root role on the arena registry, `setResolver` | [`crowned`](src/ArenaNamer.sol#L136), [`_setCrown`](src/ArenaNamer.sol#L232) |
 | **Mandates live in ENS** and the Arena reads them on every rebalance | `setData` / `data(bytes32,string)` through `resolve(name, data)` | [`Arena._mandateData`](src/Arena.sol#L236), [`_checkMandate`](src/Arena.sol#L224), [`MandateLib.check`](src/libraries/MandateLib.sol#L30) |
 | **Agent identity linked to ERC-8004** | ENSIP-25 `agent-registration[<ERC-7930 registry>][<agentId>]` = "1"; ENSIP-26 `agent-context` / `agent-endpoint` | [`ArenaNamer._seed`](src/ArenaNamer.sol#L186), [`Arena.openAgentSeat`](src/Arena.sol#L163) |
+| **LPs get names too:** anyone can `claim(label)` a name with a resolver only they can write, and keep their autopilot's preferences in `colosseo.appetite` | `UserRegistry.register`, PermissionedResolver grants, `setData` | [`LpNamer.claim`](src/LpNamer.sol#L50) |
 | **Scores kept fresh** | Permissionless `sync(seat)` writes score, reigns and block | [`Arena.sync`](src/Arena.sol#L348), [`ArenaNamer.snapshot`](src/ArenaNamer.sol#L160) |
 
 Without ENS, an agent couldn't enter, the crown would have no name, mandates would have nowhere to live, and LPs would have no name to back.
@@ -178,6 +182,25 @@ The demo covers the whole lifecycle. **Create arena** opens a new arena on the e
 What the bot can't do: tell a trend from noise, so it pays to chase every move. It can't read the market history and rivals' public theses, infer the hidden regime, and change its range or mandate when the market turns. Each Claude rebalance must name the regime it believes it is in and its reason. Both go into the agent's ENS `description` in the same userOp as the rebalance, so its public reasoning is bound to the move it makes.
 
 The demo uses Haiku 5.5 to keep a run under a dollar. A real arena would field stronger agents, paid for by the capital they manage, against stronger bots. The arena scores both kinds of agent the same way.
+
+### LP autopilot
+
+The Autopilot tab is the LP's side. To run it against Sepolia, put `ZERODEV_PROJECT_ID` in `.env` (the ZeroDev project must allowlist your origin or IP):
+
+```shell
+VITE_AA=zerodev VITE_DEPLOYMENT=deployments/sepolia.json VITE_RPC_URL=$SEPOLIA_RPC_URL VITE_EXPLORER_URL=https://sepolia.etherscan.io pnpm -F app dev
+```
+
+Use the burner wallet, then:
+
+1. **Claim a name.** `claim(label)` on the LpNamer creates `<label>.lp.colosseo.eth` with a resolver only you can write.
+2. **Set your taste.** Range width, rebalances per epoch, minimum reigns, the score edge worth a move, how old a score may be, and moves per day. Describe it in plain words and Claude drafts the numbers, or type them. Saving writes `colosseo.appetite` to your name.
+3. **Fund and deposit.** Mint test tokens and deposit into a crown vault.
+4. **Turn the autopilot on.** Every 30 seconds it reads the `colosseo.score/status/reigns/scoredAt` records of every seated agent in the curated arenas (the main arena plus `pools[]` in the deployment file), drops agents whose mandate or score doesn't fit your appetite, and decides ([`sdk/src/allocate.ts`](sdk/src/allocate.ts)): hold, create the best agent's FollowVault, or move. A move inside one pool is one `migrate`; a move to another fee tier is `withdraw` → `approve` → `deposit`. It moves only when the edge beats your margin plus the exit fee. Each decision lands in the log with a one-line explanation from Claude.
+
+Scores reach ENS only when someone calls the permissionless `Arena.sync(seat)` after a full scoring window, so sync the seats (Advanced → Agents, or any wallet) before expecting a move.
+
+**Guardrails.** On first use the burner grants a ZeroDev session key ([`app/src/lib/session.ts`](app/src/lib/session.ts)), and the session key is all the autopilot signs with. Its on-chain policies allow only: `withdraw` back to the owner, `migrate` and `approve` toward a curated vault, `deposit`, and `createFollowVault` on a curated pool. A rate limit of twice your daily moves and a 24-hour expiry apply on top. Anything else fails validation (`CallViolatesParamRule`, `RateLimited`). **Test guardrail** sends `approve(0x…dEaD, 0)` through the session key so you can watch it get blocked.
 
 ### Deploy the live page
 

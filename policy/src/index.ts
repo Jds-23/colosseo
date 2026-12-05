@@ -21,6 +21,8 @@ const allowed = new Set([
 	"0xc7279f88",
 	"0xeb4b73bb",
 	"0x7c1d6f97",
+	"0xf3fe12c9",
+	"0x4ef88bea",
 ]);
 
 type Inner = { value: bigint; data: Hex };

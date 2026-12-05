@@ -40,6 +40,7 @@ export type Deployment = {
   hook: Address;
   modifyLiquidityTest?: Address;
   namer: Address;
+  lpNamer?: Address;
   params: ArenaParams;
   poolId: Hex;
   poolKey: PoolKey;
@@ -97,3 +98,4 @@ export const chainOf = (d: Deployment) => makeForkChain(d.rpc ?? FORK_RPC, d.cha
 export const arenaName = (d: Deployment) => `${d.arenaLabel}.colosseo.eth`;
 export const agentName = (d: Deployment, label: string) => `${label}.${arenaName(d)}`;
 export const crownName = (d: Deployment) => agentName(d, "crown");
+export const lpName = (label: string) => `${label}.lp.colosseo.eth`;
