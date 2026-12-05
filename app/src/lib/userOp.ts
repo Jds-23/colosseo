@@ -1,5 +1,5 @@
 import { arenaAbi, confirm, crownVaultAbi, seatAbi, type Call } from "@colosseo/sdk";
-import { decodeErrorResult, type Hex, type TransactionReceipt } from "viem";
+import { decodeErrorResult, zeroAddress, type Hex, type TransactionReceipt } from "viem";
 import type { SmartAccountClient } from "./aa";
 import { errText } from "./format";
 import type { Signer } from "./wallet";
@@ -72,7 +72,7 @@ export async function executeUserOp(client: SmartAccountClient, calls: Call[], o
         throw new UserOpError(error, userOpHash, txHash);
       }
       onState({ phase: "confirmed", userOpHash, txHash });
-      return { receipt: { ...r.receipt, logs: r.logs } as TransactionReceipt, userOpHash };
+      return { receipt: { ...r.receipt, logs: r.logs } as TransactionReceipt, userOpHash, sponsored: !!r.paymaster && r.paymaster !== zeroAddress };
     } catch (e) {
       if (e instanceof UserOpError) throw e;
       if (attempt > MAX_RETRIES || !retryable(e)) {
@@ -91,5 +91,5 @@ export async function sendCalls(signer: Signer, calls: Call[], onState: (s: User
   const receipts: TransactionReceipt[] = [];
   for (const c of calls) receipts.push(await confirm(w, await w.sendTransaction({ to: c.to, data: c.data, value: c.value ?? 0n })));
   const last = receipts.at(-1)!;
-  return { receipt: { ...last, logs: receipts.flatMap((r) => r.logs) }, userOpHash: undefined };
+  return { receipt: { ...last, logs: receipts.flatMap((r) => r.logs) }, userOpHash: undefined, sponsored: false };
 }
