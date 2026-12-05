@@ -1,17 +1,9 @@
-import { approve, mockErc20Abi, type Wallet } from "@colosseo/sdk";
-import type { Address, Hash, TransactionReceipt } from "viem";
+import { approveCalls, mockErc20Abi, type Call } from "@colosseo/sdk";
+import { maxUint256, type Address } from "viem";
 import { deployment as d, publicClient } from "./env";
 
-type Send = (wallet: Wallet, label: string, fn: () => Promise<Hash>) => Promise<TransactionReceipt>;
-
-export async function approveBoth(wallet: Wallet, send: Send, spender: Address, need0: bigint, need1: bigint) {
-  const pairs = [
-    [d!.tokens.currency0, need0, "token0"],
-    [d!.tokens.currency1, need1, "token1"],
-  ] as const;
-  for (const [token, need, name] of pairs) {
-    if (need === 0n) continue;
-    const a = await publicClient.readContract({ address: token, abi: mockErc20Abi, functionName: "allowance", args: [wallet.account.address, spender] });
-    if (a < need) await send(wallet, `Approve ${name}`, () => approve(wallet, d!, token, spender));
-  }
+export async function approvalCalls(owner: Address, spender: Address): Promise<Call[]> {
+  const tokens = [d!.tokens.currency0, d!.tokens.currency1];
+  const allowances = await Promise.all(tokens.map((t) => publicClient.readContract({ address: t, abi: mockErc20Abi, functionName: "allowance", args: [owner, spender] })));
+  return approveCalls(d!, spender).filter((_, i) => allowances[i] < maxUint256 >> 1n);
 }

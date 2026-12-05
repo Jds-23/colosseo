@@ -54,7 +54,12 @@ export function WalletCard() {
             <dt>Token1</dt>
             <dd>{tokens(bal.data?.token1)}</dd>
           </dl>
-          {w.mode === "burner" && <p className="muted small">Key lives in this browser only. Fine for a demo, nothing more.</p>}
+          {w.mode === "burner" && (
+            <p className="muted small">
+              {w.signer ? "7702 Kernel account, every move a sponsored userOp. " : "Setting up the Kernel account… "}Key lives in this browser only. Fine for a demo, nothing more.
+            </p>
+          )}
+          {w.burnerError && <p className="error small">{w.burnerError}</p>}
           {w.mode === "injected" && w.hasInjected && !w.wrongChain && (
             <button className="link-btn" onClick={add}>
               Add {chain.name} to wallet

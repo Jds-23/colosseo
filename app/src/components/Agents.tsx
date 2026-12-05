@@ -1,24 +1,26 @@
 import {
-  abdicate,
-  agentRegister,
+  abdicateCalls,
+  adoptMandateCalls,
+  agentRecord,
+  claimCrownCalls,
+  closeSeatCalls,
   CONTEXT,
-  crownClaim,
-  mandateAdopt,
-  mandateSet,
-  poke,
+  mandateCalls,
+  openSeatCalls,
+  pokeCalls,
+  rebalanceCalls,
+  registerCalls,
   registeredAgent,
-  seatClose,
-  seatOpen,
-  seatRebalance,
-  sync,
-  textSet,
+  syncCalls,
+  textCalls,
+  type Call,
   type LeaderboardRow,
   type Mandate,
 } from "@colosseo/sdk";
 import { useState } from "react";
 import type { Address } from "viem";
-import { approveBoth } from "../lib/approvals";
-import { deployment as d } from "../lib/env";
+import { approvalCalls } from "../lib/approvals";
+import { deployment as d, publicClient } from "../lib/env";
 import { amount, price, same, scorePct, short } from "../lib/format";
 import { useAgent, useBoard, useStatus } from "../lib/queries";
 import { useTxs } from "../lib/txs";
@@ -43,7 +45,7 @@ function useBusy() {
 }
 
 export function Agents() {
-  const { address, wallet } = useWallet();
+  const { address, signer } = useWallet();
   const board = useBoard();
   const [mine, setMine] = useState<string[]>([]);
   const [lastAddr, setLastAddr] = useState<Address | null>(null);
@@ -62,7 +64,7 @@ export function Agents() {
   const ids = Array.from(new Set([...mine, ...owned])).map(BigInt);
   const seats = (board.data ?? []).filter((r) => same(r.curator, address) || same(r.agent?.owner, address));
 
-  if (!wallet) return <Empty title="Pick a wallet first">Your agents and seats show up once you're connected.</Empty>;
+  if (!signer) return <Empty title="Pick a wallet first">Your agents and seats show up once you're connected.</Empty>;
 
   return (
     <div className="page">
@@ -85,7 +87,7 @@ export function Agents() {
 }
 
 function Register({ onAgent }: { onAgent: (id: bigint) => void }) {
-  const { wallet, address } = useWallet();
+  const { address } = useWallet();
   const { send } = useTxs();
   const [uri, setUri] = useState("data:,my-agent");
   const [id, setId] = useState("");
@@ -93,7 +95,7 @@ function Register({ onAgent }: { onAgent: (id: bigint) => void }) {
 
   const register = () =>
     go(async () => {
-      const r = await send(wallet!, "Register ERC-8004 agent", () => agentRegister(wallet!, d!, uri));
+      const r = await send("Register ERC-8004 agent", registerCalls(d!, uri));
       const agentId = registeredAgent(r, d!, address!);
       if (agentId !== null) onAgent(agentId);
     });
@@ -127,7 +129,7 @@ function Register({ onAgent }: { onAgent: (id: bigint) => void }) {
 function AgentCard({ id, era }: { id: bigint; era: (typeof ERAS)[number] }) {
   const a = useAgent(id);
   const status = useStatus();
-  const { wallet } = useWallet();
+  const { address } = useWallet();
   const { send } = useTxs();
   const [busy, go] = useBusy();
   const spacing = d!.poolKey.tickSpacing;
@@ -141,19 +143,22 @@ function AgentCard({ id, era }: { id: bigint; era: (typeof ERAS)[number] }) {
   const [m, setM] = useState({ minWidth: "200", maxWidth: "4000", maxTickShift: "1000", maxRebalancesPerEpoch: "4", minRebalanceInterval: "60", epochLength: "3600" });
 
   const info = a.data;
-  const w = wallet!;
+  const record = async (fn: (resolver: Address, name: `0x${string}`) => Call[]) => {
+    const r = await agentRecord(publicClient, d!, id);
+    return fn(r.resolver, r.name);
+  };
 
   const open = () =>
     go(async () => {
       const x0 = amount(a0);
       const x1 = amount(a1);
       if (x0 === null || x1 === null) return;
-      await approveBoth(w, send, d!.arena, x0, x1);
-      await send(w, `Open seat ${label}`, () => seatOpen(w, d!, { agentId: id, label, tickLower: Number(lo), tickUpper: Number(hi), amount0Max: x0, amount1Max: x1 }));
+      const open = openSeatCalls(d!, { agentId: id, label, tickLower: Number(lo), tickUpper: Number(hi), amount0Max: x0, amount1Max: x1 }).slice(-1);
+      await send(`Open seat ${label}`, [...(await approvalCalls(address!, d!.arena)), ...open]);
     });
 
   const setMandate = () =>
-    go(() => {
+    go(async () => {
       const mandate: Mandate = {
         minWidth: Number(m.minWidth),
         maxWidth: Number(m.maxWidth),
@@ -162,7 +167,7 @@ function AgentCard({ id, era }: { id: bigint; era: (typeof ERAS)[number] }) {
         minRebalanceInterval: Number(m.minRebalanceInterval),
         epochLength: Number(m.epochLength),
       };
-      return send(w, `Set mandate #${id}`, () => mandateSet(w, d!, id, mandate));
+      return send(`Set mandate #${id}`, await record((r, n) => mandateCalls(r, n, mandate)));
     });
 
   return (
@@ -219,7 +224,7 @@ function AgentCard({ id, era }: { id: bigint; era: (typeof ERAS)[number] }) {
               <button className="rp-btn rp-btn--outline rp-btn--sm" disabled={busy} onClick={setMandate}>
                 Set mandate
               </button>
-              <button className="rp-btn rp-btn--outline rp-btn--sm" disabled={busy} onClick={() => go(() => send(w, `Adopt mandate #${id}`, () => mandateAdopt(w, d!, id)))}>
+              <button className="rp-btn rp-btn--outline rp-btn--sm" disabled={busy} onClick={() => go(() => send(`Adopt mandate #${id}`, adoptMandateCalls(d!, id)))}>
                 Adopt
               </button>
             </div>
@@ -227,7 +232,7 @@ function AgentCard({ id, era }: { id: bigint; era: (typeof ERAS)[number] }) {
           <div className="form">
             <div className="row">
               <Field label="agent-context" value={ctx} onChange={setCtx} placeholder="hawk" />
-              <button className="rp-btn rp-btn--outline rp-btn--sm" disabled={busy || !ctx} onClick={() => go(() => send(w, "Set agent-context", () => textSet(w, d!, id, CONTEXT, ctx)))}>
+              <button className="rp-btn rp-btn--outline rp-btn--sm" disabled={busy || !ctx} onClick={() => go(async () => send("Set agent-context", await record((r, n) => textCalls(r, n, CONTEXT, ctx))))}>
                 Save
               </button>
             </div>
@@ -239,13 +244,11 @@ function AgentCard({ id, era }: { id: bigint; era: (typeof ERAS)[number] }) {
 }
 
 function SeatCard({ r }: { r: LeaderboardRow }) {
-  const { wallet } = useWallet();
   const { send } = useTxs();
   const [busy, go] = useBusy();
   const [lo, setLo] = useState(String(r.tickLower));
   const [hi, setHi] = useState(String(r.tickUpper));
-  const w = wallet!;
-  const act = (label: string, fn: () => Promise<`0x${string}`>) => go(() => send(w, label, fn));
+  const act = (label: string, calls: Call[]) => go(() => send(label, calls));
 
   return (
     <section className="panel panel--wide seat">
@@ -258,26 +261,26 @@ function SeatCard({ r }: { r: LeaderboardRow }) {
       </div>
       <div className="row wrap">
         {r.isLeader ? (
-          <button className="rp-btn rp-btn--outline rp-btn--sm" disabled={busy} onClick={() => act("Abdicate", () => abdicate(w, d!))}>
+          <button className="rp-btn rp-btn--outline rp-btn--sm" disabled={busy} onClick={() => act("Abdicate", abdicateCalls(d!))}>
             Abdicate
           </button>
         ) : (
-          <button className="rp-btn rp-btn--primary rp-btn--sm" disabled={busy} onClick={() => act("Take the crown", () => crownClaim(w, d!, r.seat))}>
+          <button className="rp-btn rp-btn--primary rp-btn--sm" disabled={busy} onClick={() => act("Take the crown", claimCrownCalls(d!, r.seat))}>
             Take the crown
           </button>
         )}
-        <button className="rp-btn rp-btn--outline rp-btn--sm" disabled={busy} onClick={() => act("Sync seat", () => sync(w, d!, r.seat))}>
+        <button className="rp-btn rp-btn--outline rp-btn--sm" disabled={busy} onClick={() => act("Sync seat", syncCalls(d!, r.seat))}>
           Sync
         </button>
-        <button className="rp-btn rp-btn--outline rp-btn--sm" disabled={busy} onClick={() => act("Poke score", () => poke(w, d!, r.seat))}>
+        <button className="rp-btn rp-btn--outline rp-btn--sm" disabled={busy} onClick={() => act("Poke score", pokeCalls(d!, [r.seat]))}>
           Poke score
         </button>
         <Field label="Tick lower" value={lo} onChange={setLo} />
         <Field label="Tick upper" value={hi} onChange={setHi} />
-        <button className="rp-btn rp-btn--outline rp-btn--sm" disabled={busy} onClick={() => act("Rebalance seat", () => seatRebalance(w, d!, r.seat, Number(lo), Number(hi)))}>
+        <button className="rp-btn rp-btn--outline rp-btn--sm" disabled={busy} onClick={() => act("Rebalance seat", rebalanceCalls(d!, r.seat, Number(lo), Number(hi)))}>
           Rebalance
         </button>
-        <button className="rp-btn rp-btn--outline rp-btn--sm danger" disabled={busy} onClick={() => act("Close seat", () => seatClose(w, d!, r.seat))}>
+        <button className="rp-btn rp-btn--outline rp-btn--sm danger" disabled={busy} onClick={() => act("Close seat", closeSeatCalls(d!, r.seat))}>
           Close seat
         </button>
       </div>

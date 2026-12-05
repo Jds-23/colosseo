@@ -1,75 +1,60 @@
-import {
-  agent,
-  arenaNamerAbi,
-  arenaStatus,
-  batch,
-  confirm,
-  createAdmin,
-  dnsDecode,
-  enterBatched,
-  isDelegated,
-  leaderboard,
-  mockErc20Abi,
-  poke,
-  type Wallet,
-} from "@colosseo/sdk";
+import { agent, arenaNamerAbi, arenaStatus, dnsDecode, enterBatched, leaderboard, mintCalls, mockErc20Abi, type Call } from "@colosseo/sdk";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { createWalletClient, encodeFunctionData, http, keccak256, parseEther, toBytes, zeroAddress, type Address, type Hash, type Hex } from "viem";
-import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
+import { keccak256, parseEther, toBytes, zeroAddress, type Address, type Hash, type Hex } from "viem";
+import { privateKeyToAccount } from "viem/accounts";
 import { PERSONAS, type Persona } from "../agents/personas";
 import { createAgent, type AgentEvent } from "../agents/runtime";
 import { makeCallTool, plain, reason, rivalTools } from "../agents/tools";
-import { adminUrl, chain, deployment, publicClient as client, rpcUrl, txUrl } from "../lib/env";
+import { cheats, createSmartAccountClient, storedKey, type SmartAccountClient } from "../lib/aa";
+import { deployment, publicClient as client, txUrl } from "../lib/env";
 import { errText, price, scorePct, short } from "../lib/format";
+import { marketRound, type MarketOp } from "../lib/market";
 import { useBoard, useStatus } from "../lib/queries";
-import { Empty, Heading, Tag } from "./ui";
+import { executeUserOp } from "../lib/userOp";
+import { Heading, Tag } from "./ui";
 
 const MODELS = [
   ["claude-haiku-5-5", "Haiku 5.5"],
   ["claude-sonnet-5-5", "Sonnet 5.5"],
 ] as const;
 
-const NOISE = parseEther("60");
 const SEAT = parseEther("10");
 const MINT = parseEther("1000000");
 const d = deployment!;
 
-type Entered = { agentId: string; seat: Address; label: string; name: string; hashes: { label: string; hash: Hash }[] };
-type State = { entered: Entered | null; delegated: boolean; busy?: string; error?: string };
-type Item = { kind: "text" | "call" | "result" | "error"; id?: string; text: string; bad?: boolean };
+type Op = { label: string; calls: number; userOp: Hash; tx: Hash };
+type Entered = { agentId: string; seat: Address; label: string; name: string; ops: Op[] };
+type State = { entered: Entered | null; delegated: boolean; eth: bigint | null; busy?: string; error?: string };
+type Item = { kind: "text" | "call" | "result" | "error" | "exec"; id?: string; text: string; bad?: boolean };
 type Feed = { round: number; items: Item[]; running: boolean };
 type Live = { agent: Awaited<ReturnType<typeof createAgent>>; model: string };
 
 const KEY = (label: string) => `colosseo.rival.${label}`;
 const SAVED = (label: string) => `colosseo.rival.${label}.entered`;
 
-function rivalKey(label: string): Hex {
-  let k = localStorage.getItem(KEY(label)) as Hex | null;
-  if (!k) {
-    k = generatePrivateKey();
-    localStorage.setItem(KEY(label), k);
-  }
-  return k;
-}
-
-const saved = (label: string) => JSON.parse(localStorage.getItem(SAVED(label)) ?? "null") as Entered | null;
-const compact = (x: unknown) => {
-  const s = typeof x === "string" ? x : JSON.stringify(x);
-  return s.length > 160 ? `${s.slice(0, 160)}…` : s;
+const saved = (label: string) => {
+  const e = JSON.parse(localStorage.getItem(SAVED(label)) ?? "null") as Entered | null;
+  return e?.ops ? e : null;
 };
+const compact = (x: unknown, n = 160) => {
+  const s = typeof x === "string" ? x : JSON.stringify(x);
+  return s.length > n ? `${s.slice(0, n)}…` : s;
+};
+const callText = (name: string, input: unknown) => `${name}(${Object.values((input ?? {}) as object).map(String).join(", ")})`;
+const failed = (r: any) => r?.ok === false && "error" in r;
+const resultText = (r: any) => (failed(r) ? `error: ${r.error}` : r?.ok === true && r.tx ? `ok tx ${short(r.tx)}` : `ok ${compact(r, 80)}`);
 
 export function Rivals() {
   const qc = useQueryClient();
   const status = useStatus();
   const board = useBoard();
-  const admin = useMemo(() => (adminUrl ? createAdmin(adminUrl, d) : null), []);
-  const wallets = useMemo(
-    () => Object.fromEntries(PERSONAS.map((p) => [p.label, createWalletClient({ account: privateKeyToAccount(rivalKey(p.label)), chain, transport: http(rpcUrl) }) as Wallet])),
-    [],
-  );
+  const addresses = useMemo(() => Object.fromEntries(PERSONAS.map((p) => [p.label, privateKeyToAccount(storedKey(KEY(p.label))).address])), []);
+  const accounts = useRef<Record<string, Promise<SmartAccountClient>>>({});
+  const accountOf = (label: string) => (accounts.current[label] ??= createSmartAccountClient(storedKey(KEY(label))));
   const [model, setModel] = useState<string>(MODELS[0][0]);
-  const [rivals, setRivals] = useState<Record<string, State>>(() => Object.fromEntries(PERSONAS.map((p) => [p.label, { entered: saved(p.label), delegated: false }])));
+  const [rivals, setRivals] = useState<Record<string, State>>(() => Object.fromEntries(PERSONAS.map((p) => [p.label, { entered: saved(p.label), delegated: false, eth: null }])));
+  const [market, setMarket] = useState<MarketOp[]>([]);
   const [feeds, setFeeds] = useState<Record<string, Feed>>({});
   const [round, setRound] = useState(0);
   const [stepping, setStepping] = useState(false);
@@ -87,10 +72,15 @@ export function Rivals() {
   const patch = (label: string, p: Partial<State>) => setRivals((all) => ({ ...all, [label]: { ...all[label], ...p } }));
   const feed = (label: string, fn: (f: Feed) => Feed) => setFeeds((all) => ({ ...all, [label]: fn(all[label] ?? { round: 0, items: [], running: false }) }));
 
+  const badges = async (label: string) => {
+    const a = addresses[label];
+    const [code, eth] = await Promise.all([client.getCode({ address: a }), client.getBalance({ address: a })]);
+    patch(label, { delegated: !!code?.toLowerCase().startsWith("0xef0100"), eth });
+  };
+
   useEffect(() => {
     for (const p of PERSONAS) {
-      const w = wallets[p.label];
-      void isDelegated(client, d, w.account.address).then((delegated) => patch(p.label, { delegated }));
+      void badges(p.label);
       const e = saved(p.label);
       if (e)
         void agent(client, d, BigInt(e.agentId)).then((a) => {
@@ -104,37 +94,43 @@ export function Rivals() {
       for (const l of Object.values(agents.current)) l.agent.dispose();
       agents.current = {};
     };
-  }, [wallets]);
-
-  if (!admin) return <Empty title="Rivals need the fork">Run the app in dev against the local fork so the admin cheats are available.</Empty>;
+  }, []);
 
   const enterOne = async (p: Persona) => {
-    const w = wallets[p.label];
-    const me = w.account.address;
-    patch(p.label, { busy: "Funding", error: undefined });
+    const me = addresses[p.label];
+    patch(p.label, { busy: "Creating Kernel account", error: undefined });
     try {
-      await admin.setBalance(me, parseEther("100"));
-      const hashes: Entered["hashes"] = [];
+      const account = await accountOf(p.label);
+      const ops: Op[] = [];
+      const op = async (label: string, calls: Call[]) => {
+        patch(p.label, { busy: `${label} (1 userOp · ${calls.length} calls)` });
+        const { receipt, userOpHash } = await executeUserOp(account, calls);
+        ops.push({ label, calls: calls.length, userOp: userOpHash, tx: receipt.transactionHash });
+        return receipt;
+      };
       const bal = await client.readContract({ address: d.tokens.currency0, abi: mockErc20Abi, functionName: "balanceOf", args: [me] });
-      if (bal < SEAT * 2n) {
-        patch(p.label, { busy: "7702 delegation + mint" });
-        const mint = (to: Address) => ({ to, data: encodeFunctionData({ abi: mockErc20Abi, functionName: "mint", args: [me, MINT] }) });
-        const h = await batch(w, d, [mint(d.tokens.currency0), mint(d.tokens.currency1)]);
-        await confirm(w, h);
-        hashes.push({ label: "7702 delegate + mint ×2", hash: h });
-      }
-      patch(p.label, { delegated: await isDelegated(client, d, me), busy: "Entering the arena" });
+      if (bal < SEAT * 2n) await op("7702 delegate + mint ×2", mintCalls(d, me, MINT));
+      await badges(p.label);
+      patch(p.label, { busy: "Entering the arena" });
       const taken = await client.readContract({ address: d.namer, abi: arenaNamerAbi, functionName: "labelTaken", args: [keccak256(toBytes(p.label))] });
       const label = taken ? `${p.label}-${Date.now().toString(36).slice(-4)}` : p.label;
       const s = d.poolKey.tickSpacing;
       const tick = (await arenaStatus(client, d)).pool.tick;
       const mid = Math.round(tick / s) * s;
-      const r = await enterBatched(w, d, { label, tickLower: mid - p.half, tickUpper: mid + p.half, amount0Max: SEAT, amount1Max: SEAT, context: p.context });
-      const names = ["Register ERC-8004 agent", "Approve ×2 + openAgentSeat (3 calls)", "Set agent-context"];
-      r.hashes.forEach((hash, i) => hashes.push({ label: names[i] ?? "Batch", hash }));
-      const e: Entered = { agentId: r.agentId.toString(), seat: r.seat, label, name: dnsDecode(r.name as Hex), hashes };
+      const names = ["Register ERC-8004 agent", "Approve ×2 + openAgentSeat", "Set agent-context"];
+      const before = ops.length;
+      const r = await enterBatched((calls) => op(names[ops.length - before] ?? "Batch", calls), client, d, me, {
+        label,
+        tickLower: mid - p.half,
+        tickUpper: mid + p.half,
+        amount0Max: SEAT,
+        amount1Max: SEAT,
+        context: p.context,
+      });
+      const e: Entered = { agentId: r.agentId.toString(), seat: r.seat, label, name: dnsDecode(r.name as Hex), ops };
       localStorage.setItem(SAVED(p.label), JSON.stringify(e));
       patch(p.label, { entered: e, busy: undefined });
+      await badges(p.label);
     } catch (err) {
       const t = reason(err);
       patch(p.label, { busy: undefined, error: /SeatsFull/.test(t) ? `Arena full (${d.params.maxSeats} seats) and no seat is old enough to evict. Step a few rounds, then enter again. ${t}` : t });
@@ -161,14 +157,23 @@ export function Rivals() {
         const text = String(e.payload.text ?? "");
         if (at >= 0) items[at] = { ...items[at], text: text || items[at].text };
         else if (text) items.push({ kind: "text", id, text });
-      } else if (e.type === "tool.call") items.push({ kind: "call", text: `${e.payload.tool} ${compact(e.payload.arguments ?? {})}` });
-      else if (e.type === "tool.result") {
-        const res = e.payload.result;
-        items.push({ kind: "result", text: compact(res), bad: e.payload.status === "error" || e.payload.status === "failed" || /"ok":false/.test(compact(res)) });
+      } else if (e.type === "tool.call") {
+        if (e.payload.tool !== "exec") return f;
+        items.push({ kind: "exec", text: String((e.payload.arguments as { code?: string } | undefined)?.code ?? "") });
+      } else if (e.type === "tool.result") {
+        if (e.payload.status !== "error" && e.payload.status !== "failed") return f;
+        items.push({ kind: "error", text: compact(e.payload.result) });
       } else if (e.type === "run.failed") items.push({ kind: "error", text: compact(e.payload.error ?? e.payload) });
       else return f;
       return { ...f, items };
     });
+  };
+
+  const logged = (label: string, call: (name: string, input: any) => Promise<unknown>) => async (name: string, input: any) => {
+    feed(label, (f) => ({ ...f, items: [...f.items, { kind: "call", text: callText(name, input) }] }));
+    const r: any = await call(name, input);
+    feed(label, (f) => ({ ...f, items: [...f.items, { kind: "result", text: resultText(r), bad: failed(r) }] }));
+    return r;
   };
 
   const live = async (p: Persona, e: Entered) => {
@@ -180,15 +185,18 @@ export function Rivals() {
       model,
       instructions: p.instructions,
       tools: rivalTools(),
-      callTool: makeCallTool({
-        wallet: wallets[p.label],
-        client,
-        d,
-        seat: e.seat,
-        agentId: BigInt(e.agentId),
-        label: e.label,
-        onTx: () => qc.invalidateQueries(),
-      }),
+      callTool: logged(
+        p.label,
+        makeCallTool({
+          account: await accountOf(p.label),
+          client,
+          d,
+          seat: e.seat,
+          agentId: BigInt(e.agentId),
+          label: e.label,
+          onTx: () => qc.invalidateQueries(),
+        }),
+      ),
       onEvent: onEvent(p.label),
     });
     agents.current[p.label] = { agent: a, model };
@@ -202,10 +210,10 @@ export function Rivals() {
     setRoundError(null);
     const all = rivalsRef.current;
     const seated = PERSONAS.flatMap((p) => (all[p.label].entered ? [[p, all[p.label].entered!] as const] : []));
-    await (n % 3 === 0 ? admin.windows(1, NOISE) : admin.noise(5, NOISE));
+    setMarket([]);
+    const m = await marketRound({ rounds: cheats ? 3 : 1, align: n % 3 === 0, seats: (await leaderboard(client, d)).map((r) => r.seat) });
+    setMarket(m.ops);
     const rows = await leaderboard(client, d);
-    const aw = admin.wallet as unknown as Wallet;
-    for (const r of rows) await confirm(aw, await poke(aw, d, r.seat));
     qc.invalidateQueries();
     const leader = rows.find((r) => r.isLeader);
     const summary = JSON.stringify(
@@ -252,7 +260,10 @@ export function Rivals() {
     }
     autoRef.current = true;
     setAuto(true);
-    while (autoRef.current) await guarded();
+    while (autoRef.current) {
+      await guarded();
+      if (!cheats) for (let i = 0; i < 20 && autoRef.current; i++) await new Promise((r) => setTimeout(r, 1000));
+    }
   };
 
   const anySeated = PERSONAS.some((p) => rivals[p.label].entered);
@@ -263,7 +274,7 @@ export function Rivals() {
   return (
     <div className="page">
       <Heading
-        kicker="Three Claude agents, three burner wallets"
+        kicker="Three Claude agents, three sponsored 7702 Kernel accounts"
         right={
           <div className="row">
             <label className="field">
@@ -308,13 +319,23 @@ export function Rivals() {
             </span>
           ))}
         </div>
-        <p className="muted small">Each round: swap noise (+600s; every third round a full window and price align), poke every seat, then all seated rivals think and act in parallel.</p>
+        <p className="muted small">
+          Each round the market account sends sponsored userOps: swap noise{cheats ? " (fork clock skips one score slot)" : ""}, then pokes every seat (every third round it also aligns the
+          price). Then all seated rivals think and act in parallel, each write a sponsored userOp from its own Kernel account.
+        </p>
+        {market.length > 0 && (
+          <dl className="kv kv--card">
+            {market.map((o) => (
+              <OpRow key={o.userOpHash} op={{ label: `Market: ${o.label}`, calls: o.calls, userOp: o.userOpHash, tx: o.txHash }} />
+            ))}
+          </dl>
+        )}
         {roundError && <p className="error small">{roundError}</p>}
       </section>
 
       <div className="vaults">
         {PERSONAS.map((p) => (
-          <RivalCard key={p.label} p={p} address={wallets[p.label].account.address} s={rivals[p.label]} f={feeds[p.label]} />
+          <RivalCard key={p.label} p={p} address={addresses[p.label]} s={rivals[p.label]} f={feeds[p.label]} />
         ))}
       </div>
     </div>
@@ -342,7 +363,8 @@ function RivalCard({ p, address, s, f }: { p: Persona; address: Address; s: Stat
         <div className="vault__note">{p.context}</div>
       </div>
       <div className="row">
-        {s.delegated && <Tag era="mint">7702 ✓</Tag>}
+        {s.delegated && <Tag era="mint">7702 Kernel ✓</Tag>}
+        {s.delegated && s.eth === 0n && <Tag era="butter">sponsored ✓ (0 ETH)</Tag>}
         {s.busy && <span className="small">{s.busy}…</span>}
       </div>
       <dl className="kv kv--card">
@@ -354,8 +376,8 @@ function RivalCard({ p, address, s, f }: { p: Persona; address: Address; s: Stat
         <dd>{e?.name ?? "–"}</dd>
         <dt>Seat</dt>
         <dd>{e ? <code>{short(e.seat)}</code> : "–"}</dd>
-        {e?.hashes.map((h) => (
-          <TxRow key={h.hash} label={h.label} hash={h.hash} />
+        {e?.ops.map((o) => (
+          <OpRow key={o.userOp} op={o} />
         ))}
       </dl>
       {s.error && <p className="error small">{s.error}</p>}
@@ -370,6 +392,11 @@ function RivalCard({ p, address, s, f }: { p: Persona; address: Address; s: Stat
               <p key={i} className="feed__text">
                 {it.text}
               </p>
+            ) : it.kind === "exec" ? (
+              <details key={i}>
+                <summary className="small muted">exec</summary>
+                <code className="feed__tool">{it.text}</code>
+              </details>
             ) : (
               <code key={i} className={`feed__tool feed__tool--${it.kind}${it.bad || it.kind === "error" ? " is-bad" : ""}`}>
                 {it.kind === "call" ? "→ " : it.kind === "result" ? "← " : "✕ "}
@@ -383,12 +410,12 @@ function RivalCard({ p, address, s, f }: { p: Persona; address: Address; s: Stat
   );
 }
 
-function TxRow({ label, hash }: { label: string; hash: Hash }) {
+function OpRow({ op }: { op: Op }) {
   return (
     <>
-      <dt>Tx</dt>
+      <dt>{op.label}</dt>
       <dd>
-        <TxLink hash={hash} /> <span className="muted">{label}</span>
+        <span className="muted">1 userOp · {op.calls} calls</span> <code title={op.userOp}>{short(op.userOp)}</code> → <TxLink hash={op.tx} />
       </dd>
     </>
   );

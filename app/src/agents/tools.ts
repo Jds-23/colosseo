@@ -1,32 +1,31 @@
 import {
-  abdicate,
+  abdicateCalls,
   arenaAbi,
   arenaStatus,
+  claimCrownCalls,
   clock,
-  confirm,
-  crownClaim,
-  crownVaultAbi,
   leaderboard,
-  poke,
+  pokeCalls,
+  rebalanceCalls,
   score,
   seat,
-  seatAbi,
-  seatRebalance,
+  type Call,
   type Deployment,
-  type Wallet,
 } from "@colosseo/sdk";
-import { BaseError, ContractFunctionRevertedError, decodeErrorResult, zeroAddress, type Address, type Hash, type Hex, type PublicClient } from "viem";
+import { BaseError, ContractFunctionRevertedError, zeroAddress, type Address, type Hash, type Hex, type PublicClient } from "viem";
+import type { SmartAccountClient } from "../lib/aa";
 import { errText } from "../lib/format";
+import { executeUserOp, revertReason } from "../lib/userOp";
 import type { ToolDef } from "./runtime";
 
 export type ToolCtx = {
-  wallet: Wallet;
+  account: SmartAccountClient;
   client: PublicClient;
   d: Deployment;
   seat: Address;
   agentId: bigint;
   label: string;
-  onTx: (label: string, hash: Hash) => void;
+  onTx: (label: string, tx: Hash, userOp: Hash, calls: number) => void;
 };
 
 const none = { type: "object", properties: {}, additionalProperties: false };
@@ -54,21 +53,12 @@ export function rivalTools(): ToolDef[] {
   ];
 }
 
-const errorsAbi = [...arenaAbi, ...seatAbi, ...crownVaultAbi].filter((x) => x.type === "error");
-
 export function reason(e: unknown) {
   if (e instanceof BaseError) {
     const r = e.walk((x) => x instanceof ContractFunctionRevertedError) as ContractFunctionRevertedError | null;
     if (r?.data) return `${r.data.errorName}(${(r.data.args ?? []).map(String).join(", ")})`;
     const raw = r?.raw ?? (e.walk((x) => typeof (x as { data?: unknown }).data === "string") as { data?: Hex } | null)?.data;
-    if (raw && raw.length >= 10) {
-      try {
-        const x = decodeErrorResult({ abi: errorsAbi, data: raw });
-        return `${x.errorName}(${(x.args ?? []).map(String).join(", ")})`;
-      } catch {
-        return `revert ${raw.slice(0, 10)}`;
-      }
-    }
+    if (raw && raw.length >= 10) return revertReason(raw);
   }
   return errText(e);
 }
@@ -76,15 +66,14 @@ export function reason(e: unknown) {
 export const plain = (x: unknown) => JSON.parse(JSON.stringify(x, (_, v) => (typeof v === "bigint" ? v.toString() : v)));
 
 export function makeCallTool(ctx: ToolCtx) {
-  const { wallet, client, d } = ctx;
+  const { account, client, d } = ctx;
   const leaderSeat = () => client.readContract({ address: d.arena, abi: arenaAbi, functionName: "leaderSeat" });
 
-  const write = async (label: string, fn: () => Promise<Hash>) => {
+  const write = async (label: string, calls: Call[]) => {
     try {
-      const hash = await fn();
-      await confirm(wallet, hash);
-      ctx.onTx(label, hash);
-      return { ok: true, hash };
+      const { receipt, userOpHash } = await executeUserOp(account, calls);
+      ctx.onTx(label, receipt.transactionHash, userOpHash, calls.length);
+      return { ok: true, tx: receipt.transactionHash, userOp: userOpHash };
     } catch (e) {
       return { ok: false, error: reason(e) };
     }
@@ -121,10 +110,10 @@ export function makeCallTool(ctx: ToolCtx) {
     },
     clock: () => clock(client),
     rebalance: (i: { tickLower: number; tickUpper: number }) =>
-      write(`Rebalance ${i.tickLower}→${i.tickUpper}`, () => seatRebalance(wallet, d, ctx.seat, Number(i.tickLower), Number(i.tickUpper))),
-    claim_crown: () => write("Claim crown", () => crownClaim(wallet, d, ctx.seat)),
-    abdicate: () => write("Abdicate", () => abdicate(wallet, d)),
-    poke: () => write("Poke", () => poke(wallet, d, ctx.seat)),
+      write(`Rebalance ${i.tickLower}→${i.tickUpper}`, rebalanceCalls(d, ctx.seat, Number(i.tickLower), Number(i.tickUpper))),
+    claim_crown: () => write("Claim crown", claimCrownCalls(d, ctx.seat)),
+    abdicate: () => write("Abdicate", abdicateCalls(d)),
+    poke: () => write("Poke", pokeCalls(d, [ctx.seat])),
   };
 
   return async (name: string, input: unknown) => {

@@ -1,9 +1,10 @@
 import type { Wallet } from "@colosseo/sdk";
-import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
-import { createWalletClient, http, toHex, type Address, type Hex } from "viem";
-import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { http, toHex, type Address } from "viem";
+import { privateKeyToAccount } from "viem/accounts";
 import { createConfig, useConnect, useConnection, useDisconnect, useWalletClient } from "wagmi";
 import { injected } from "wagmi/connectors";
+import { createSmartAccountClient, storedKey, type SmartAccountClient } from "./aa";
 import { chain, explorer, rpcUrl } from "./env";
 
 export const wagmiConfig = createConfig({
@@ -14,10 +15,13 @@ export const wagmiConfig = createConfig({
 
 type Mode = "burner" | "injected" | null;
 
+export type Signer = { kind: "kernel"; client: SmartAccountClient } | { kind: "eoa"; wallet: Wallet };
+
 type Ctx = {
   mode: Mode;
   address: Address | null;
-  wallet: Wallet | null;
+  signer: Signer | null;
+  burnerError: string | null;
   wrongChain: boolean;
   hasInjected: boolean;
   connecting: boolean;
@@ -31,15 +35,6 @@ const WalletCtx = createContext<Ctx | null>(null);
 
 const BURNER = "colosseo.burner";
 const MODE = "colosseo.wallet";
-
-function burnerKey(): Hex {
-  let k = localStorage.getItem(BURNER) as Hex | null;
-  if (!k) {
-    k = generatePrivateKey();
-    localStorage.setItem(BURNER, k);
-  }
-  return k;
-}
 
 const ethereum = () => (window as unknown as { ethereum?: { request: (a: { method: string; params?: unknown[] }) => Promise<unknown> } }).ethereum;
 
@@ -56,15 +51,33 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     setModeState(m);
   };
 
-  const burner = useMemo(
-    () => (mode === "burner" ? (createWalletClient({ account: privateKeyToAccount(burnerKey()), chain, transport: http(rpcUrl) }) as Wallet) : null),
-    [mode],
-  );
+  const burnerAddress = useMemo(() => (mode === "burner" ? privateKeyToAccount(storedKey(BURNER)).address : null), [mode]);
+  const [kernel, setKernel] = useState<SmartAccountClient | null>(null);
+  const [burnerError, setBurnerError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setKernel(null);
+    setBurnerError(null);
+    if (mode !== "burner") return;
+    let live = true;
+    createSmartAccountClient(storedKey(BURNER)).then(
+      (c) => live && setKernel(c),
+      (e) => live && setBurnerError(String(e?.shortMessage ?? e?.message ?? e)),
+    );
+    return () => {
+      live = false;
+    };
+  }, [mode]);
 
   const injectedOn = mode === "injected" && conn.status === "connected";
   const wrongChain = injectedOn && conn.chainId !== chain.id;
-  const address = mode === "burner" ? burner!.account.address : injectedOn ? (conn.address ?? null) : null;
-  const wallet = mode === "burner" ? burner : injectedOn && !wrongChain ? ((injectedClient as Wallet | undefined) ?? null) : null;
+  const address = mode === "burner" ? burnerAddress : injectedOn ? (conn.address ?? null) : null;
+  const signer: Signer | null =
+    mode === "burner"
+      ? kernel && { kind: "kernel", client: kernel }
+      : injectedOn && !wrongChain && injectedClient
+        ? { kind: "eoa", wallet: injectedClient as Wallet }
+        : null;
 
   const addChain = async () => {
     const eth = ethereum();
@@ -87,7 +100,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const value: Ctx = {
     mode,
     address,
-    wallet,
+    signer,
+    burnerError,
     wrongChain,
     hasInjected: !!ethereum(),
     connecting: connect.isPending,
