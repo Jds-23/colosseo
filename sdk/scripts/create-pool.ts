@@ -21,6 +21,10 @@ const client = createPublicClient({ chain, transport });
 const account = privateKeyToAccount(process.env.PRIVATE_KEY as Hex);
 const wallet = createWalletClient({ chain, transport, account });
 const key = { ...d.poolKey, fee: Number(fee), tickSpacing: Number(tickSpacing) };
+const params = {
+  ...(process.env.WINDOW ? { window: Number(process.env.WINDOW) } : {}),
+  ...(process.env.MIN_AGE ? { minAge: Number(process.env.MIN_AGE) } : {}),
+};
 
 let found = await arenaDeployment(client, d, key, label);
 if (found) {
@@ -31,7 +35,7 @@ if (found) {
     client.readContract({ address: d.tokens.currency0, abi: mockErc20Abi, functionName: "balanceOf", args: [me] }),
     client.readContract({ address: d.tokens.currency0, abi: mockErc20Abi, functionName: "allowance", args: [me, d.modifyLiquidityTest!] }),
   ]);
-  const calls = [...(bal < parseEther("10000") ? mintCalls(d, me, parseEther("1000000")) : []), ...createArenaCalls(d, key, label, { approve: allowed === 0n, maxDriftBps: drift ? Number(drift) : undefined })];
+  const calls = [...(bal < parseEther("10000") ? mintCalls(d, me, parseEther("1000000")) : []), ...createArenaCalls(d, key, label, { approve: allowed === 0n, maxDriftBps: drift ? Number(drift) : undefined, params })];
   for (const c of calls) {
     const hash = await wallet.sendTransaction({ to: c.to, data: c.data, value: c.value });
     const r = await client.waitForTransactionReceipt({ hash });

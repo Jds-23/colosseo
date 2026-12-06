@@ -49,10 +49,10 @@ export function regimeFor(round: number) {
 export type DemoPhase = { name: string; regime: string; chopBps: number; trendBps: number; rounds: number; align: boolean };
 
 export const DEMO_SCRIPT: DemoPhase[] = [
-  { name: "warmup", regime: "calm", chopBps: 30, trendBps: 0, rounds: 3, align: false },
-  { name: "bot takes the crown", regime: "choppy", chopBps: 60, trendBps: 0, rounds: 4, align: true },
+  { name: "warmup", regime: "calm", chopBps: 30, trendBps: 0, rounds: 1, align: false },
+  { name: "bot takes the crown", regime: "choppy", chopBps: 60, trendBps: 0, rounds: 2, align: true },
   { name: "trend", regime: "trend up", chopBps: 0, trendBps: 120, rounds: 2, align: false },
-  { name: "challengers take the crown", regime: "trend up", chopBps: 150, trendBps: 80, rounds: 4, align: false },
+  { name: "challengers take the crown", regime: "trend up", chopBps: 150, trendBps: 80, rounds: 3, align: false },
   { name: "choppy loop", regime: "choppy", chopBps: 150, trendBps: 0, rounds: Infinity, align: true },
 ];
 
