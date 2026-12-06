@@ -345,12 +345,23 @@
 @media (max-width: 1080px) {
   .pools {
     grid-template-columns: 1fr;
-    height: auto;
+    grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr);
   }
 
   .pools__feed {
     border-left: 0;
-    height: 80vh;
+    border-top: var(--stroke-hair) solid var(--chat-line);
+  }
+
+  .milestone__text {
+    white-space: normal;
+  }
+
+  .lane__reason {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
   }
 }
 
@@ -382,4 +393,14 @@
 
 .thread__reads .thread__line {
   display: block;
+}
+
+.round__sum .is-crown {
+  font-weight: 800;
+  color: var(--amber-800);
+}
+
+.round__head {
+  flex-wrap: wrap;
+  text-align: left;
 }
