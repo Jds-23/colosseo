@@ -29,8 +29,8 @@ Each seat recenters when the price leaves its range.
 | 1–3 | warmup | calm | chop 30bps | no |
 | 4–7 | bot takes the crown | choppy | chop 60bps | yes |
 | 8–9 | trend | trend up | +120bps per round | no |
-| 10–12 | kestrel takes the crown | calm | chop 20bps | yes |
-| 13+ | choppy loop | choppy | chop 40bps | yes |
+| 10–13 | challengers take the crown | trend up | +80bps per round, chop 150bps | no |
+| 14+ | choppy loop | choppy | chop 150bps | yes |
 
 The manager state exposes the phase name as `phase`.
 
@@ -91,5 +91,6 @@ Score syncs (`syncCalls` for each seat, sent from bot's account every round) wri
 
 All numbers are in `DEMO_SCRIPT` (`app/src/lib/market.ts`) and `DEMO_SEATS` (`app/src/agents/personas.ts`).
 
-- Kestrel never claims: make phase 3 stronger (a higher `trendBps`, or 3 rounds), or make phase 4 quieter (`chopBps` 10). Keep each trend round's move under the 300bps drift cap.
+- Nobody beats bot by the 10bps margin (0.10% score): small chop (20-40bps) gives scores near 0.05%, so phase 4 uses a +80bps staircase trend with 150bps chop to keep the narrow bot out of range. Hawk usually claims before kestrel; the LP still ends in kestrel since hawk's mandate is too narrow.
+- After a reload the round counter restarts; add `&from=N` (e.g. `/?demo=1&from=4#pools`) to resume at phase N.
 - Bot claims too late: lengthen warmup, or raise its `chopBps`.
