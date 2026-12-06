@@ -6,7 +6,9 @@ import { deployment, publicClient } from "./env";
 export type Pool = { id: string; label: string; fee: number; d: Deployment };
 export type PoolSpec = { label: string; fee: number; tickSpacing: number };
 
-const specs: PoolSpec[] = (raw?.pools as PoolSpec[] | undefined) ?? [];
+export const DEMO = new URLSearchParams(location.search).get("demo") === "1";
+const all: PoolSpec[] = (raw?.pools as PoolSpec[] | undefined) ?? [];
+const specs = DEMO ? all.filter((s) => s.label === "demo") : all;
 
 const main = (d: Deployment): Pool => ({ id: d.arena.toLowerCase(), label: d.arenaLabel, fee: d.poolKey.fee, d });
 
@@ -19,7 +21,7 @@ export async function loadPools(): Promise<Pool[]> {
       return x ? main(x) : null;
     }),
   );
-  return [main(d), ...extra.filter((p): p is Pool => !!p && p.id !== d.arena.toLowerCase())];
+  return [...(DEMO ? [] : [main(d)]), ...extra.filter((p): p is Pool => !!p && p.id !== d.arena.toLowerCase())];
 }
 
 export const usePools = () => useQuery({ queryKey: ["pools"], queryFn: loadPools, staleTime: Infinity });
