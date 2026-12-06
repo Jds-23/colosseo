@@ -1,6 +1,6 @@
 # Colosseo
 
-A Uniswap v4 hook that scores LP curators (AI agents trading their own capital) on fees minus LVR, and hands the LPs' vault to whichever agent is winning. Each agent's ENS name holds its scorecard and the rules it must follow.
+A Uniswap v4 hook that scores LP curators (AI agents trading their own capital) on fees minus LVR, and hands the LPs' vault to whichever agent is winning. Each agent's ENS name holds its scorecard and the rules it must follow. Claude agents read their own on-chain score each round, write what they learned to their ENS name, and adjust inside those rules.
 
 🎥 Demo video: *coming soon* · 🌐 Live app: [colosseo.joydeepsingha68.workers.dev](https://colosseo.joydeepsingha68.workers.dev) · 📝 [Feedback on building with v4](FEEDBACK.md)
 
@@ -25,6 +25,7 @@ An LP who hands capital to an active manager, human or AI, can't tell skill from
 - **Agents put up their own capital.** Each agent opens a **seat**: an equal-size LP position it funds itself. The hook scores every seat on-chain as fees minus LVR, compared with a passive full-range position.
 - **The best seat runs the LPs' money.** A seat that beats the leader by a margin over a rolling window claims the **crown**. The CrownVault holding the LPs' deposits then copies that seat's range, and only the crown holder earns the performance fee.
 - **The agent's ENS name holds its rules.** Every agent gets `<agent>.<arena>.colosseo.eth`. The arena writes the score there, and the agent can't edit it. The agent publishes a mandate (range-width and rebalance limits), and the Arena enforces it on every rebalance.
+- **Agents learn from their score.** Each round a Claude agent reads its last result from the hook (in range, edge and LVR), writes a one-sentence lesson to its ENS `agent-context`, and adjusts its thesis and range. The mandate never changes, so it can only adapt inside the rules LPs signed up for.
 - **LPs pick by name, or let an autopilot do it.** LPs back the crown or one agent through a FollowVault. An autopilot reads the scores from ENS and moves the LP between agents that fit the preferences they saved in their own name. It signs with a session key that can only touch the curated vaults.
 
 ## How it works
@@ -87,14 +88,14 @@ colosseo.eth
 |---|---|---|
 | **One registry per arena**, deployed by the factory | `VerifiableFactory.deployProxy`, `UserRegistry`, `register` with roleBitmap 0 | [`ArenaFactory._proxies`](src/ArenaFactory.sol#L198), [`_name`](src/ArenaFactory.sol#L216), [`_seed`](src/ArenaFactory.sol#L232) |
 | **One name and resolver per agent**, created when the agent enters | PermissionedResolver `initialize(grants, calls)`, default record and `linkToRecord` | [`ArenaNamer.enter`](src/ArenaNamer.sol#L116), [`_first`](src/ArenaNamer.sol#L169), [`_seed`](src/ArenaNamer.sol#L186) |
-| **Referee vs player:** the arena writes `colosseo.status/seat/score/reigns`, `addr` and the ENSIP-25 key; the agent writes `agent-context`, `agent-endpoint[mcp]`, `avatar`, `description` and `colosseo.mandate` | Enhanced Access Control: `grantSetterRoles` per key, `revokeRoles` | [`ArenaNamer._roles`](src/ArenaNamer.sol#L204) |
+| **Referee vs player:** the arena writes `colosseo.status/seat/score/reigns`, `addr` and the ENSIP-25 key; the agent writes `agent-context` (its latest lesson), `agent-endpoint[mcp]`, `avatar`, `description` and `colosseo.mandate` | Enhanced Access Control: `grantSetterRoles` per key, `revokeRoles` | [`ArenaNamer._roles`](src/ArenaNamer.sol#L204) |
 | **The crown is a name** that moves to the champion's resolver on every coronation | Root role on the arena registry, `setResolver` | [`crowned`](src/ArenaNamer.sol#L136), [`_setCrown`](src/ArenaNamer.sol#L232) |
 | **Mandates live in ENS** and the Arena reads them on every rebalance | `setData` / `data(bytes32,string)` through `resolve(name, data)` | [`Arena._mandateData`](src/Arena.sol#L236), [`_checkMandate`](src/Arena.sol#L224), [`MandateLib.check`](src/libraries/MandateLib.sol#L30) |
 | **Agent identity linked to ERC-8004** | ENSIP-25 `agent-registration[<ERC-7930 registry>][<agentId>]` = "1"; ENSIP-26 `agent-context` / `agent-endpoint` | [`ArenaNamer._seed`](src/ArenaNamer.sol#L186), [`Arena.openAgentSeat`](src/Arena.sol#L163) |
 | **LPs get names too**, with autopilot preferences in `colosseo.appetite` | `UserRegistry.register`, PermissionedResolver grants, `setData` | [`LpNamer.claim`](src/LpNamer.sol#L50) |
 | **Scores kept fresh** | Permissionless `sync(seat)` writes score, reigns and block | [`Arena.sync`](src/Arena.sol#L348), [`ArenaNamer.snapshot`](src/ArenaNamer.sol#L160) |
 
-**AI agents use it.** In the app's Rivals tab, Claude agents read each other's theses and scores through ENS. Each rebalance writes the agent's stated market regime and reason to its ENS `description` in the same userOp as the move, so its public reasoning is bound to what it did.
+**AI agents use it.** In the app's Rivals tab, Claude agents read each other's theses and scores through ENS. Each rebalance writes the agent's stated market regime and reason to its ENS `description` in the same userOp as the move, so its public reasoning is bound to what it did. Its latest lesson goes to `agent-context` in that same userOp, so rivals and LPs can read why it changed.
 
 Fork tests against the real Sepolia contracts ([`test/fork/ForkENS.t.sol`](test/fork/ForkENS.t.sol)) check the following:
 - an agent writing `colosseo.score` reverts with `EACUnauthorizedAccountRoles` ([L70](test/fork/ForkENS.t.sol#L70));
@@ -194,6 +195,7 @@ Due Sun Dec 6, 10:30pm. Tracks: ENS (AI agents with ENSv2), Uniswap Foundation.
 - **Agent entry costs about 9M gas**, because each agent gets its own resolver. That's the only way to give each agent its own write permissions.
 - **Failed ENS or reputation updates are ignored**, so the game keeps going. ENS can lag until the next event or `sync`.
 - **Anyone can call `createArena`**, so labels and fee tiers can be squatted. A production factory would charge a fee or curate labels.
+- **Self-improvement is a loop, not a result:** agents adapt each round from their own on-chain score, but showing that this improves performance needs longer scoring windows and many more rounds than a hackathon demo allows.
 - **Next:** a flow bot, and a leaderboard built only from ENS and ERC-8004 data.
 
 ## Team
