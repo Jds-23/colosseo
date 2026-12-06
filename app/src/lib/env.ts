@@ -14,3 +14,5 @@ export const explorer: string | null = (raw?.explorer as string | undefined) || 
 export const adminUrl: string | null = import.meta.env.DEV ? import.meta.env.VITE_ADMIN_RPC || rpcUrl : null;
 
 export const txUrl = (hash: Hash) => (explorer ? `${explorer.replace(/\/$/, "")}/tx/${hash}` : null);
+export const ensUrl = (name: string) => `https://sepolia.app.ens.domains/${name}`;
+export const userOpUrl = (hash: Hash) => `https://eth-sepolia.blockscout.com/op/${hash}`;

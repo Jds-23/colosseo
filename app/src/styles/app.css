@@ -1131,3 +1131,21 @@ input:focus-visible {
     padding: 0 var(--space-4) var(--space-4);
   }
 }
+
+.copy-btn {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  margin-left: 0.3em;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  opacity: 0.55;
+  cursor: pointer;
+}
+
+.copy-btn:hover,
+.copy-btn:focus-visible {
+  opacity: 1;
+}

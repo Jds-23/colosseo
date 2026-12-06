@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import type { Hash } from "viem";
-import { txUrl } from "../lib/env";
+import { ensUrl, txUrl, userOpUrl } from "../lib/env";
 import { errText, short } from "../lib/format";
 import { useTxs } from "../lib/txs";
 
@@ -119,20 +119,11 @@ export function useAction(fn: () => Promise<unknown>, { tx, done }: ActionOpts =
     }
   };
 
-  const url = ok?.hash && txUrl(ok.hash);
   const feedback = err ? (
     <p className="error small action-msg">{err}</p>
   ) : ok ? (
     <p className="muted small action-msg">
-      ✓ {done ?? "Sent"}{" "}
-      {ok.hash &&
-        (url ? (
-          <a href={url} target="_blank" rel="noreferrer">
-            {short(ok.hash)}
-          </a>
-        ) : (
-          <code>{short(ok.hash)}</code>
-        ))}
+      ✓ {done ?? "Sent"} {ok.hash && <TxLink hash={ok.hash} />}
     </p>
   ) : null;
 
@@ -150,6 +141,65 @@ export function ActionButton({ action, onRun, tx, done, busyLabel, disabled, chi
         {a.running ? (busyLabel ?? children) : children}
       </button>
       {!action && a.feedback}
+    </>
+  );
+}
+
+export function CopyLink({ url }: { url: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = () =>
+    navigator.clipboard.writeText(url).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    });
+  return (
+    <button type="button" className="copy-btn" onClick={copy} title={copied ? "Copied" : `Copy ${url}`} aria-label="Copy link">
+      {copied ? (
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M20 6 9 17l-5-5" />
+        </svg>
+      ) : (
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <rect x="9" y="9" width="13" height="13" rx="2" />
+          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+        </svg>
+      )}
+    </button>
+  );
+}
+
+export function TxLink({ hash }: { hash: Hash }) {
+  const url = txUrl(hash);
+  return url ? (
+    <>
+      <a href={url} target="_blank" rel="noreferrer">
+        {short(hash)}
+      </a>
+      <CopyLink url={url} />
+    </>
+  ) : (
+    <code>{short(hash)}</code>
+  );
+}
+
+export function EnsName({ name }: { name: string }) {
+  return (
+    <>
+      {name}
+      <CopyLink url={ensUrl(name)} />
+    </>
+  );
+}
+
+export function UserOpLink({ hash, prefix }: { hash: Hash; prefix?: string }) {
+  const url = userOpUrl(hash);
+  return (
+    <>
+      <a href={url} target="_blank" rel="noreferrer" title={hash}>
+        {prefix}
+        {short(hash)}
+      </a>
+      <CopyLink url={url} />
     </>
   );
 }

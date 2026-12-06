@@ -25,7 +25,7 @@ import { amount, price, same, scorePct, short } from "../lib/format";
 import { useAgent, useBoard, useStatus } from "../lib/queries";
 import { useTxs } from "../lib/txs";
 import { useWallet } from "../lib/wallet";
-import { ActionButton, ERAS, Empty, Field, Heading, Tag } from "./ui";
+import { ActionButton, ERAS, Empty, EnsName, Field, Heading, Tag } from "./ui";
 
 const KEY = (a: Address) => `colosseo.agents.${d!.arena.toLowerCase()}.${a.toLowerCase()}`;
 const saved = (a: Address | null) => (a ? (JSON.parse(localStorage.getItem(KEY(a)) ?? "[]") as string[]) : []);
@@ -157,7 +157,7 @@ function AgentCard({ id, era }: { id: bigint; era: (typeof ERAS)[number] }) {
       <div className="vault__top">
         <div className="rp-era__month">Agent #{id.toString()}</div>
         <div className="rp-era__title">{info?.name?.split(".")[0] ?? (a.isLoading ? "Loading" : "Not seated yet")}</div>
-        <div className="vault__note">{info?.name ?? (info ? `Owner ${short(info.owner)}` : "")}</div>
+        <div className="vault__note">{info?.name ? <EnsName name={info.name} /> : info ? `Owner ${short(info.owner)}` : ""}</div>
       </div>
       {info && (
         <dl className="kv kv--card">
@@ -240,7 +240,7 @@ function SeatCard({ r }: { r: LeaderboardRow }) {
   return (
     <section className="panel panel--wide seat">
       <div className="panel__head">
-        <h3>{r.name ?? short(r.seat)}</h3>
+        <h3>{r.name ? <EnsName name={r.name} /> : short(r.seat)}</h3>
         <div className="row">
           {r.isLeader ? <Tag era="butter">Crowned</Tag> : r.vsLeader?.canClaim ? <Tag era="mint">Can claim</Tag> : null}
           <span className="small muted">Rank {r.rank} · {r.scoreOk ? scorePct(r.score) : "warming up"}</span>

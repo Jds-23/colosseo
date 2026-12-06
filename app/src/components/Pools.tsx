@@ -3,11 +3,11 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { manager, nameOf, useManager, type FeedItem, type ThreadItem } from "../agents/manager";
 import { PERSONAS } from "../agents/personas";
-import { publicClient as client, txUrl } from "../lib/env";
+import { publicClient as client } from "../lib/env";
 import { errText, scorePct, short, tokens } from "../lib/format";
 import { regimeFor } from "../lib/market";
 import { usePools, type Pool } from "../lib/pools";
-import { ActionButton } from "./ui";
+import { ActionButton, TxLink } from "./ui";
 import "../styles/chat.css";
 import "../styles/pools.css";
 
@@ -320,16 +320,5 @@ function Thread({ title, sub, items, done }: { title: string; sub?: string; item
         )}
       </div>
     </div>
-  );
-}
-
-function TxLink({ hash }: { hash: `0x${string}` }) {
-  const url = txUrl(hash);
-  return url ? (
-    <a href={url} target="_blank" rel="noreferrer">
-      {short(hash)}
-    </a>
-  ) : (
-    <code>{short(hash)}</code>
   );
 }
