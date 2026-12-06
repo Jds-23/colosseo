@@ -4,20 +4,25 @@ import { useEffect, useState } from "react";
 import { parseUnits, type Address, type Hex } from "viem";
 import { APPETITE_FIELDS, autopilot, clampAppetite, draftAppetite, saveLocalAppetite, useAutopilot, type Entry } from "../agents/autopilot";
 import { approvalCalls } from "../lib/approvals";
-import { deployment as d, publicClient as client, txUrl } from "../lib/env";
+import { chain, deployment as d, publicClient as client, txUrl } from "../lib/env";
 import { amount, errText, short, tokens } from "../lib/format";
 import { useBalances } from "../lib/queries";
 import { useTxs } from "../lib/txs";
 import { BURNER, useWallet } from "../lib/wallet";
-import { Field } from "./ui";
+import { Field, Step, type StepState } from "./ui";
 import "../styles/chat.css";
 import "../styles/autopilot.css";
 
 const MINT = parseUnits("100000", 18);
 let bound: Address | null = null;
 
+const LOCKED = ["Connect a wallet first", "Claim your name first", "Save your appetite first", "Deposit first"];
+
 export function Autopilot() {
-  const { address, pickBurner, pickInjected, hasInjected, connecting } = useWallet();
+  const { address, mode } = useWallet();
+  const st = useAutopilot();
+  const rec = useRecord(address);
+  const [shown, setShown] = useState<number | null>(null);
 
   useEffect(() => {
     if (bound && bound !== address) autopilot.stop();
@@ -25,45 +30,111 @@ export function Autopilot() {
     if (address) void autopilot.refresh(address);
   }, [address]);
 
-  if (!address)
+  const v = st.view;
+  const done = [!!address, !d?.lpNamer || !!rec.data, d?.lpNamer ? v?.source === "ens" : v?.source === "local", !!v?.holding];
+  const sums = [
+    address && `${mode === "burner" ? "Burner" : "Browser"} · ${short(address)}`,
+    rec.data?.ens ?? "No LP names on this deployment",
+    v && `min width ${v.appetite.minWidth} · max ${v.appetite.maxMovesPerDay} moves/day`,
+    v?.holding && `${tokens(v.holding.value, 2)} in ${v.holding.agent ?? v.holding.label}@${v.holding.arena}`,
+  ];
+  const cur = done.indexOf(false);
+  const state = (i: number): StepState => (cur === -1 || i < cur ? "done" : i === cur ? "current" : "locked");
+  const step = (i: number) => ({
+    num: i + 1,
+    state: state(i),
+    summary: state(i) === "done" ? sums[i] : state(i) === "locked" ? LOCKED[cur] : undefined,
+    open: state(i) === "current" || (state(i) === "done" && shown === i),
+    onToggle: () => setShown(shown === i ? null : i),
+  });
+
+  if (st.running && address)
     return (
-      <div className="chat chat--center">
-        <div className="chat__connect">
-          <p className="chat__kicker">colosseo</p>
-          <h2>Your LP autopilot</h2>
-          <p className="chat__hint">Pick a wallet to start. The burner is a gas-free smart account kept in this browser, and the only wallet the autopilot can drive.</p>
-          <div className="chat__connect-actions">
-            <button className="rp-btn rp-btn--primary rp-btn--sm" onClick={pickBurner}>
-              Use burner wallet
-            </button>
-            {hasInjected && (
-              <button className="rp-btn rp-btn--outline rp-btn--sm" disabled={connecting} onClick={pickInjected}>
-                {connecting ? "Connecting…" : "Browser wallet"}
-              </button>
-            )}
-          </div>
+      <div className="autopilot">
+        <div className="autopilot__steps">
+          <ul className="autopilot__strip">
+            {sums.map((s, i) => (
+              <li key={i}>
+                <span className="step__num">✓</span>
+                {s}
+              </li>
+            ))}
+          </ul>
+          <section className="panel">
+            <Pilot user={address} />
+          </section>
+          <Log />
         </div>
       </div>
     );
 
   return (
     <div className="autopilot">
-      <div className="autopilot__cols">
-        <div className="autopilot__col">
-          <Pilot user={address} />
-          <Log />
-        </div>
-        <div className="autopilot__col">
-          <Name user={address} />
-          <Prefs user={address} />
-          <Funding user={address} />
-        </div>
+      <div className="autopilot__steps">
+        <h2 className="autopilot__title">Your LP autopilot</h2>
+        <Step title="Wallet" {...step(0)}>
+          <Connect />
+        </Step>
+        <Step title="Name" {...step(1)}>
+          {address && <Name user={address} />}
+        </Step>
+        <Step title="Appetite" {...step(2)}>
+          {address && <Prefs user={address} />}
+        </Step>
+        <Step title="Deposit" {...step(3)}>
+          {address && <Funding user={address} />}
+        </Step>
+        <Step num={5} title="Autopilot" state={cur === -1 ? "current" : "locked"} summary={cur === -1 ? undefined : LOCKED[cur]} open={cur === -1}>
+          {address && <Pilot user={address} />}
+        </Step>
+        {address && st.log.length > 0 && <Log />}
       </div>
     </div>
   );
 }
 
-const useRecord = (user: Address) => useQuery({ queryKey: ["lp-record", user], queryFn: () => lpRecord(client, d!, user), enabled: !!d?.lpNamer });
+function Connect() {
+  const { address, mode, pickBurner, pickInjected, hasInjected, connecting } = useWallet();
+  const [copied, setCopied] = useState(false);
+  const copy = () =>
+    navigator.clipboard.writeText(address ?? "").then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    });
+
+  if (!address)
+    return (
+      <>
+        <p className="muted small">The burner is a gas-free smart account kept in this browser, and the only wallet the autopilot can drive.</p>
+        <div className="row">
+          <button className="rp-btn rp-btn--primary rp-btn--sm" onClick={pickBurner}>
+            Use burner wallet
+          </button>
+          {hasInjected && (
+            <button className="rp-btn rp-btn--outline rp-btn--sm" disabled={connecting} onClick={pickInjected}>
+              {connecting ? "Connecting…" : "Browser wallet"}
+            </button>
+          )}
+        </div>
+      </>
+    );
+
+  return mode === "burner" ? (
+    <>
+      <p className="muted small">To fund it, send about 0.05 {chain.name} ETH to:</p>
+      <div className="addr">
+        <code>{address}</code>
+        <button className="rp-btn rp-btn--primary rp-btn--sm" onClick={copy}>
+          {copied ? "Copied" : "Copy"}
+        </button>
+      </div>
+    </>
+  ) : (
+    <code>{address}</code>
+  );
+}
+
+const useRecord = (user: Address | null) => useQuery({ queryKey: ["lp-record", user], queryFn: () => lpRecord(client, d!, user!), enabled: !!user && !!d?.lpNamer });
 
 function Name({ user }: { user: Address }) {
   const { send, pending } = useTxs();
@@ -83,11 +154,7 @@ function Name({ user }: { user: Address }) {
   };
 
   return (
-    <section className="panel">
-      <div className="panel__head">
-        <h3>Your name</h3>
-        {rec.data && <span className="tag tag--mint">claimed</span>}
-      </div>
+    <>
       {!d?.lpNamer ? (
         <p className="muted small">This deployment has no LP names. Your preferences stay in this browser.</p>
       ) : rec.data ? (
@@ -113,7 +180,7 @@ function Name({ user }: { user: Address }) {
         </>
       )}
       {err && <p className="error small">{err}</p>}
-    </section>
+    </>
   );
 }
 
@@ -167,11 +234,7 @@ function Prefs({ user }: { user: Address }) {
   const needsName = !!d?.lpNamer && !rec.data;
 
   return (
-    <section className="panel">
-      <div className="panel__head">
-        <h3>Preferences</h3>
-        {view && <span className="tag tag--lavender">{view.source === "ens" ? "on your name" : view.source === "local" ? "in this browser" : "defaults"}</span>}
-      </div>
+    <>
       <div className="autopilot__taste">
         <textarea
           className="autopilot__textarea"
@@ -196,7 +259,7 @@ function Prefs({ user }: { user: Address }) {
       </button>
       {needsName && <p className="muted small">Claim your name first; preferences are written to it.</p>}
       {note && <p className="muted small">{note}</p>}
-    </section>
+    </>
   );
 }
 
@@ -228,10 +291,7 @@ function Funding({ user }: { user: Address }) {
     });
 
   return (
-    <section className="panel">
-      <div className="panel__head">
-        <h3>Funding</h3>
-      </div>
+    <>
       <dl className="kv">
         <dt>Token0</dt>
         <dd>{tokens(bal.data?.token0, 2)}</dd>
@@ -265,7 +325,7 @@ function Funding({ user }: { user: Address }) {
       />
       <p className="muted small">Unused tokens stay in your wallet.</p>
       {err && <p className="error small">{err}</p>}
-    </section>
+    </>
   );
 }
 
@@ -275,15 +335,20 @@ function Pilot({ user }: { user: Address }) {
   const bal = useBalances(user);
   const h = st.view?.holding;
   const burner = mode === "burner";
-  const toggle = () => (st.running ? autopilot.stop() : autopilot.start(localStorage.getItem(BURNER) as Hex, user));
+  const [err, setErr] = useState<string | null>(null);
+  const toggle = () => {
+    setErr(null);
+    if (st.running) autopilot.stop();
+    else autopilot.start(localStorage.getItem(BURNER) as Hex, user).catch((e) => setErr(errText(e)));
+  };
   const idle = bal.data && (bal.data.token0 > 0n || bal.data.token1 > 0n);
 
   return (
-    <section className="panel">
+    <>
       <div className="panel__head">
-        <h3>Autopilot</h3>
-        <button className={`rp-btn rp-btn--sm ${st.running ? "rp-btn--primary" : "rp-btn--outline"}`} disabled={!burner} aria-pressed={st.running} onClick={toggle}>
-          {st.running ? "On" : "Off"}
+        <span className="muted small">{st.running ? "Running" : "Off"}</span>
+        <button className={`rp-btn rp-btn--sm ${st.running ? "rp-btn--outline" : "rp-btn--primary"}`} disabled={!burner} aria-pressed={st.running} onClick={toggle}>
+          {st.running ? "Turn off" : "Turn on"}
         </button>
       </div>
       {!burner ? (
@@ -324,7 +389,8 @@ function Pilot({ user }: { user: Address }) {
       {burner && <p className="muted small">Sends one call outside the curated vaults through the session key. It should be blocked.</p>}
       {st.ticking && <p className="chat__thinking">Checking…</p>}
       {st.error && <p className="error small">{st.error}</p>}
-    </section>
+      {err && <p className="error small">{err}</p>}
+    </>
   );
 }
 
