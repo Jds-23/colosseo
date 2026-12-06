@@ -1,32 +1,33 @@
 import { useState } from "react";
 import { formatEther, isAddress } from "viem";
 import { chain } from "../lib/env";
-import { errText, short, tokens } from "../lib/format";
+import { short, tokens } from "../lib/format";
 import { useBalances } from "../lib/queries";
 import { useTxs } from "../lib/txs";
 import { useWallet } from "../lib/wallet";
-import { Field } from "./ui";
+import { ActionButton, Field, useAction } from "./ui";
 
 export function WalletCard() {
   const w = useWallet();
   const bal = useBalances(w.address);
-  const [err, setErr] = useState<string | null>(null);
-  const { task, pending } = useTxs();
+  const { task } = useTxs();
   const [copied, setCopied] = useState(false);
   const [to, setTo] = useState("");
   const sweepTo = to || w.funder || "";
-  const add = () => w.addChain().then(() => setErr(null), (e) => setErr(errText(e)));
   const copy = () =>
     navigator.clipboard.writeText(w.address ?? "").then(() => {
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     });
   const sweepLabel = `Sweep ETH to ${short(sweepTo)}`;
-  const sweep = () =>
-    task(sweepLabel, async () => {
-      const r = await w.sweep(sweepTo as `0x${string}`);
-      return `${formatEther(r.value)} ETH · ${short(r.hash)}`;
-    });
+  const sweep = useAction(
+    () =>
+      task(sweepLabel, async () => {
+        const r = await w.sweep(sweepTo as `0x${string}`);
+        return `${formatEther(r.value)} ETH · ${short(r.hash)}`;
+      }),
+    { tx: true, done: "Swept" },
+  );
 
   return (
     <section className="panel">
@@ -48,9 +49,9 @@ export function WalletCard() {
             {w.connecting ? "Connecting…" : "Browser wallet"}
           </button>
           {w.hasInjected && (
-            <button className="link-btn" onClick={add}>
+            <ActionButton onRun={w.addChain} className="link-btn" busyLabel="Adding…">
               Add {chain.name} to wallet
-            </button>
+            </ActionButton>
           )}
         </div>
       ) : (
@@ -60,9 +61,9 @@ export function WalletCard() {
             <code title={w.address ?? ""}>{short(w.address)}</code>
           </div>
           {w.wrongChain && (
-            <button className="rp-btn rp-btn--primary rp-btn--sm" onClick={add}>
+            <ActionButton onRun={w.addChain} className="rp-btn rp-btn--primary rp-btn--sm" busyLabel="Switching…">
               Switch to {chain.name}
-            </button>
+            </ActionButton>
           )}
           <dl className="kv">
             <dt>ETH</dt>
@@ -91,22 +92,22 @@ export function WalletCard() {
                 onChange={setTo}
                 placeholder="0x…"
                 action={
-                  <button className="rp-btn rp-btn--outline rp-btn--sm" onClick={sweep} disabled={!isAddress(sweepTo) || !bal.data?.eth || pending(sweepLabel)}>
-                    {pending(sweepLabel) ? "Sweeping…" : "Sweep"}
-                  </button>
+                  <ActionButton action={sweep} className="rp-btn rp-btn--outline rp-btn--sm" disabled={!isAddress(sweepTo) || !bal.data?.eth} busyLabel="Sweeping…">
+                    Sweep
+                  </ActionButton>
                 }
               />
+              {sweep.feedback}
             </>
           )}
           {w.burnerError && <p className="error small">{w.burnerError}</p>}
           {w.mode === "injected" && w.hasInjected && !w.wrongChain && (
-            <button className="link-btn" onClick={add}>
+            <ActionButton onRun={w.addChain} className="link-btn" busyLabel="Adding…">
               Add {chain.name} to wallet
-            </button>
+            </ActionButton>
           )}
         </div>
       )}
-      {err && <p className="error small">{err}</p>}
     </section>
   );
 }

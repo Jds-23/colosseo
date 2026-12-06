@@ -83,6 +83,7 @@ export function TxProvider({ children }: { children: ReactNode }) {
         patch(id, { status: "ok", detail: detail || undefined });
       } catch (e) {
         patch(id, { status: "failed", detail: errText(e) });
+        throw e;
       } finally {
         qc.invalidateQueries();
       }
