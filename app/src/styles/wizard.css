@@ -442,6 +442,28 @@
   white-space: nowrap;
 }
 
+.wizard__threads {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-2) 0 var(--space-1) 30px;
+}
+
+.wizard__thread .thread__head {
+  flex-wrap: wrap;
+}
+
+.wizard__reads summary {
+  cursor: pointer;
+  font: 400 12px/1.5 var(--chat-mono);
+  color: var(--ink-muted);
+}
+
+.wizard__reads[open] {
+  display: flex;
+  flex-direction: column;
+}
+
 @keyframes wizard-spin {
   to {
     transform: rotate(360deg);
@@ -470,6 +492,10 @@
 
   .wizard__why {
     font-size: 15px;
+  }
+
+  .wizard__threads {
+    padding-left: 0;
   }
 }
 

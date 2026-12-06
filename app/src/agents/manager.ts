@@ -153,26 +153,28 @@ const meOf = (e: Entered): Me => ({ seat: e.seat, agentId: BigInt(e.agentId), la
 
 let halt: string | null = null;
 
+export function applyEvent(items: ThreadItem[], e: AgentEvent, texts: Map<string, number>): ThreadItem[] {
+  const iid = String(e.payload.item_id ?? "");
+  const text = String(e.payload.text ?? "");
+  const at = texts.get(iid);
+  if (e.type === "assistant.delta") {
+    if (at != null) return items.map((x, i) => (i === at ? { ...x, text: x.text + text } : x));
+    texts.set(iid, items.length);
+    return [...items, { kind: "text", text }];
+  }
+  if (e.type === "assistant.message") {
+    if (at != null) return items.map((x, i) => (i === at ? { ...x, text: text || x.text } : x));
+    return text ? [...items, { kind: "text", text }] : items;
+  }
+  if (e.type === "tool.result" && (e.payload.status === "error" || e.payload.status === "failed")) return [...items, { kind: "error", text: compact(e.payload.result) }];
+  if (e.type === "run.failed") return [...items, { kind: "error", text: claudeError(JSON.stringify(e.payload))?.message ?? compact(e.payload.error ?? e.payload) }];
+  return items;
+}
+
 const onEvent = (s: Slot) => (e: AgentEvent) => {
   const c = e.type === "run.failed" || e.type === "model.attempt.retrying" ? claudeError(JSON.stringify(e.payload)) : null;
   if (c?.fatal) halt = c.message;
-  const iid = String(e.payload.item_id ?? "");
-  const text = String(e.payload.text ?? "");
-  thread(s.item, (items) => {
-    const at = s.texts.get(iid);
-    if (e.type === "assistant.delta") {
-      if (at != null) return items.map((x, i) => (i === at ? { ...x, text: x.text + text } : x));
-      s.texts.set(iid, items.length);
-      return [...items, { kind: "text", text }];
-    }
-    if (e.type === "assistant.message") {
-      if (at != null) return items.map((x, i) => (i === at ? { ...x, text: text || x.text } : x));
-      return text ? [...items, { kind: "text", text }] : items;
-    }
-    if (e.type === "tool.result" && (e.payload.status === "error" || e.payload.status === "failed")) return [...items, { kind: "error", text: compact(e.payload.result) }];
-    if (e.type === "run.failed") return [...items, { kind: "error", text: c?.message ?? compact(e.payload.error ?? e.payload) }];
-    return items;
-  });
+  thread(s.item, (items) => applyEvent(items, e, s.texts));
 };
 
 async function syncFollow(s: Slot) {

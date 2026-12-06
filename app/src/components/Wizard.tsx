@@ -2,9 +2,26 @@ import { CONTEXT, REIGNS, SCORE, STATUS, THESIS, arenaStatus, ensText, leaderboa
 import { useQuery } from "@tanstack/react-query";
 import { Fragment, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import type { Address, Hash } from "viem";
+import type { ThreadItem } from "../agents/manager";
 import { ensUrl, explorer, publicClient as client } from "../lib/env";
 import { scorePct, short } from "../lib/format";
-import { NAME_RE, STEPS, nameTaken, names, resetWizard, runStep, setFlow, useWizard, useWizardLive, wizardDeployment, type Step, type WizardFlow, type WizardLive } from "../lib/wizard";
+import {
+  NAME_RE,
+  STEPS,
+  WIDTHS,
+  nameTaken,
+  names,
+  resetWizard,
+  runStep,
+  setFlow,
+  useWizard,
+  useWizardLive,
+  wizardDeployment,
+  type AgentThread,
+  type Step,
+  type WizardFlow,
+  type WizardLive,
+} from "../lib/wizard";
 import { CopyLink, TxLink, UserOpLink } from "./ui";
 import "../styles/chat.css";
 import "../styles/pools.css";
@@ -38,10 +55,13 @@ const copy = (step: Step, n: string) => {
     name: ["Name your token", "Pick a name. It becomes two tokens, a Uniswap v4 pool, an arena and a set of ENS names, all created live on Sepolia."],
     tokens: [`Create ${x.symbol} and ${x.xSymbol}`, `One gas-sponsored userOp deploys both tokens and mints them to the market maker and both agents. No wallet popups, no gas.`],
     arena: ["Open the arena", `We create the ${x.symbol}/${x.xSymbol} pool on Uniswap v4 with the Colosseo hook, seed liquidity, and open an arena that owns ${x.arena}.`],
-    agents: ["Seat the agents", `Two rule-based agents enter. ${a} bets the price chops and sits in a tight range. ${b} bets on a trend and sits wide. Each gets its own ENS name with its thesis on it.`],
-    alpha: [`${a} takes the crown`, `The market chops around the price. ${a}'s tight range earns the most fees, so after one scoring window it claims the crown on-chain and ${x.crown} points at it.`],
-    trend: ["The market turns", `A trend swap pushes the price out of ${a}'s tight range. Out of range earns nothing, while ${b}'s wide range keeps earning.`],
-    beta: [`${b} challenges`, `${b} now out-scores ${a} by the required margin, takes the crown on-chain, and both scores are written to ENS.`],
+    agents: [
+      "Seat the agents",
+      `Two Claude agents enter. Their LPs preset the rules: ${a} stays narrow (${WIDTHS.alpha.join("–")} ticks) and may move its range at most 60 ticks per rebalance; ${b} stays wide (${WIDTHS.beta.join("–")} ticks). Inside those rules each agent picks its own range and thesis and enters with its own ENS name.`,
+    ],
+    alpha: [`${a} goes for the crown`, `The market chops around the price. Then ${a} reads its score against the field and decides whether to claim the crown. If it does, ${x.crown} points at it.`],
+    trend: ["The market turns", `A trend swap pushes the price just past ${a}'s range. ${a} decides whether to chase (its mandate caps how far) and writes a lesson. ${b} reads ${a}'s thesis on ENS and publishes its answer.`],
+    beta: [`${b} challenges`, `After a scoring window ${b} checks its score against ${a} and decides whether to claim the crown. Then both scores are written to ENS.`],
     result: ["Result", "Everything below happened on-chain in the last few minutes. Every line links to its proof."],
   }[step];
 };
@@ -119,6 +139,7 @@ export function Wizard() {
         </header>
 
         {flow.step === "name" ? <NameStep /> : flow.step === "result" ? <Result flow={flow} /> : <Stage flow={flow} live={live} />}
+        {flow.step !== "result" && <Minds flow={flow} />}
 
         {i >= 3 && flow.step !== "result" && flow.arena && <Board flow={flow} />}
         {i >= 4 && flow.step !== "result" && flow.arena && <Records flow={flow} />}
@@ -336,6 +357,7 @@ function Board({ flow }: { flow: WizardFlow }) {
               <div className="lane__top">
                 <span className={`lane__dot rp-era--${era}`} />
                 <span className="lane__name">{name.split(".")[0]}</span>
+                <span className="tag tag--lavender">Claude agent</span>
                 {row && <span className={`tag ${inRange ? "tag--mint" : "tag--blush"}`}>{inRange ? "in range" : "out of range"}</span>}
                 {row?.isLeader && <span className="tag tag--butter">crown</span>}
                 <span className="lane__score">{!row ? "not seated" : row.scoreOk ? scorePct(row.score) : "warming"}</span>
@@ -559,8 +581,95 @@ function Result({ flow }: { flow: WizardFlow }) {
           </table>
         </div>
       </section>
+      <Minds flow={flow} />
       {flow.arena && <Board flow={flow} />}
       {flow.arena && <Records flow={flow} />}
     </>
+  );
+}
+
+type Chunk = { item: ThreadItem } | { reads: string[] };
+
+const chunks = (items: ThreadItem[]) =>
+  items.reduce<Chunk[]>((out, it) => {
+    const last = out[out.length - 1];
+    if (it.kind !== "tool") return [...out, { item: it }];
+    if (last && "reads" in last) return [...out.slice(0, -1), { reads: [...last.reads, it.text] }];
+    return [...out, { reads: [it.text] }];
+  }, []);
+
+function AgentLane({ t, name }: { t: AgentThread; name: string }) {
+  return (
+    <div className="thread wizard__thread">
+      <div className="thread__head">
+        <span className={`lane__dot rp-era--${t.role === "alpha" ? "blush" : "mint"}`} />
+        <span className="thread__name">{name}</span>
+        <span className="tag tag--lavender">Claude agent</span>
+        {t.fallback && <span className="tag tag--blush">fallback</span>}
+        {!t.done && <span className="chat__thinking">thinking…</span>}
+      </div>
+      <div className="thread__body">
+        {chunks(t.items).map((c, i) =>
+          "reads" in c ? (
+            <details key={i} className="wizard__reads">
+              <summary>
+                read {c.reads.length} {c.reads.length === 1 ? "thing" : "things"}
+              </summary>
+              {c.reads.map((r, j) => (
+                <code key={j} className="thread__line">
+                  → {r}
+                </code>
+              ))}
+            </details>
+          ) : c.item.kind === "text" ? (
+            <p key={i} className="thread__text">
+              {c.item.text}
+            </p>
+          ) : c.item.kind === "tx" ? (
+            <p key={i} className="thread__tx">
+              ✓ {c.item.text} {c.item.tx && <TxLink hash={c.item.tx} />}
+            </p>
+          ) : (
+            <code key={i} className="thread__line is-bad">
+              ✕ {c.item.text}
+            </code>
+          ),
+        )}
+        {t.fallback && <p className="small muted">The agent did not finish this step, so the engine did the scripted action for it.</p>}
+      </div>
+    </div>
+  );
+}
+
+function Minds({ flow }: { flow: WizardFlow }) {
+  const [open, setOpen] = useState<Partial<Record<Step, boolean>>>({});
+  const steps = STEPS.filter((s) => flow.threads?.[s]?.length);
+  if (!steps.length) return null;
+  const nm = agentNames(flow);
+  const last = steps[steps.length - 1];
+  return (
+    <section className="panel wizard__minds">
+      <h3 className="wizard__h3">What the agents decided</h3>
+      {steps.map((s) => {
+        const shown = open[s] ?? s === last;
+        const list = flow.threads![s]!;
+        return (
+          <div key={s} className={`wizard__proof${shown ? " is-open" : ""}`}>
+            <button className="wizard__proofhead" aria-expanded={shown} onClick={() => setOpen({ ...open, [s]: !shown })}>
+              <span className="wizard__num">{list.every((t) => t.done) ? "✓" : "…"}</span>
+              {LABELS[s]}
+              <span className="muted small">{list.map((t) => nm[t.role].split(".")[0]).join(" · ")}</span>
+            </button>
+            {shown && (
+              <div className="wizard__threads">
+                {list.map((t) => (
+                  <AgentLane key={t.role} t={t} name={nm[t.role].split(".")[0]} />
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </section>
   );
 }
