@@ -19,3 +19,9 @@ export async function alignCalls(client: Pick<PublicClient, "readContract">, d: 
   if (s === h) return [];
   return [...approveCalls(d, d.poolSwapTest), swapCall(d, s > h, -(10n ** 30n), h)];
 }
+
+export async function poolLiquidity(client: Pick<PublicClient, "readContract">, d: Deployment) {
+  return client.readContract({ address: d.sepolia.uniswap.stateView, abi: stateViewAbi, functionName: "getLiquidity", args: [d.poolId] });
+}
+
+export const amountForBps = (L: bigint, bps: number) => BigInt(Math.round(Number(L) * (Math.sqrt(1 + Math.abs(bps) / 1e4) - 1)));
