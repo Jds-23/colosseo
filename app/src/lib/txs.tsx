@@ -13,6 +13,9 @@ type Ctx = {
   send: (label: string, calls: Call[]) => Promise<TransactionReceipt>;
   task: (label: string, fn: () => Promise<string | void>) => Promise<void>;
   pending: (label: string) => boolean;
+  busy: boolean;
+  locked: () => boolean;
+  lock: <T>(fn: () => Promise<T>) => Promise<T>;
   clear: () => void;
 };
 
@@ -23,6 +26,8 @@ export function TxProvider({ children }: { children: ReactNode }) {
   const { signer } = useWallet();
   const [txs, setTxs] = useState<Tx[]>([]);
   const next = useRef(1);
+  const inflight = useRef(0);
+  const [busy, setBusy] = useState(false);
 
   const patch = (id: number, p: Partial<Tx>) => setTxs((all) => all.map((t) => (t.id === id ? { ...t, ...p } : t)));
   const start = (label: string, p: Partial<Tx> = {}) => {
@@ -30,10 +35,27 @@ export function TxProvider({ children }: { children: ReactNode }) {
     setTxs((all) => [{ id, label, status: "pending" as const, at: Date.now(), ...p }, ...all].slice(0, 30));
     return id;
   };
+  const hold = () => {
+    inflight.current++;
+    setBusy(true);
+  };
+  const release = () => {
+    if (--inflight.current === 0) setBusy(false);
+  };
+
+  const lock = useCallback(async <T,>(fn: () => Promise<T>) => {
+    hold();
+    try {
+      return await fn();
+    } finally {
+      release();
+    }
+  }, []);
 
   const send = useCallback(
     async (label: string, calls: Call[]) => {
       const id = start(label, { calls: calls.length });
+      hold();
       try {
         if (!signer) throw new Error("No wallet");
         const { receipt, sponsored } = await sendCalls(signer, calls, (s) => {
@@ -46,6 +68,7 @@ export function TxProvider({ children }: { children: ReactNode }) {
         patch(id, { status: "failed", detail: errText(e), ...(e instanceof UserOpError && e.txHash ? { hash: e.txHash } : {}) });
         throw e;
       } finally {
+        release();
         qc.invalidateQueries();
       }
     },
@@ -67,7 +90,11 @@ export function TxProvider({ children }: { children: ReactNode }) {
     [qc],
   );
 
-  return <TxCtx.Provider value={{ txs, send, task, pending: (l) => txs.some((t) => t.label === l && t.status === "pending"), clear: () => setTxs([]) }}>{children}</TxCtx.Provider>;
+  return (
+    <TxCtx.Provider value={{ txs, send, task, pending: (l) => txs.some((t) => t.label === l && t.status === "pending"), busy, locked: () => inflight.current > 0, lock, clear: () => setTxs([]) }}>
+      {children}
+    </TxCtx.Provider>
+  );
 }
 
 export function useTxs() {

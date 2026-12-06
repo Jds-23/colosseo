@@ -1,4 +1,8 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { Hash } from "viem";
+import { txUrl } from "../lib/env";
+import { errText, short } from "../lib/format";
+import { useTxs } from "../lib/txs";
 
 export const ERAS = ["mint", "lavender", "butter", "blush"] as const;
 export type Era = (typeof ERAS)[number];
@@ -62,5 +66,74 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
       <div className="empty__title">{title}</div>
       {children && <div className="empty__body">{children}</div>}
     </div>
+  );
+}
+
+type ActionOpts = { tx?: boolean; done?: string };
+export type Action = ReturnType<typeof useAction>;
+
+export function useAction(fn: () => Promise<unknown>, { tx, done }: ActionOpts = {}) {
+  const { busy, locked, lock } = useTxs();
+  const active = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const [running, setRunning] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [ok, setOk] = useState<{ hash?: Hash } | null>(null);
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  const run = async () => {
+    if (active.current || (tx && locked())) return;
+    active.current = true;
+    clearTimeout(timer.current);
+    setRunning(true);
+    setErr(null);
+    setOk(null);
+    try {
+      const r = (await (tx ? lock(fn) : fn())) as { transactionHash?: Hash; hash?: Hash } | undefined;
+      const hash = r?.transactionHash ?? r?.hash;
+      if (done || hash) {
+        setOk({ hash });
+        timer.current = setTimeout(() => setOk(null), 4000);
+      }
+    } catch (e) {
+      setErr(errText(e));
+    } finally {
+      active.current = false;
+      setRunning(false);
+    }
+  };
+
+  const url = ok?.hash && txUrl(ok.hash);
+  const feedback = err ? (
+    <p className="error small action-msg">{err}</p>
+  ) : ok ? (
+    <p className="muted small action-msg">
+      ✓ {done ?? "Sent"}{" "}
+      {ok.hash &&
+        (url ? (
+          <a href={url} target="_blank" rel="noreferrer">
+            {short(ok.hash)}
+          </a>
+        ) : (
+          <code>{short(ok.hash)}</code>
+        ))}
+    </p>
+  ) : null;
+
+  return { run, running, blocked: running || (!!tx && busy), feedback };
+}
+
+type ActionButtonProps = ActionOpts & { action?: Action; onRun?: () => Promise<unknown>; busyLabel?: ReactNode; className?: string; disabled?: boolean; children: ReactNode };
+
+export function ActionButton({ action, onRun, tx, done, busyLabel, className, disabled, children }: ActionButtonProps) {
+  const own = useAction(onRun ?? (async () => {}), { tx, done });
+  const a = action ?? own;
+  return (
+    <>
+      <button className={className} disabled={disabled || a.blocked} onClick={a.run}>
+        {a.running ? (busyLabel ?? children) : children}
+      </button>
+      {!action && a.feedback}
+    </>
   );
 }
