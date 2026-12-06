@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode 
 import type { Hash } from "viem";
 import { ensUrl, txUrl, userOpUrl } from "../lib/env";
 import { errText, short } from "../lib/format";
+import { dismiss, useToasts } from "../lib/toasts";
 import { useTxs } from "../lib/txs";
 
 export const ERAS = ["mint", "lavender", "butter", "blush"] as const;
@@ -201,5 +202,41 @@ export function UserOpLink({ hash, prefix }: { hash: Hash; prefix?: string }) {
       </a>
       <CopyLink url={url} />
     </>
+  );
+}
+
+const clock = (at: number) => new Date(at).toLocaleTimeString("en-GB", { hour12: false });
+
+export function Toasts() {
+  const list = useToasts();
+  if (!list.length) return null;
+  return (
+    <div className="toasts">
+      {list.map((t) => (
+        <div key={t.id} className="toast" role="status">
+          <button type="button" className="toast__x" aria-label="Dismiss" onClick={() => dismiss(t.id)}>
+            ✕
+          </button>
+          <strong className="toast__title">{t.title}</strong>
+          {t.body && <p className="toast__body">{t.body}</p>}
+          <p className="toast__meta">
+            {clock(t.at)}
+            {t.arena && ` · ${t.arena}`}
+            {t.tx && (
+              <>
+                {" · "}
+                <TxLink hash={t.tx} />
+              </>
+            )}
+            {t.ens && (
+              <>
+                {" · "}
+                <EnsName name={t.ens} />
+              </>
+            )}
+          </p>
+        </div>
+      ))}
+    </div>
   );
 }

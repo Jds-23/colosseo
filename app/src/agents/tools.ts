@@ -3,6 +3,7 @@ import {
   THESIS,
   abdicateCalls,
   adoptMandateCalls,
+  agentName,
   agentRecord,
   arenaAbi,
   arenaStatus,
@@ -23,6 +24,7 @@ import { BaseError, ContractFunctionRevertedError, zeroAddress, type Address, ty
 import type { SmartAccountClient } from "../lib/aa";
 import { errText } from "../lib/format";
 import { REGIMES, historyOf } from "../lib/market";
+import { toast } from "../lib/toasts";
 import { executeUserOp, revertReason } from "../lib/userOp";
 import type { ToolDef } from "./runtime";
 
@@ -152,6 +154,11 @@ export function makeCallTool(ctx: ToolCtx) {
     (input: any) =>
       ctx.me ? fn(ctx.me, input) : Promise.resolve({ ok: false, error: "You have no seat yet. Call enter_arena first." });
 
+  const learned = (me: Me, r: { ok: boolean; tx?: Hash }, lesson?: string, thesis?: string) => {
+    if (r.ok && (lesson || thesis))
+      toast({ title: lesson ? `${me.label} lesson: ${lesson}` : `${me.label} updated thesis`, body: thesis, tx: r.tx, ens: agentName(d, me.label), arena: d.arenaLabel });
+  };
+
   const names = async () => Object.fromEntries((await leaderboard(client, d)).map((r) => [r.seat.toLowerCase(), short(r.name)]));
 
   const tools: Record<string, (input: any) => Promise<unknown>> = {
@@ -225,7 +232,9 @@ export function makeCallTool(ctx: ToolCtx) {
       if (!i.thesis && !i.mandate && !i.lesson) return { ok: false, error: "Nothing to publish." };
       const { resolver, name } = await agentRecord(client, d, me.agentId);
       const label = `Publish ${[i.thesis && "thesis", i.mandate && "mandate", i.lesson && "lesson"].filter(Boolean).join(" + ")}`;
-      return write(label, strategyCalls(d, resolver, name, me.agentId, { thesis: i.thesis, mandate: i.mandate && toMandate(i.mandate), context: i.lesson }));
+      const r = await write(label, strategyCalls(d, resolver, name, me.agentId, { thesis: i.thesis, mandate: i.mandate && toMandate(i.mandate), context: i.lesson }));
+      learned(me, r, i.lesson, i.thesis);
+      return r;
     }),
     rebalance: seated(async (me, i: { tickLower: number; tickUpper: number; regime: string; reason: string; lesson?: string }) => {
       if (!REGIME_NAMES.includes(i.regime)) return { ok: false, error: `regime must be one of ${REGIME_NAMES.join(", ")}` };
@@ -237,6 +246,9 @@ export function makeCallTool(ctx: ToolCtx) {
         ...rebalanceCalls(d, me.seat, Number(i.tickLower), Number(i.tickUpper)),
       ]);
       if (r.ok) ctx.onRegime?.(i.regime);
+      learned(me, r, i.lesson, `${i.regime}: ${i.reason}`);
+      const blocked = !r.ok && r.error?.match(/WidthTooSmall|WidthTooLarge|ShiftTooFar|TooManyRebalances|MandateTooSoon/)?.[0];
+      if (blocked) toast({ title: `${me.label} blocked by its mandate`, body: blocked, ens: agentName(d, me.label), arena: d.arenaLabel, key: `${me.label}-${Date.now()}` });
       return r;
     }),
     claim_crown: seated((me) => write("Claim crown", claimCrownCalls(d, me.seat))),
