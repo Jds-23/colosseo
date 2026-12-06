@@ -6,9 +6,11 @@ import { deployment, publicClient } from "./env";
 export type Pool = { id: string; label: string; fee: number; d: Deployment };
 export type PoolSpec = { label: string; fee: number; tickSpacing: number };
 
-export const DEMO = new URLSearchParams(location.search).get("demo") === "1";
+const demoParam = new URLSearchParams(location.search).get("demo");
+const demoLabel = demoParam === "1" ? "demo" : demoParam?.startsWith("demo") ? demoParam : null;
+export const DEMO = demoLabel !== null;
 const all: PoolSpec[] = (raw?.pools as PoolSpec[] | undefined) ?? [];
-const specs = DEMO ? all.filter((s) => s.label === "demo") : all;
+const specs = DEMO ? all.filter((s) => s.label === demoLabel) : all;
 
 const main = (d: Deployment): Pool => ({ id: d.arena.toLowerCase(), label: d.arenaLabel, fee: d.poolKey.fee, d });
 
