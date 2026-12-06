@@ -1149,3 +1149,74 @@ input:focus-visible {
 .copy-btn:focus-visible {
   opacity: 1;
 }
+
+.toasts {
+  position: fixed;
+  top: var(--space-4);
+  left: 50%;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: min(440px, calc(100vw - var(--space-8)));
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.toast {
+  position: relative;
+  padding: var(--space-3) var(--space-8) var(--space-3) var(--space-4);
+  border: var(--stroke-hair) solid var(--ink);
+  border-radius: var(--radius-md);
+  background: var(--surface-paper);
+  color: var(--ink);
+  box-shadow: var(--shadow-sticker);
+  font-family: var(--font-sans);
+  pointer-events: auto;
+  animation: toast-in 0.28s ease-out;
+}
+
+.toast__title {
+  display: block;
+  font-size: 0.95rem;
+}
+
+.toast__body {
+  margin: var(--space-1) 0 0;
+  font-size: 0.85rem;
+}
+
+.toast__meta {
+  margin: var(--space-2) 0 0;
+  color: var(--ink-muted);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.toast__meta a {
+  color: var(--link);
+}
+
+.toast__x {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  padding: var(--space-1);
+  border: 0;
+  background: none;
+  color: var(--ink-muted);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.toast__x:hover,
+.toast__x:focus-visible {
+  color: var(--ink);
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-16px);
+  }
+}

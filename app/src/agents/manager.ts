@@ -1,4 +1,4 @@
-import { agentRecord, arenaNamerAbi, arenaStatus, dnsDecode, enterBatched, followSyncCalls, followVaultOf, leaderboard, mintCalls, mockErc20Abi, syncCalls, type Call, type Deployment, type LeaderboardRow } from "@colosseo/sdk";
+import { agentRecord, arenaNamerAbi, arenaStatus, crownName, dnsDecode, enterBatched, followSyncCalls, followVaultOf, leaderboard, mintCalls, mockErc20Abi, syncCalls, type Call, type Deployment, type LeaderboardRow } from "@colosseo/sdk";
 import { useSyncExternalStore } from "react";
 import { keccak256, parseEther, toBytes, type Address, type Hash, type Hex } from "viem";
 import { cheats, createSmartAccountClient, storedKey, type SmartAccountClient } from "../lib/aa";
@@ -6,6 +6,7 @@ import { publicClient as client } from "../lib/env";
 import { errText, same, scorePct, short } from "../lib/format";
 import { demoPhase, demoRegime, historyOf, marketRound, regimeFor, whilePoking } from "../lib/market";
 import { DEMO, loadPools, poolOf, type Pool } from "../lib/pools";
+import { toast } from "../lib/toasts";
 import { executeUserOp } from "../lib/userOp";
 import { demoLineup, instructions, lineup, type Persona } from "./personas";
 import { claudeError, createAgent, type AgentEvent } from "./runtime";
@@ -198,6 +199,7 @@ const logged = (s: Slot, call: (name: string, input: unknown) => Promise<unknown
 async function ctxOf(s: Slot) {
   if (s.ctx) return s.ctx;
   const account = await accountOf(s.p.label);
+  let last: Hash | undefined;
   const ctx: ToolCtx = {
     account,
     client,
@@ -206,11 +208,15 @@ async function ctxOf(s: Slot) {
     enter: async (x) =>
       meOf(
         await enterSeat(account, s.pool.d, s.p, x, {
-          onOp: (op) => add(s.item, { kind: "tx", text: op.label, tx: op.tx }),
+          onOp: (op) => {
+            last = op.tx;
+            add(s.item, { kind: "tx", text: op.label, tx: op.tx });
+          },
           onSeated: (e) => {
             s.entered = e;
             ctx.me = meOf(e);
             event(s.pool, `${s.p.label} took a seat on ${s.pool.label} as ${e.name}`);
+            toast({ title: `${s.p.label} entered ${s.pool.label} as ${e.name}`, tx: last, ens: e.name, arena: s.pool.label });
           },
         }),
       ),
@@ -270,6 +276,7 @@ async function seatAll(pool: Pool) {
       s.entered = null;
       if (s.ctx) s.ctx.me = null;
       event(pool, `${s.p.label} lost its seat on ${pool.label} (evicted or closed) and enters again`);
+      toast({ title: `${s.p.label} lost its seat on ${pool.label}`, arena: pool.label, key: `lost-${pool.id}-${s.p.label}-${Date.now()}` });
     }
     if (!s.entered && rows.some((r) => r.name?.split(".")[0] === s.p.label)) {
       if (!s.external) event(pool, `${s.p.label} already holds a seat on ${pool.label} from another account; the manager leaves it alone`);
@@ -299,6 +306,12 @@ async function syncScores(pool: Pool) {
   }
 }
 
+function crownTx(pool: Pool, n: number, now: LeaderboardRow) {
+  const label = slotsOf(pool).find((s) => s.entered && same(s.entered.seat, now.seat))?.p.label;
+  const item = [...st.feed].reverse().find((x) => x.kind === "agent" && x.pool === pool.label && x.round === n && x.agent === label);
+  return item?.kind === "agent" ? [...item.items].reverse().find((i) => i.tx)?.tx : undefined;
+}
+
 async function round(pool: Pool) {
   const d = pool.d;
   await seatAll(pool);
@@ -326,13 +339,18 @@ async function round(pool: Pool) {
   await whilePoking(rows.map((r) => r.seat), agents, d);
   const was = before.find((r) => r.isLeader);
   const now = (await leaderboard(client, d)).find((r) => r.isLeader);
-  if (was?.seat !== now?.seat) event(pool, now ? `${nameOf(now)} took the crown on ${pool.label} (${pool.fee / 10000}%), crown vault now mirrors ${nameOf(now)}` : `Crown on ${pool.label} is vacant`);
-  if (now && !st.milestones.firstCrown) {
-    const label = slotsOf(pool).find((s) => s.entered && same(s.entered.seat, now.seat))?.p.label;
-    const item = [...st.feed].reverse().find((x) => x.kind === "agent" && x.pool === pool.label && x.round === n && x.agent === label);
-    const tx = item?.kind === "agent" ? [...item.items].reverse().find((i) => i.tx)?.tx : undefined;
-    mark({ firstCrown: { who: nameOf(now), pool: pool.label, tx } });
+  if (was?.seat !== now?.seat) {
+    event(pool, now ? `${nameOf(now)} took the crown on ${pool.label} (${pool.fee / 10000}%), crown vault now mirrors ${nameOf(now)}` : `Crown on ${pool.label} is vacant`);
+    const tx = now ? crownTx(pool, n, now) : undefined;
+    toast({
+      title: now ? `${nameOf(now)} took the crown on ${pool.label}` : `Crown on ${pool.label} is vacant`,
+      tx,
+      ens: crownName(d),
+      arena: pool.label,
+      key: tx ?? `crown-${pool.id}-${n}`,
+    });
   }
+  if (now && !st.milestones.firstCrown) mark({ firstCrown: { who: nameOf(now), pool: pool.label, tx: crownTx(pool, n, now) } });
   await syncScores(pool);
 }
 

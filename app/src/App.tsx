@@ -9,7 +9,7 @@ import { Pools } from "./components/Pools";
 import { Portfolio } from "./components/Portfolio";
 import { Rivals } from "./components/Rivals";
 import { TxLog } from "./components/TxLog";
-import { Empty } from "./components/ui";
+import { Empty, Toasts } from "./components/ui";
 import { WalletCard } from "./components/WalletCard";
 import { chain, deployment } from "./lib/env";
 import { useWallet } from "./lib/wallet";
@@ -59,7 +59,12 @@ export function App() {
   }, []);
 
   const toggle = <ThemeToggle theme={theme} onToggle={() => setTheme(theme === "light" ? "dark" : "light")} />;
-  return tab ? <Advanced tab={tab} setTab={setTab} toggle={toggle} /> : <Home toggle={toggle} pools={hash === "#pools"} />;
+  return (
+    <>
+      {tab ? <Advanced tab={tab} setTab={setTab} toggle={toggle} /> : <Home toggle={toggle} pools={hash === "#pools"} />}
+      <Toasts />
+    </>
+  );
 }
 
 function Home({ toggle, pools }: { toggle: ReactNode; pools: boolean }) {

@@ -17,9 +17,10 @@ import { useSyncExternalStore } from "react";
 import { encodeFunctionData, toFunctionSelector, type Address, type Hash, type Hex } from "viem";
 import { ensureSession } from "../lib/aa";
 import { deployment, publicClient as client } from "../lib/env";
-import { errText, same } from "../lib/format";
+import { errText, same, short } from "../lib/format";
 import { loadPools } from "../lib/pools";
 import { queryClient } from "../lib/queries";
+import { toast } from "../lib/toasts";
 import { curatedOf } from "../lib/session";
 import { executeUserOp } from "../lib/userOp";
 import { MODEL } from "./manager";
@@ -262,6 +263,11 @@ async function tick(owner: Hex, user: Address) {
     const { receipt } = await executeUserOp(session, calls);
     if (dec.action === "move") noteMove();
     patch({ tx: receipt.transactionHash });
+    toast({
+      title: dec.action === "prepare" ? `Follow vault created for ${tag(dec.target)}` : `Autopilot moved your LP: ${view.holding?.label ?? short(dec.from.vault)} → ${tag(dec.target)}`,
+      tx: receipt.transactionHash,
+      arena: dec.target.d.arenaLabel,
+    });
     for (const k of ["position", "portfolio-vaults", "balances"]) void queryClient.invalidateQueries({ queryKey: [k] });
     emit({ view: (await read(user)).view });
   } catch (err) {

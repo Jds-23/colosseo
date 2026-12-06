@@ -7,6 +7,7 @@ import { approvalCalls } from "../lib/approvals";
 import { chain, deployment as d, publicClient as client } from "../lib/env";
 import { amount, short, tokens } from "../lib/format";
 import { useBalances } from "../lib/queries";
+import { toast } from "../lib/toasts";
 import { useTxs } from "../lib/txs";
 import { BURNER, useWallet } from "../lib/wallet";
 import { ActionButton, EnsName, Field, Step, TxLink, useAction, type StepState } from "./ui";
@@ -144,6 +145,7 @@ function Name({ user }: { user: Address }) {
   const claim = useAction(
     async () => {
       const r = await send(`Claim ${lpName(label)}`, claimCalls(d!, label));
+      toast({ title: `Name claimed: ${lpName(label)}`, tx: r.transactionHash, ens: lpName(label) });
       await rec.refetch();
       void autopilot.refresh(user);
       return r;
@@ -206,6 +208,13 @@ function Prefs({ user }: { user: Address }) {
       const a = current();
       fill(a);
       const r = rec.data ? await send("Save preferences", appetiteCalls(rec.data.resolver, rec.data.name, a)) : saveLocalAppetite(a);
+      if (rec.data && r)
+        toast({
+          title: "Preferences saved to ENS",
+          body: `min width ${a.minWidth} ticks, max width ${a.maxWidth} ticks, min edge ${a.minMarginBps} bps, max ${a.maxMovesPerDay} moves/day`,
+          tx: r.transactionHash,
+          ens: rec.data.ens,
+        });
       await autopilot.refresh(user);
       return r;
     },
