@@ -50,6 +50,11 @@
       "label": "eth-usdc-30",
       "fee": 3000,
       "tickSpacing": 60
+    },
+    {
+      "label": "demo",
+      "fee": 1000,
+      "tickSpacing": 20
     }
   ],
   "scorer": "0x4FEC7ee1D3Be357401C8E8E47153BF39e1291907",
