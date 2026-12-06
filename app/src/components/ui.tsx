@@ -41,6 +41,21 @@ export function Heading({ kicker, children, right }: { kicker?: string; children
   );
 }
 
+export type StepState = "done" | "current" | "locked";
+
+export function Step({ num, title, state, summary, open, onToggle, children }: { num: number; title: string; state: StepState; summary?: ReactNode; open: boolean; onToggle?: () => void; children?: ReactNode }) {
+  return (
+    <section className={`panel step is-${state}${open ? " is-open" : ""}`}>
+      <button className="step__head" disabled={state !== "done"} aria-expanded={open} onClick={onToggle}>
+        <span className="step__num">{state === "done" ? "✓" : num}</span>
+        <h3>{title}</h3>
+        {!open && summary && <span className="step__summary">{summary}</span>}
+      </button>
+      {open && children}
+    </section>
+  );
+}
+
 export function Empty({ title, children }: { title: string; children?: ReactNode }) {
   return (
     <div className="empty">

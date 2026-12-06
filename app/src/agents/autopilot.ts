@@ -293,7 +293,9 @@ async function loop(owner: Hex, user: Address) {
 }
 
 export const autopilot = {
-  start(owner: Hex, user: Address) {
+  async start(owner: Hex, user: Address) {
+    if (st.running) return;
+    if (deployment?.lpNamer && !(await lpRecord(client, deployment, user))) throw new Error("Claim your LP name first");
     if (st.running) return;
     emit({ running: true, error: undefined });
     void loop(owner, user);

@@ -12,6 +12,7 @@ import { TxLog } from "./components/TxLog";
 import { Empty } from "./components/ui";
 import { WalletCard } from "./components/WalletCard";
 import { chain, deployment } from "./lib/env";
+import { useWallet } from "./lib/wallet";
 
 const TABS = [
   ["pitch", "Pitch"],
@@ -63,6 +64,7 @@ export function App() {
 
 function Home({ toggle, pools }: { toggle: ReactNode; pools: boolean }) {
   const [open, setOpen] = useState(() => localStorage.getItem("colosseo.rail") !== "closed");
+  const { mode } = useWallet();
 
   useEffect(() => {
     localStorage.setItem("colosseo.rail", open ? "open" : "closed");
@@ -105,7 +107,7 @@ function Home({ toggle, pools }: { toggle: ReactNode; pools: boolean }) {
         </main>
         {open && (
           <aside className="home__rail">
-            <WalletCard />
+            {mode && <WalletCard />}
             {deployment && <Portfolio />}
             <TxLog />
           </aside>
