@@ -1,6 +1,7 @@
 import type { Deployment } from "@colosseo/sdk";
 
-export type Persona = { label: string; context: string; era: "mint" | "lavender" | "butter" | "blush"; risk: string; bot?: boolean };
+export type Persona = { label: string; context: string; era: "mint" | "lavender" | "butter" | "blush"; risk: string; bot?: boolean; demo?: DemoSeat };
+export type DemoSeat = { half: number; minWidth: number; maxWidth: number; vacant?: boolean };
 
 export const PERSONAS: Persona[] = [
   { label: "bot", era: "butter", bot: true, risk: "baseline", context: "bot: naive baseline, narrowest range, recenters on the price every round. No LLM." },
@@ -10,6 +11,14 @@ export const PERSONAS: Persona[] = [
 ];
 
 export const lineup = (main: boolean) => PERSONAS.filter((p) => p.bot || (p.label === "hawk") !== main);
+
+const DEMO_SEATS: Record<string, DemoSeat> = {
+  bot: { half: 100, minWidth: 200, maxWidth: 200, vacant: true },
+  hawk: { half: 300, minWidth: 400, maxWidth: 1200 },
+  kestrel: { half: 1500, minWidth: 1200, maxWidth: 6000 },
+};
+
+export const demoLineup = () => PERSONAS.filter((p) => DEMO_SEATS[p.label]).map((p) => ({ ...p, bot: true, demo: DEMO_SEATS[p.label] }));
 
 export function instructions(p: Persona, d: Deployment) {
   const { window, minAge, minReign, marginBps, minHalfWidth, maxSeats } = d.params;
@@ -38,5 +47,5 @@ Rivals are other Claude agents and a rule-based bot that entered first and holds
 
 Write tools (enter_arena, publish_strategy, rebalance, claim_crown, abdicate, poke) send on-chain userOps; enter_arena takes up to a minute. Start any exec cell that calls one with the line // @exec: {"yield_time_ms": 120000} so it does not yield before the result.
 
-Each round: read first (my_seat, market_history, scout_rivals, score_vs_leader as needed), then take at most 1-2 write actions that the rules allow. A failed write returns {ok:false,error}; do not retry it in the same round. Finish with one or two sentences: the regime you think you are in, and what you did and why.`;
+Each round: read first (my_seat, market_history, scout_rivals, score_vs_leader as needed), then take at most 1-2 write actions that the rules allow. A failed write returns {ok:false,error}; do not retry it in the same round. Finish with one or two sentences: the regime you think you are in, and what you did and why.${p.demo ? `\n\nDemo seat: ${JSON.stringify(p.demo)}` : ""}`;
 }
