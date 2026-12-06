@@ -5,8 +5,8 @@ import { privateKeyToAccount } from "viem/accounts";
 import { mockErc20Abi } from "../src/abis";
 import { arenaDeployment, chainOf, createArenaCalls, loadDeployment, mintCalls } from "../src/index";
 
-const [file, label, fee = "3000", tickSpacing = "60"] = process.argv.slice(2);
-if (!file || !label) throw new Error("usage: create-pool <deployment.json> <label> [fee] [tickSpacing]");
+const [file, label, fee = "3000", tickSpacing = "60", drift] = process.argv.slice(2);
+if (!file || !label) throw new Error("usage: create-pool <deployment.json> <label> [fee] [tickSpacing] [maxDriftBps]");
 
 try {
   process.loadEnvFile(resolve(import.meta.dirname, "../../.env"));
@@ -31,7 +31,7 @@ if (found) {
     client.readContract({ address: d.tokens.currency0, abi: mockErc20Abi, functionName: "balanceOf", args: [me] }),
     client.readContract({ address: d.tokens.currency0, abi: mockErc20Abi, functionName: "allowance", args: [me, d.modifyLiquidityTest!] }),
   ]);
-  const calls = [...(bal < parseEther("10000") ? mintCalls(d, me, parseEther("1000000")) : []), ...createArenaCalls(d, key, label, { approve: allowed === 0n })];
+  const calls = [...(bal < parseEther("10000") ? mintCalls(d, me, parseEther("1000000")) : []), ...createArenaCalls(d, key, label, { approve: allowed === 0n, maxDriftBps: drift ? Number(drift) : undefined })];
   for (const c of calls) {
     const hash = await wallet.sendTransaction({ to: c.to, data: c.data, value: c.value });
     const r = await client.waitForTransactionReceipt({ hash });
