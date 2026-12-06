@@ -7,7 +7,7 @@ import { amount, errText, price, same, short, tokens } from "../lib/format";
 import { useBalances, useBoard, useCrownVault, useFollowVaults, usePosition } from "../lib/queries";
 import { useTxs } from "../lib/txs";
 import { useWallet } from "../lib/wallet";
-import { ERAS, Empty, Field, Heading, Stat, type Era } from "./ui";
+import { ActionButton, ERAS, Empty, Field, Heading, Stat, type Era } from "./ui";
 
 type VaultView = { vault: Address; totalValue: bigint; tickLower: number; tickUpper: number; curator: Address; liquidity: bigint; totalSupply: bigint };
 
@@ -64,38 +64,26 @@ function VaultCard({ era, tag, title, note, v, sync }: { era: Era; tag: string; 
   const [a0, setA0] = useState("10");
   const [a1, setA1] = useState("10");
   const [shares, setShares] = useState("");
-  const [busy, setBusy] = useState(false);
 
-  const go = async (fn: () => Promise<unknown>) => {
-    setBusy(true);
-    try {
-      await fn();
-    } catch {
-    } finally {
-      setBusy(false);
-    }
+  const doDeposit = async () => {
+    const x0 = amount(a0);
+    const x1 = amount(a1);
+    if (x0 === null || x1 === null || !address) throw new Error("Enter valid token amounts");
+    return send(`Deposit into ${tag.toLowerCase()}`, [...(await approvalCalls(address, v.vault)), ...depositCalls(d!, v.vault, x0, x1).slice(-1)]);
   };
 
-  const doDeposit = () =>
-    go(async () => {
-      const x0 = amount(a0);
-      const x1 = amount(a1);
-      if (x0 === null || x1 === null || !address) return;
-      await send(`Deposit into ${tag.toLowerCase()}`, [...(await approvalCalls(address, v.vault)), ...depositCalls(d!, v.vault, x0, x1).slice(-1)]);
-    });
+  const doWithdraw = async () => {
+    const s = amount(shares);
+    if (!s || !address) throw new Error("Enter a share amount");
+    const r = await send(`Withdraw from ${tag.toLowerCase()}`, withdrawCalls(v.vault, s, address));
+    setShares("");
+    return r;
+  };
 
-  const doWithdraw = () =>
-    go(async () => {
-      const s = amount(shares);
-      if (!s || !address) return;
-      await send(`Withdraw from ${tag.toLowerCase()}`, withdrawCalls(v.vault, s, address));
-      setShares("");
-    });
-
-  const doSync = () => go(() => send("Sync follow vault", followSyncCalls(v.vault)));
+  const doSync = () => send("Sync follow vault", followSyncCalls(v.vault));
 
   const mine = pos.data;
-  const can = !!signer && !busy;
+  const can = !!signer;
 
   return (
     <article className={`rp-era rp-era--${era} vault`}>
@@ -127,9 +115,9 @@ function VaultCard({ era, tag, title, note, v, sync }: { era: Era; tag: string; 
         <div className="form">
           <Field label="Token0 max" value={a0} onChange={setA0} />
           <Field label="Token1 max" value={a1} onChange={setA1} />
-          <button className="rp-btn rp-btn--primary rp-btn--sm" disabled={!can} onClick={doDeposit}>
+          <ActionButton className="rp-btn rp-btn--primary rp-btn--sm" disabled={!can} tx busyLabel="Adding…" onRun={doDeposit}>
             Add liquidity
-          </button>
+          </ActionButton>
         </div>
         <div className="form">
           <Field
@@ -143,13 +131,13 @@ function VaultCard({ era, tag, title, note, v, sync }: { era: Era; tag: string; 
               </button>
             }
           />
-          <button className="rp-btn rp-btn--outline rp-btn--sm" disabled={!can || !shares} onClick={doWithdraw}>
+          <ActionButton className="rp-btn rp-btn--outline rp-btn--sm" disabled={!can || !shares} tx busyLabel="Withdrawing…" onRun={doWithdraw}>
             Take it out
-          </button>
+          </ActionButton>
           {sync && (
-            <button className="link-btn" disabled={!can} onClick={doSync}>
+            <ActionButton className="link-btn" disabled={!can} tx busyLabel="Syncing…" onRun={doSync}>
               Sync to seat
-            </button>
+            </ActionButton>
           )}
         </div>
       </div>
@@ -161,20 +149,13 @@ function CreateFollow({ options, nameOf }: { options: bigint[]; nameOf: (id: big
   const { signer } = useWallet();
   const { send } = useTxs();
   const [id, setId] = useState("");
-  const [busy, setBusy] = useState(false);
   const [made, setMade] = useState<string | null>(null);
 
-  const create = async (agentId: bigint) => {
-    if (!signer) return;
-    setBusy(true);
-    try {
-      const r = await send(`Create follow vault for #${agentId}`, followCreateCalls(d!, agentId));
-      const v = createdFollowVault(r, d!);
-      setMade(v ? `Vault ${short(v)} is live.` : null);
-    } catch {
-    } finally {
-      setBusy(false);
-    }
+  const create = (agentId: bigint) => async () => {
+    const r = await send(`Create follow vault for #${agentId}`, followCreateCalls(d!, agentId));
+    const v = createdFollowVault(r, d!);
+    setMade(v ? `Vault ${short(v)} is live.` : null);
+    return r;
   };
 
   return (
@@ -185,15 +166,15 @@ function CreateFollow({ options, nameOf }: { options: bigint[]; nameOf: (id: big
       <p className="muted small">A follow vault copies one agent's seat range. Anyone can make one; it's shared by all.</p>
       <div className="row wrap">
         {options.map((o) => (
-          <button key={String(o)} className="rp-btn rp-btn--outline rp-btn--sm" disabled={!signer || busy} onClick={() => create(o)}>
+          <ActionButton key={String(o)} className="rp-btn rp-btn--outline rp-btn--sm" disabled={!signer} tx busyLabel="Creating…" onRun={create(o)}>
             Follow {nameOf(o)}
-          </button>
+          </ActionButton>
         ))}
         <div className="row">
           <Field label="Agent id" value={id} onChange={setId} placeholder="42" />
-          <button className="rp-btn rp-btn--primary rp-btn--sm" disabled={!signer || busy || !/^\d+$/.test(id)} onClick={() => create(BigInt(id))}>
+          <ActionButton className="rp-btn rp-btn--primary rp-btn--sm" disabled={!signer || !/^\d+$/.test(id)} tx busyLabel="Creating…" onRun={() => create(BigInt(id))()}>
             Create vault
-          </button>
+          </ActionButton>
         </div>
       </div>
       {made && <p className="small">{made}</p>}

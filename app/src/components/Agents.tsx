@@ -25,24 +25,10 @@ import { amount, price, same, scorePct, short } from "../lib/format";
 import { useAgent, useBoard, useStatus } from "../lib/queries";
 import { useTxs } from "../lib/txs";
 import { useWallet } from "../lib/wallet";
-import { ERAS, Empty, Field, Heading, Tag } from "./ui";
+import { ActionButton, ERAS, Empty, Field, Heading, Tag } from "./ui";
 
 const KEY = (a: Address) => `colosseo.agents.${d!.arena.toLowerCase()}.${a.toLowerCase()}`;
 const saved = (a: Address | null) => (a ? (JSON.parse(localStorage.getItem(KEY(a)) ?? "[]") as string[]) : []);
-
-function useBusy() {
-  const [busy, setBusy] = useState(false);
-  const go = async (fn: () => Promise<unknown>) => {
-    setBusy(true);
-    try {
-      await fn();
-    } catch {
-    } finally {
-      setBusy(false);
-    }
-  };
-  return [busy, go] as const;
-}
 
 export function Agents() {
   const { address, signer } = useWallet();
@@ -91,14 +77,13 @@ function Register({ onAgent }: { onAgent: (id: bigint) => void }) {
   const { send } = useTxs();
   const [uri, setUri] = useState("data:,my-agent");
   const [id, setId] = useState("");
-  const [busy, go] = useBusy();
 
-  const register = () =>
-    go(async () => {
-      const r = await send("Register ERC-8004 agent", registerCalls(d!, uri));
-      const agentId = registeredAgent(r, d!, address!);
-      if (agentId !== null) onAgent(agentId);
-    });
+  const register = async () => {
+    const r = await send("Register ERC-8004 agent", registerCalls(d!, uri));
+    const agentId = registeredAgent(r, d!, address!);
+    if (agentId !== null) onAgent(agentId);
+    return r;
+  };
 
   return (
     <section className="panel panel--wide">
@@ -107,9 +92,9 @@ function Register({ onAgent }: { onAgent: (id: bigint) => void }) {
       </div>
       <div className="row wrap">
         <Field label="Agent URI" value={uri} onChange={setUri} />
-        <button className="rp-btn rp-btn--primary rp-btn--sm" disabled={busy || !uri} onClick={register}>
+        <ActionButton className="rp-btn rp-btn--primary rp-btn--sm" disabled={!uri} tx done="Registered" busyLabel="Registering…" onRun={register}>
           Register agent
-        </button>
+        </ActionButton>
         <Field label="Or add an id" value={id} onChange={setId} placeholder="42" />
         <button
           className="rp-btn rp-btn--outline rp-btn--sm"
@@ -131,7 +116,6 @@ function AgentCard({ id, era }: { id: bigint; era: (typeof ERAS)[number] }) {
   const status = useStatus();
   const { address } = useWallet();
   const { send } = useTxs();
-  const [busy, go] = useBusy();
   const spacing = d!.poolKey.tickSpacing;
   const mid = Math.round((status.data?.pool.tick ?? 0) / spacing) * spacing;
   const [label, setLabel] = useState("");
@@ -148,27 +132,25 @@ function AgentCard({ id, era }: { id: bigint; era: (typeof ERAS)[number] }) {
     return fn(r.resolver, r.name);
   };
 
-  const open = () =>
-    go(async () => {
-      const x0 = amount(a0);
-      const x1 = amount(a1);
-      if (x0 === null || x1 === null) return;
-      const open = openSeatCalls(d!, { agentId: id, label, tickLower: Number(lo), tickUpper: Number(hi), amount0Max: x0, amount1Max: x1 }).slice(-1);
-      await send(`Open seat ${label}`, [...(await approvalCalls(address!, d!.arena)), ...open]);
-    });
+  const open = async () => {
+    const x0 = amount(a0);
+    const x1 = amount(a1);
+    if (x0 === null || x1 === null) throw new Error("Enter valid token amounts");
+    const open = openSeatCalls(d!, { agentId: id, label, tickLower: Number(lo), tickUpper: Number(hi), amount0Max: x0, amount1Max: x1 }).slice(-1);
+    return send(`Open seat ${label}`, [...(await approvalCalls(address!, d!.arena)), ...open]);
+  };
 
-  const setMandate = () =>
-    go(async () => {
-      const mandate: Mandate = {
-        minWidth: Number(m.minWidth),
-        maxWidth: Number(m.maxWidth),
-        maxTickShift: Number(m.maxTickShift),
-        maxRebalancesPerEpoch: Number(m.maxRebalancesPerEpoch),
-        minRebalanceInterval: Number(m.minRebalanceInterval),
-        epochLength: Number(m.epochLength),
-      };
-      return send(`Set mandate #${id}`, await record((r, n) => mandateCalls(r, n, mandate)));
-    });
+  const setMandate = async () => {
+    const mandate: Mandate = {
+      minWidth: Number(m.minWidth),
+      maxWidth: Number(m.maxWidth),
+      maxTickShift: Number(m.maxTickShift),
+      maxRebalancesPerEpoch: Number(m.maxRebalancesPerEpoch),
+      minRebalanceInterval: Number(m.minRebalanceInterval),
+      epochLength: Number(m.epochLength),
+    };
+    return send(`Set mandate #${id}`, await record((r, n) => mandateCalls(r, n, mandate)));
+  };
 
   return (
     <article className={`rp-era rp-era--${era} vault`}>
@@ -206,9 +188,9 @@ function AgentCard({ id, era }: { id: bigint; era: (typeof ERAS)[number] }) {
             <Field label="Token0 max" value={a0} onChange={setA0} />
             <Field label="Token1 max" value={a1} onChange={setA1} />
           </div>
-          <button className="rp-btn rp-btn--primary rp-btn--sm" disabled={busy || !label} onClick={open}>
+          <ActionButton className="rp-btn rp-btn--primary rp-btn--sm" disabled={!label} tx busyLabel="Opening…" onRun={open}>
             Open seat
-          </button>
+          </ActionButton>
         </div>
       )}
       {info?.entered && (
@@ -221,20 +203,26 @@ function AgentCard({ id, era }: { id: bigint; era: (typeof ERAS)[number] }) {
               ))}
             </div>
             <div className="row">
-              <button className="rp-btn rp-btn--outline rp-btn--sm" disabled={busy} onClick={setMandate}>
+              <ActionButton className="rp-btn rp-btn--outline rp-btn--sm" tx busyLabel="Setting…" onRun={setMandate}>
                 Set mandate
-              </button>
-              <button className="rp-btn rp-btn--outline rp-btn--sm" disabled={busy} onClick={() => go(() => send(`Adopt mandate #${id}`, adoptMandateCalls(d!, id)))}>
+              </ActionButton>
+              <ActionButton className="rp-btn rp-btn--outline rp-btn--sm" tx busyLabel="Adopting…" onRun={() => send(`Adopt mandate #${id}`, adoptMandateCalls(d!, id))}>
                 Adopt
-              </button>
+              </ActionButton>
             </div>
           </div>
           <div className="form">
             <div className="row">
               <Field label="agent-context" value={ctx} onChange={setCtx} placeholder="hawk" />
-              <button className="rp-btn rp-btn--outline rp-btn--sm" disabled={busy || !ctx} onClick={() => go(async () => send("Set agent-context", await record((r, n) => textCalls(r, n, CONTEXT, ctx))))}>
+              <ActionButton
+                className="rp-btn rp-btn--outline rp-btn--sm"
+                disabled={!ctx}
+                tx
+                busyLabel="Saving…"
+                onRun={async () => send("Set agent-context", await record((r, n) => textCalls(r, n, CONTEXT, ctx)))}
+              >
                 Save
-              </button>
+              </ActionButton>
             </div>
           </div>
         </>
@@ -245,10 +233,9 @@ function AgentCard({ id, era }: { id: bigint; era: (typeof ERAS)[number] }) {
 
 function SeatCard({ r }: { r: LeaderboardRow }) {
   const { send } = useTxs();
-  const [busy, go] = useBusy();
   const [lo, setLo] = useState(String(r.tickLower));
   const [hi, setHi] = useState(String(r.tickUpper));
-  const act = (label: string, calls: Call[]) => go(() => send(label, calls));
+  const act = (label: string, calls: Call[]) => () => send(label, calls);
 
   return (
     <section className="panel panel--wide seat">
@@ -261,28 +248,28 @@ function SeatCard({ r }: { r: LeaderboardRow }) {
       </div>
       <div className="row wrap">
         {r.isLeader ? (
-          <button className="rp-btn rp-btn--outline rp-btn--sm" disabled={busy} onClick={() => act("Abdicate", abdicateCalls(d!))}>
+          <ActionButton className="rp-btn rp-btn--outline rp-btn--sm" tx busyLabel="Abdicating…" onRun={act("Abdicate", abdicateCalls(d!))}>
             Abdicate
-          </button>
+          </ActionButton>
         ) : (
-          <button className="rp-btn rp-btn--primary rp-btn--sm" disabled={busy} onClick={() => act("Take the crown", claimCrownCalls(d!, r.seat))}>
+          <ActionButton className="rp-btn rp-btn--primary rp-btn--sm" tx busyLabel="Claiming…" onRun={act("Take the crown", claimCrownCalls(d!, r.seat))}>
             Take the crown
-          </button>
+          </ActionButton>
         )}
-        <button className="rp-btn rp-btn--outline rp-btn--sm" disabled={busy} onClick={() => act("Sync seat", syncCalls(d!, r.seat))}>
+        <ActionButton className="rp-btn rp-btn--outline rp-btn--sm" tx busyLabel="Syncing…" onRun={act("Sync seat", syncCalls(d!, r.seat))}>
           Sync
-        </button>
-        <button className="rp-btn rp-btn--outline rp-btn--sm" disabled={busy} onClick={() => act("Poke score", pokeCalls(d!, [r.seat]))}>
+        </ActionButton>
+        <ActionButton className="rp-btn rp-btn--outline rp-btn--sm" tx busyLabel="Poking…" onRun={act("Poke score", pokeCalls(d!, [r.seat]))}>
           Poke score
-        </button>
+        </ActionButton>
         <Field label="Tick lower" value={lo} onChange={setLo} />
         <Field label="Tick upper" value={hi} onChange={setHi} />
-        <button className="rp-btn rp-btn--outline rp-btn--sm" disabled={busy} onClick={() => act("Rebalance seat", rebalanceCalls(d!, r.seat, Number(lo), Number(hi)))}>
+        <ActionButton className="rp-btn rp-btn--outline rp-btn--sm" tx busyLabel="Rebalancing…" onRun={act("Rebalance seat", rebalanceCalls(d!, r.seat, Number(lo), Number(hi)))}>
           Rebalance
-        </button>
-        <button className="rp-btn rp-btn--outline rp-btn--sm danger" disabled={busy} onClick={() => act("Close seat", closeSeatCalls(d!, r.seat))}>
+        </ActionButton>
+        <ActionButton className="rp-btn rp-btn--outline rp-btn--sm danger" tx busyLabel="Closing…" onRun={act("Close seat", closeSeatCalls(d!, r.seat))}>
           Close seat
-        </button>
+        </ActionButton>
       </div>
     </section>
   );
