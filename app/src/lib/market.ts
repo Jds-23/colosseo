@@ -149,7 +149,12 @@ export async function marketRound(o: { d?: Deployment; rounds: number; align: bo
     await run(r ? "Market swaps" : "Swap noise", [...(i === 0 ? await topUp(d, client.account.address) : []), ...calls]);
   }
   const align = r ? (r.align && o.align) || (o.alignAbove !== undefined && (await driftBps(publicClient, d, d.crownVault)).bps > o.alignAbove) : o.align;
-  await run(align ? "Align + poke" : "Poke seats", [...(align ? await alignCalls(publicClient, d) : []), ...pokeCalls(d, o.seats)]);
+  try {
+    await run(align ? "Align + poke" : "Poke seats", [...(align ? await alignCalls(publicClient, d) : []), ...pokeCalls(d, o.seats)]);
+  } catch (e) {
+    if (!align) throw e;
+    await run("Poke seats", pokeCalls(d, o.seats));
+  }
   if (r) {
     const history = historyOf(d);
     const [tickEnd, after] = await Promise.all([tick(d), snap(d, o.seats)]);

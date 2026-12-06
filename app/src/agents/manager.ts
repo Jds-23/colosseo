@@ -16,7 +16,7 @@ export const ENTRY = `You have no seat yet. Read the arena first (arena_status, 
 
 const SEAT = parseEther("10");
 const MINT = parseEther("1000000");
-const PACE = 20;
+const PACE = DEMO ? 5 : 20;
 const MAX = 200;
 
 export type Op = { label: string; calls: number; userOp: Hash; tx: Hash };
@@ -262,6 +262,7 @@ const turn = (s: Slot, round: number, prompt: string) =>
 async function seatAll(pool: Pool) {
   const rows = await leaderboard(client, pool.d);
   const seats = new Set(rows.map((r) => r.seat.toLowerCase()));
+  const entering: Promise<unknown>[] = [];
   for (const s of slotsOf(pool)) {
     if (halt) return;
     if (s.entered && !seats.has(s.entered.seat.toLowerCase())) {
@@ -275,8 +276,13 @@ async function seatAll(pool: Pool) {
       s.external = true;
       continue;
     }
-    if (!s.entered) await turn(s, 0, ENTRY);
+    if (!s.entered) {
+      const t = turn(s, 0, ENTRY);
+      if (DEMO) entering.push(t);
+      else await t;
+    }
   }
+  await Promise.all(entering);
   mark({ seated: { ...st.milestones.seated, [pool.label]: slotsOf(pool).filter((s) => s.entered || s.external).length } });
 }
 
