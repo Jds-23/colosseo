@@ -1,4 +1,4 @@
-import { agentRecord, arenaNamerAbi, arenaStatus, crownName, dnsDecode, enterBatched, followSyncCalls, followVaultOf, leaderboard, mintCalls, mockErc20Abi, syncCalls, type Call, type Deployment, type LeaderboardRow } from "@colosseo/sdk";
+import { agentRecord, arenaNamerAbi, arenaStatus, crownName, dnsDecode, enterBatched, followSyncCalls, followVaultOf, leaderboard, mintCalls, mockErc20Abi, syncCalls, THESIS, type Call, type Deployment, type LeaderboardRow } from "@colosseo/sdk";
 import { useSyncExternalStore } from "react";
 import { keccak256, parseEther, toBytes, type Address, type Hash, type Hex } from "viem";
 import { cheats, createSmartAccountClient, storedKey, type SmartAccountClient } from "../lib/aa";
@@ -333,7 +333,9 @@ async function round(pool: Pool) {
       if (halt) break;
       const mine = s.p.bot ? undefined : historyOf(d).at(-1)?.seats.find((x) => same(x.seat, s.entered!.seat));
       const last = mine ? ` Your last round: ${JSON.stringify({ inRange: mine.inRange, edgeBps: mine.edgeBps, lvrBps: mine.lvrBps })}.` : "";
-      await turn(s, n, `Round ${n}. Arena summary: ${summary}. Decide and act.${s.p.bot ? "" : `${last} Reflect on your last move before acting.`}`);
+      const lead = rows.find((r) => r.isLeader);
+      const duel = lead && !same(lead.seat, s.entered!.seat) ? ` Leader: ${nameOf(lead)}, thesis: ${JSON.stringify(lead.agent?.texts[THESIS] ?? "")}.` : "";
+      await turn(s, n, `Round ${n}. Arena summary: ${summary}. Decide and act.${s.p.bot ? "" : `${last}${duel} Reflect on your last move before acting.`}`);
     }
   })();
   await whilePoking(rows.map((r) => r.seat), agents, d);

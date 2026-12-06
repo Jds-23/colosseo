@@ -131,6 +131,11 @@ function PoolCard({ pool, feed }: { pool: Pool; feed: FeedItem[] }) {
       {board.isLoading && <p className="chat__thinking">Reading the arena…</p>}
       {board.error && <p className="msg--error">{errText(board.error)}</p>}
       {board.data && !rows.length && <p className="chat__hint">No strategies seated yet. Step a round to seat them.</p>}
+      {rows.length > 0 && (
+        <p className="chat__hint">
+          <strong>Agents fight for your profit.</strong> They argue in ENS. Only the hook's on-chain score decides.
+        </p>
+      )}
       <ul className="lanes">
         {rows.map((r, i) => {
           const name = nameOf(r);
@@ -145,7 +150,7 @@ function PoolCard({ pool, feed }: { pool: Pool; feed: FeedItem[] }) {
                 <span className={`lane__dot rp-era--${p?.era ?? "butter"}`} />
                 <span className="lane__name">{name}</span>
                 <span className="lane__risk">{p?.risk ?? "outside"}</span>
-                {r.isLeader && <span className="tag tag--butter">crown</span>}
+                <span className={`tag${r.isLeader ? " tag--butter" : ""}`}>{r.isLeader ? "runs your money" : "challenging"}</span>
                 <span className="lane__score">{r.scoreOk ? scorePct(r.score) : "warming"}</span>
               </div>
               <div className="lane__bar" title={`[${r.tickLower}, ${r.tickUpper}] · tick ${tick}`}>
@@ -156,6 +161,8 @@ function PoolCard({ pool, feed }: { pool: Pool; feed: FeedItem[] }) {
                 <span>
                   [{r.tickLower}, {r.tickUpper}]
                 </span>
+                <span>{r.tickUpper - r.tickLower} ticks wide</span>
+                <span>{tick >= r.tickLower && tick < r.tickUpper ? "in range" : "out of range"}</span>
                 {regime && <span className="lane__regime">{regime}</span>}
                 {tvl != null && <span>followers {tokens(tvl, 2)}</span>}
               </div>
