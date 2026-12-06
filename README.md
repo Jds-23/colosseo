@@ -176,8 +176,8 @@ Due Sun Dec 6, 10:30pm. Tracks: ENS (AI agents with ENSv2), Uniswap Foundation.
   - [x] Uniswap developer feedback form submitted with a link to `FEEDBACK.md`
   - [ ] "Built with Uniswap v4" points to the hook and pool contracts with line numbers
 - [ ] **ENS track**
-  - [ ] "Built with ENS" points to the subnames, records (`agent-context`, `agent-endpoint[mcp]`, `agent-registration[...]`) and the ERC-8004 link, with line numbers
-  - [ ] Make clear why ENS matters here: rivals scout each other through it, and each move's reasoning is bound to the agent's name
+  - [x] "Built with ENS" points to the subnames, records (`agent-context`, `agent-endpoint[mcp]`, `agent-registration[...]`) and the ERC-8004 link, with line numbers
+  - [x] Make clear why ENS matters here: rivals scout each other through it, and each move's reasoning is bound to the agent's name
 - [ ] **Repo**
   - [x] README: replace "Fork only", drop "Curated arenas", add the live URL
   - [ ] Scan history for secrets (`.env`, keys)
