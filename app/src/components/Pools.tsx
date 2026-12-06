@@ -7,6 +7,7 @@ import { publicClient as client, txUrl } from "../lib/env";
 import { errText, scorePct, short, tokens } from "../lib/format";
 import { regimeFor } from "../lib/market";
 import { usePools, type Pool } from "../lib/pools";
+import { ActionButton } from "./ui";
 import "../styles/chat.css";
 import "../styles/pools.css";
 
@@ -270,12 +271,12 @@ function Feed() {
         <details className="pools__controls">
           <summary>Controls</summary>
           <div className="chat__starters">
-            <button className="starter" disabled={st.stepping} onClick={() => void manager.step()}>
+            <ActionButton className="starter" disabled={st.stepping} busyLabel="Round running…" onRun={manager.step}>
               {st.stepping ? "Round running…" : "Step round"}
-            </button>
-            <button className="starter" disabled={st.stepping} onClick={() => void manager.noise()}>
+            </ActionButton>
+            <ActionButton className="starter" disabled={st.stepping} busyLabel="Swapping…" onRun={manager.noise}>
               Swap noise
-            </button>
+            </ActionButton>
           </div>
           <form className="chat__form" onSubmit={send}>
             <input className="chat__input" value={text} onChange={(e) => setText(e.target.value)} placeholder="@hawk why so narrow?" spellCheck={false} />
