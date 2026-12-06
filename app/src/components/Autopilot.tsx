@@ -5,11 +5,11 @@ import { parseUnits, type Address, type Hex } from "viem";
 import { APPETITE_FIELDS, autopilot, clampAppetite, draftAppetite, saveLocalAppetite, useAutopilot, type Entry } from "../agents/autopilot";
 import { approvalCalls } from "../lib/approvals";
 import { chain, deployment as d, publicClient as client, txUrl } from "../lib/env";
-import { amount, errText, short, tokens } from "../lib/format";
+import { amount, short, tokens } from "../lib/format";
 import { useBalances } from "../lib/queries";
 import { useTxs } from "../lib/txs";
 import { BURNER, useWallet } from "../lib/wallet";
-import { Field, Step, type StepState } from "./ui";
+import { ActionButton, Field, Step, useAction, type StepState } from "./ui";
 import "../styles/chat.css";
 import "../styles/autopilot.css";
 
@@ -137,21 +137,19 @@ function Connect() {
 const useRecord = (user: Address | null) => useQuery({ queryKey: ["lp-record", user], queryFn: () => lpRecord(client, d!, user!), enabled: !!user && !!d?.lpNamer });
 
 function Name({ user }: { user: Address }) {
-  const { send, pending } = useTxs();
+  const { send } = useTxs();
   const rec = useRecord(user);
   const [label, setLabel] = useState(`autopilot-${user.slice(2, 6).toLowerCase()}`);
-  const [err, setErr] = useState<string | null>(null);
   const ok = /^[a-z0-9-]{3,32}$/.test(label);
-  const go = async () => {
-    setErr(null);
-    try {
-      await send(`Claim ${lpName(label)}`, claimCalls(d!, label));
+  const claim = useAction(
+    async () => {
+      const r = await send(`Claim ${lpName(label)}`, claimCalls(d!, label));
       await rec.refetch();
       void autopilot.refresh(user);
-    } catch (e) {
-      setErr(errText(e));
-    }
-  };
+      return r;
+    },
+    { tx: true, done: "Claimed" },
+  );
 
   return (
     <>
@@ -171,15 +169,15 @@ function Name({ user }: { user: Address }) {
             onChange={(v) => setLabel(v.toLowerCase())}
             placeholder="my-label"
             action={
-              <button className="rp-btn rp-btn--primary rp-btn--sm" disabled={!ok || pending(`Claim ${lpName(label)}`)} onClick={go}>
+              <ActionButton action={claim} className="rp-btn rp-btn--primary rp-btn--sm" disabled={!ok} busyLabel="Claiming…">
                 Claim
-              </button>
+              </ActionButton>
             }
           />
           <p className="muted small">{ok ? lpName(label) : "3-32 characters: a-z, 0-9 and -"}</p>
         </>
       )}
-      {err && <p className="error small">{err}</p>}
+      {claim.feedback}
     </>
   );
 }
@@ -190,8 +188,6 @@ function Prefs({ user }: { user: Address }) {
   const { view } = useAutopilot();
   const [form, setForm] = useState<Record<keyof Appetite, string> | null>(null);
   const [taste, setTaste] = useState("");
-  const [busy, setBusy] = useState<string | null>(null);
-  const [note, setNote] = useState<string | null>(null);
 
   const fill = (a: Appetite) => setForm(Object.fromEntries(APPETITE_FIELDS.map((f) => [f.key, String(a[f.key])])) as Record<keyof Appetite, string>);
 
@@ -201,35 +197,18 @@ function Prefs({ user }: { user: Address }) {
 
   const current = () => clampAppetite(form ?? {}, view?.appetite);
 
-  const draft = async () => {
-    setBusy("draft");
-    setNote(null);
-    try {
-      fill(await draftAppetite(taste, current()));
-      setNote("Draft filled in from your description. Review it, then save.");
-    } catch (e) {
-      setNote(`Draft failed: ${errText(e)}`);
-    } finally {
-      setBusy(null);
-    }
-  };
+  const draft = useAction(async () => fill(await draftAppetite(taste, current())), { done: "Draft filled in from your description. Review it, then save." });
 
-  const save = async () => {
-    const a = current();
-    fill(a);
-    setBusy("save");
-    setNote(null);
-    try {
-      if (rec.data) await send("Save preferences", appetiteCalls(rec.data.resolver, rec.data.name, a));
-      else saveLocalAppetite(a);
-      setNote(rec.data ? `Saved to ${rec.data.ens}.` : "Saved in this browser.");
+  const save = useAction(
+    async () => {
+      const a = current();
+      fill(a);
+      const r = rec.data ? await send("Save preferences", appetiteCalls(rec.data.resolver, rec.data.name, a)) : saveLocalAppetite(a);
       await autopilot.refresh(user);
-    } catch (e) {
-      setNote(`Save failed: ${errText(e)}`);
-    } finally {
-      setBusy(null);
-    }
-  };
+      return r;
+    },
+    { tx: true, done: rec.data ? `Saved to ${rec.data.ens}.` : "Saved in this browser." },
+  );
 
   const needsName = !!d?.lpNamer && !rec.data;
 
@@ -243,9 +222,9 @@ function Prefs({ user }: { user: Address }) {
           placeholder="Describe your taste, e.g. only proven agents, wide ranges, move rarely"
           onChange={(e) => setTaste(e.target.value)}
         />
-        <button className="rp-btn rp-btn--outline rp-btn--sm" disabled={!taste.trim() || !!busy} onClick={draft}>
-          {busy === "draft" ? "Drafting…" : "Draft with Claude"}
-        </button>
+        <ActionButton action={draft} className="rp-btn rp-btn--outline rp-btn--sm" disabled={!taste.trim() || save.running} busyLabel="Drafting…">
+          Draft with Claude
+        </ActionButton>
       </div>
       {form && (
         <div className="grid2">
@@ -254,41 +233,40 @@ function Prefs({ user }: { user: Address }) {
           ))}
         </div>
       )}
-      <button className="rp-btn rp-btn--primary rp-btn--sm" disabled={!form || !!busy || needsName} onClick={save}>
-        {busy === "save" ? "Saving…" : "Save preferences"}
-      </button>
+      <ActionButton action={save} className="rp-btn rp-btn--primary rp-btn--sm" disabled={!form || draft.running || needsName} busyLabel="Saving…">
+        Save preferences
+      </ActionButton>
       {needsName && <p className="muted small">Claim your name first; preferences are written to it.</p>}
-      {note && <p className="muted small">{note}</p>}
+      {draft.feedback}
+      {save.feedback}
     </>
   );
 }
 
 function Funding({ user }: { user: Address }) {
-  const { send, pending } = useTxs();
+  const { send } = useTxs();
   const { view } = useAutopilot();
   const bal = useBalances(user);
   const [vault, setVault] = useState("");
   const [x, setX] = useState("1000");
-  const [err, setErr] = useState<string | null>(null);
   const target = (vault || view?.options[0]?.vault || "") as Address | "";
   const n = amount(x);
 
   const run = async (fn: () => Promise<unknown>) => {
-    setErr(null);
-    try {
-      await fn();
-      await autopilot.refresh(user);
-    } catch (e) {
-      setErr(errText(e));
-    }
+    const r = await fn();
+    await autopilot.refresh(user);
+    return r;
   };
 
   const mint = () => run(() => send("Mint test funds", mintCalls(d!, user, MINT)));
-  const deposit = () =>
-    run(async () => {
-      if (!target || !n) throw new Error("Pick a vault and an amount");
-      await send(`Deposit ${tokens(n, 2)} each`, [...(await approvalCalls(user, target)), ...depositCalls(d!, target, n, n).slice(-1)]);
-    });
+  const deposit = useAction(
+    () =>
+      run(async () => {
+        if (!target || !n) throw new Error("Pick a vault and an amount");
+        return send(`Deposit ${tokens(n, 2)} each`, [...(await approvalCalls(user, target)), ...depositCalls(d!, target, n, n).slice(-1)]);
+      }),
+    { tx: true, done: "Deposited" },
+  );
 
   return (
     <>
@@ -298,9 +276,9 @@ function Funding({ user }: { user: Address }) {
         <dt>Token1</dt>
         <dd>{tokens(bal.data?.token1, 2)}</dd>
       </dl>
-      <button className="rp-btn rp-btn--outline rp-btn--sm" disabled={pending("Mint test funds")} onClick={mint}>
-        {pending("Mint test funds") ? "Minting…" : `Mint ${tokens(MINT, 0)} test tokens`}
-      </button>
+      <ActionButton onRun={mint} tx done="Minted" className="rp-btn rp-btn--outline rp-btn--sm" busyLabel="Minting…">
+        {`Mint ${tokens(MINT, 0)} test tokens`}
+      </ActionButton>
       <label className="field">
         <span className="field__label">Vault</span>
         <span className="field__row">
@@ -318,13 +296,13 @@ function Funding({ user }: { user: Address }) {
         value={x}
         onChange={setX}
         action={
-          <button className="rp-btn rp-btn--primary rp-btn--sm" disabled={!n || !target} onClick={deposit}>
+          <ActionButton action={deposit} className="rp-btn rp-btn--primary rp-btn--sm" disabled={!n || !target} busyLabel="Depositing…">
             Deposit
-          </button>
+          </ActionButton>
         }
       />
       <p className="muted small">Unused tokens stay in your wallet.</p>
-      {err && <p className="error small">{err}</p>}
+      {deposit.feedback}
     </>
   );
 }
@@ -335,21 +313,16 @@ function Pilot({ user }: { user: Address }) {
   const bal = useBalances(user);
   const h = st.view?.holding;
   const burner = mode === "burner";
-  const [err, setErr] = useState<string | null>(null);
-  const toggle = () => {
-    setErr(null);
-    if (st.running) autopilot.stop();
-    else autopilot.start(localStorage.getItem(BURNER) as Hex, user).catch((e) => setErr(errText(e)));
-  };
+  const pilot = useAction(async () => (st.running ? autopilot.stop() : autopilot.start(localStorage.getItem(BURNER) as Hex, user)));
   const idle = bal.data && (bal.data.token0 > 0n || bal.data.token1 > 0n);
 
   return (
     <>
       <div className="panel__head">
         <span className="muted small">{st.running ? "Running" : "Off"}</span>
-        <button className={`rp-btn rp-btn--sm ${st.running ? "rp-btn--outline" : "rp-btn--primary"}`} disabled={!burner} aria-pressed={st.running} onClick={toggle}>
+        <ActionButton action={pilot} className={`rp-btn rp-btn--sm ${st.running ? "rp-btn--outline" : "rp-btn--primary"}`} disabled={!burner} aria-pressed={st.running} busyLabel="Turning on…">
           {st.running ? "Turn off" : "Turn on"}
-        </button>
+        </ActionButton>
       </div>
       {!burner ? (
         <p className="muted small">Autopilot runs only with the burner wallet: it grants itself a session key limited to the curated vaults, and that needs the burner key.</p>
@@ -382,14 +355,14 @@ function Pilot({ user }: { user: Address }) {
         )}
       </dl>
       {burner && (
-        <button className="rp-btn rp-btn--outline rp-btn--sm" onClick={() => void autopilot.guardrail(localStorage.getItem(BURNER) as Hex, user)}>
+        <ActionButton onRun={() => autopilot.guardrail(localStorage.getItem(BURNER) as Hex, user)} tx className="rp-btn rp-btn--outline rp-btn--sm" busyLabel="Testing…">
           Test guardrail
-        </button>
+        </ActionButton>
       )}
       {burner && <p className="muted small">Sends one call outside the curated vaults through the session key. It should be blocked.</p>}
       {st.ticking && <p className="chat__thinking">Checking…</p>}
       {st.error && <p className="error small">{st.error}</p>}
-      {err && <p className="error small">{err}</p>}
+      {pilot.feedback}
     </>
   );
 }
