@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import type { Hash } from "viem";
 import { txUrl } from "../lib/env";
 import { errText, short } from "../lib/format";
@@ -47,7 +47,23 @@ export function Heading({ kicker, children, right }: { kicker?: string; children
 
 export type StepState = "done" | "current" | "locked";
 
-export function Step({ num, title, state, summary, open, onToggle, children }: { num: number; title: string; state: StepState; summary?: ReactNode; open: boolean; onToggle?: () => void; children?: ReactNode }) {
+export function Step({
+  num,
+  title,
+  state,
+  summary,
+  open,
+  onToggle,
+  children,
+}: {
+  num: number;
+  title: string;
+  state: StepState;
+  summary?: ReactNode;
+  open: boolean;
+  onToggle?: () => void;
+  children?: ReactNode;
+}) {
   return (
     <section className={`panel step is-${state}${open ? " is-open" : ""}`}>
       <button className="step__head" disabled={state !== "done"} aria-expanded={open} onClick={onToggle}>
@@ -123,14 +139,14 @@ export function useAction(fn: () => Promise<unknown>, { tx, done }: ActionOpts =
   return { run, running, blocked: running || (!!tx && busy), feedback };
 }
 
-type ActionButtonProps = ActionOpts & { action?: Action; onRun?: () => Promise<unknown>; busyLabel?: ReactNode; className?: string; disabled?: boolean; children: ReactNode };
+type ActionButtonProps = ActionOpts & Omit<ButtonHTMLAttributes<HTMLButtonElement>, "onClick"> & { action?: Action; onRun?: () => Promise<unknown>; busyLabel?: ReactNode };
 
-export function ActionButton({ action, onRun, tx, done, busyLabel, className, disabled, children }: ActionButtonProps) {
+export function ActionButton({ action, onRun, tx, done, busyLabel, disabled, children, ...rest }: ActionButtonProps) {
   const own = useAction(onRun ?? (async () => {}), { tx, done });
   const a = action ?? own;
   return (
     <>
-      <button className={className} disabled={disabled || a.blocked} onClick={a.run}>
+      <button {...rest} disabled={disabled || a.blocked} onClick={a.run}>
         {a.running ? (busyLabel ?? children) : children}
       </button>
       {!action && a.feedback}
