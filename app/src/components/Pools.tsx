@@ -1,10 +1,11 @@
 import { THESIS, arenaStatus, followVaultOf, leaderboard, vaultInfo } from "@colosseo/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { manager, nameOf, useManager, type FeedItem, type ThreadItem } from "../agents/manager";
 import { PERSONAS } from "../agents/personas";
 import { publicClient as client, txUrl } from "../lib/env";
 import { errText, scorePct, short, tokens } from "../lib/format";
+import { regimeFor } from "../lib/market";
 import { usePools, type Pool } from "../lib/pools";
 import "../styles/chat.css";
 import "../styles/pools.css";
@@ -25,6 +26,7 @@ export function Pools() {
 
   return (
     <div className="pools">
+      <Milestones pools={pools.data ?? []} />
       <section className="pools__board">
         {pools.isLoading && <p className="chat__thinking">Loading pools…</p>}
         {pools.error && <p className="msg--error">{errText(pools.error)}</p>}
@@ -32,6 +34,63 @@ export function Pools() {
       </section>
       <Feed />
     </div>
+  );
+}
+
+function Milestones({ pools }: { pools: Pool[] }) {
+  const st = useManager();
+  const m = st.milestones;
+  const [now, setNow] = useState(Date.now());
+
+  useEffect(() => {
+    if (!st.running) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [st.running]);
+
+  const seated = Object.values(m.seated).reduce((a, b) => a + b, 0);
+  const max = pools.reduce((a, p) => a + p.d.params.maxSeats, 0);
+  const round = Math.max(0, ...Object.values(st.rounds));
+  const next = st.stepping ? "round running" : st.running && st.nextAt ? `next round in ${Math.max(0, Math.ceil((st.nextAt - now) / 1000))}s` : null;
+  const steps: [string, boolean, ReactNode][] = [
+    ["Seat agents", seated > 0, `${seated}/${max} seated`],
+    ["Market running", round > 0, [st.phase, round ? `round ${round} · ${regimeFor(round).name}` : "not started", next].filter(Boolean).join(" · ")],
+    [
+      "Crown claimed",
+      !!m.firstCrown,
+      m.firstCrown ? (
+        <>
+          {m.firstCrown.who} on {m.firstCrown.pool} {m.firstCrown.tx && <TxLink hash={m.firstCrown.tx} />}
+        </>
+      ) : (
+        "no leader yet"
+      ),
+    ],
+    [
+      "Scores on ENS",
+      !!m.lastSync,
+      m.lastSync ? (
+        <>
+          synced {new Date(m.lastSync.at).toLocaleTimeString()} {m.lastSync.tx && <TxLink hash={m.lastSync.tx} />}
+        </>
+      ) : (
+        "not synced yet"
+      ),
+    ],
+  ];
+
+  return (
+    <ol className="milestones">
+      {steps.map(([title, on, text], i) => (
+        <li key={title} className={`milestone${on ? " is-on" : ""}`}>
+          <span className="step__num">{on ? "✓" : i + 1}</span>
+          <span className="milestone__body">
+            <span className="milestone__title">{title}</span>
+            <span className="milestone__text">{text}</span>
+          </span>
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -199,14 +258,8 @@ function Feed() {
       </div>
       <div className="chat__dock">
         <div className="chat__starters">
-          <button className="starter" onClick={() => (st.running ? manager.stop() : manager.start())}>
+          <button className={`rp-btn rp-btn--sm ${st.running ? "rp-btn--outline" : "rp-btn--primary"}`} onClick={() => (st.running ? manager.stop() : manager.start())}>
             {st.running ? "Stop" : "Start pools"}
-          </button>
-          <button className="starter" disabled={st.stepping} onClick={() => void manager.step()}>
-            {st.stepping ? "Round running…" : "Step round"}
-          </button>
-          <button className="starter" disabled={st.stepping} onClick={() => void manager.noise()}>
-            Swap noise
           </button>
           {Object.entries(st.rounds).map(([pool, n]) => (
             <span key={pool} className="feed-count">
@@ -214,13 +267,24 @@ function Feed() {
             </span>
           ))}
         </div>
-        <form className="chat__form" onSubmit={send}>
-          <input className="chat__input" value={text} onChange={(e) => setText(e.target.value)} placeholder="@hawk why so narrow?" spellCheck={false} />
-          <button className="rp-btn rp-btn--primary rp-btn--sm" disabled={!text.trim()}>
-            Ask
-          </button>
-        </form>
-        {hint && <p className="chat__hint">{hint}</p>}
+        <details className="pools__controls">
+          <summary>Controls</summary>
+          <div className="chat__starters">
+            <button className="starter" disabled={st.stepping} onClick={() => void manager.step()}>
+              {st.stepping ? "Round running…" : "Step round"}
+            </button>
+            <button className="starter" disabled={st.stepping} onClick={() => void manager.noise()}>
+              Swap noise
+            </button>
+          </div>
+          <form className="chat__form" onSubmit={send}>
+            <input className="chat__input" value={text} onChange={(e) => setText(e.target.value)} placeholder="@hawk why so narrow?" spellCheck={false} />
+            <button className="rp-btn rp-btn--primary rp-btn--sm" disabled={!text.trim()}>
+              Ask
+            </button>
+          </form>
+          {hint && <p className="chat__hint">{hint}</p>}
+        </details>
       </div>
     </section>
   );

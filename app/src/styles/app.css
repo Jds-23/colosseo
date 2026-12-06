@@ -406,6 +406,66 @@ input:focus-visible {
   line-height: 22px;
 }
 
+.step.is-locked {
+  opacity: 0.5;
+  box-shadow: none;
+}
+
+.step.is-done:not(.is-open) {
+  box-shadow: none;
+}
+
+.step__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.step__head:disabled {
+  cursor: default;
+}
+
+.step__head h3 {
+  font-size: 18px;
+  line-height: 22px;
+  white-space: nowrap;
+}
+
+.step__num {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border: var(--stroke-bold) solid var(--ink);
+  border-radius: var(--radius-pill);
+  font: 800 13px/1 var(--font-sans);
+}
+
+.step.is-done .step__num {
+  background: var(--mint-200);
+}
+
+.step.is-current .step__num {
+  background: var(--butter-200);
+}
+
+.step__summary {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-muted);
+  font-size: 14px;
+}
+
 .stack {
   display: flex;
   flex-direction: column;

@@ -3,7 +3,7 @@ import { useSyncExternalStore } from "react";
 import { keccak256, parseEther, toBytes, type Address, type Hash, type Hex } from "viem";
 import { cheats, createSmartAccountClient, storedKey, type SmartAccountClient } from "../lib/aa";
 import { publicClient as client } from "../lib/env";
-import { errText, scorePct, short } from "../lib/format";
+import { errText, same, scorePct, short } from "../lib/format";
 import { demoPhase, demoRegime, historyOf, marketRound, regimeFor, whilePoking } from "../lib/market";
 import { DEMO, loadPools, poolOf, type Pool } from "../lib/pools";
 import { executeUserOp } from "../lib/userOp";
@@ -103,12 +103,13 @@ export type FeedItem =
   | { kind: "agent"; id: string; pool: string; agent: string; round: number; items: ThreadItem[]; regime?: string; done: boolean }
   | { kind: "event"; id: string; pool: string; text: string; at: number }
   | { kind: "ask"; id: string; pool: string; agent: string; question: string; items: ThreadItem[]; done: boolean };
-export type ManagerState = { running: boolean; stepping: boolean; feed: FeedItem[]; rounds: Record<string, number>; phase?: string; error?: string };
+export type Milestones = { seated: Record<string, number>; firstCrown?: { who: string; pool: string; tx?: Hash }; lastSync?: { tx?: Hash; at: number } };
+export type ManagerState = { running: boolean; stepping: boolean; feed: FeedItem[]; rounds: Record<string, number>; milestones: Milestones; nextAt?: number; phase?: string; error?: string };
 
 type Agent = Awaited<ReturnType<typeof createAgent>>;
 type Slot = { pool: Pool; p: Persona; entered: Entered | null; ctx?: ToolCtx; agent?: Promise<Agent>; queue: Promise<unknown>; item?: string; texts: Map<string, number>; external?: boolean };
 
-let st: ManagerState = { running: false, stepping: false, feed: [], rounds: {} };
+let st: ManagerState = { running: false, stepping: false, feed: [], rounds: {}, milestones: { seated: {} } };
 const subs = new Set<(s: ManagerState) => void>();
 const emit = (p: Partial<ManagerState>) => {
   st = { ...st, ...p };
@@ -116,6 +117,7 @@ const emit = (p: Partial<ManagerState>) => {
 };
 let seq = 0;
 const uid = () => `${Date.now().toString(36)}-${(seq++).toString(36)}`;
+const mark = (p: Partial<Milestones>) => emit({ milestones: { ...st.milestones, ...p } });
 const push = (x: FeedItem) => emit({ feed: [...st.feed, x].slice(-MAX) });
 const edit = (id: string, fn: (x: FeedItem) => FeedItem) => emit({ feed: st.feed.map((x) => (x.id === id ? fn(x) : x)) });
 const thread = (id: string | undefined, fn: (items: ThreadItem[]) => ThreadItem[]) => id && edit(id, (x) => (x.kind === "agent" || x.kind === "ask" ? { ...x, items: fn(x.items) } : x));
@@ -135,7 +137,7 @@ const ready = () =>
       ps.forEach((pool, i) => {
         for (const p of DEMO ? demoLineup() : lineup(i === 0)) slots[keyOf(pool, p.label)] ??= { pool, p, entered: saved(pool.d, p.label), queue: Promise.resolve(), texts: new Map() };
       });
-      emit({});
+      mark({ seated: Object.fromEntries(ps.map((pool) => [pool.label, slotsOf(pool).filter((s) => s.entered).length])) });
       return ps;
     },
     (e) => {
@@ -275,6 +277,7 @@ async function seatAll(pool: Pool) {
     }
     if (!s.entered) await turn(s, 0, ENTRY);
   }
+  mark({ seated: { ...st.milestones.seated, [pool.label]: slotsOf(pool).filter((s) => s.entered || s.external).length } });
 }
 
 async function syncScores(pool: Pool) {
@@ -282,7 +285,8 @@ async function syncScores(pool: Pool) {
     if (halt) return;
     if (r.agentId === null || !r.scoreOk) continue;
     try {
-      await executeUserOp(await accountOf("bot"), syncCalls(pool.d, r.seat));
+      const { receipt } = await executeUserOp(await accountOf("bot"), syncCalls(pool.d, r.seat));
+      mark({ lastSync: { tx: receipt.transactionHash, at: Date.now() } });
     } catch (e) {
       if (!/NoWindow/.test(reason(e))) event(pool, `score sync for ${nameOf(r)} failed: ${reason(e)}`);
     }
@@ -315,6 +319,12 @@ async function round(pool: Pool) {
   const was = before.find((r) => r.isLeader);
   const now = (await leaderboard(client, d)).find((r) => r.isLeader);
   if (was?.seat !== now?.seat) event(pool, now ? `${nameOf(now)} took the crown on ${pool.label} (${pool.fee / 10000}%), crown vault now mirrors ${nameOf(now)}` : `Crown on ${pool.label} is vacant`);
+  if (now && !st.milestones.firstCrown) {
+    const label = slotsOf(pool).find((s) => s.entered && same(s.entered.seat, now.seat))?.p.label;
+    const item = [...st.feed].reverse().find((x) => x.kind === "agent" && x.pool === pool.label && x.round === n && x.agent === label);
+    const tx = item?.kind === "agent" ? [...item.items].reverse().find((i) => i.tx)?.tx : undefined;
+    mark({ firstCrown: { who: nameOf(now), pool: pool.label, tx } });
+  }
   await syncScores(pool);
 }
 
@@ -343,6 +353,7 @@ async function loop() {
   try {
     while (st.running) {
       await manager.step();
+      emit({ nextAt: Date.now() + PACE * 1000 });
       for (let i = 0; i < PACE && st.running; i++) await sleep(1000);
     }
   } finally {
