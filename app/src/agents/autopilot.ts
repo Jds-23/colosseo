@@ -34,13 +34,13 @@ const LOCAL = "colosseo.autopilot.appetite";
 const LOG = "colosseo.autopilot.log";
 
 export const DEFAULT_APPETITE: Appetite = {
-  minWidth: 0,
+  minWidth: 600,
   maxWidth: MAX_WIDTH,
   maxRebalancesPerEpoch: 255,
   minReigns: 0,
-  minMarginBps: 50,
+  minMarginBps: 10,
   maxStaleBlocks: 7200,
-  maxMovesPerDay: 2,
+  maxMovesPerDay: 3,
 };
 
 export const APPETITE_FIELDS: { key: keyof Appetite; label: string; max: number; min: number }[] = [
