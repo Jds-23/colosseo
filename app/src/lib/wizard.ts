@@ -156,7 +156,8 @@ export const names = (name: string) => {
 };
 
 export async function nameTaken(name: string) {
-  return (await ensAddr(publicClient, base(), names(name).arena)) !== null;
+  const r = await ensAddr(publicClient, base(), names(name).arena);
+  return !!r && r.addr !== zeroAddress;
 }
 
 const accounts: Partial<Record<Role, Promise<SmartAccountClient>>> = {};
