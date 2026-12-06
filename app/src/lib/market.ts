@@ -52,12 +52,14 @@ export const DEMO_SCRIPT: DemoPhase[] = [
   { name: "warmup", regime: "calm", chopBps: 30, trendBps: 0, rounds: 3, align: false },
   { name: "bot takes the crown", regime: "choppy", chopBps: 60, trendBps: 0, rounds: 4, align: true },
   { name: "trend", regime: "trend up", chopBps: 0, trendBps: 120, rounds: 2, align: false },
-  { name: "kestrel takes the crown", regime: "calm", chopBps: 20, trendBps: 0, rounds: 3, align: true },
-  { name: "choppy loop", regime: "choppy", chopBps: 40, trendBps: 0, rounds: Infinity, align: true },
+  { name: "challengers take the crown", regime: "trend up", chopBps: 150, trendBps: 80, rounds: 4, align: false },
+  { name: "choppy loop", regime: "choppy", chopBps: 150, trendBps: 0, rounds: Infinity, align: true },
 ];
 
+const FROM = DEMO_SCRIPT.slice(0, Math.max(0, Number(new URLSearchParams(location.search).get("from") ?? 1) - 1)).reduce((n, p) => n + p.rounds, 0);
+
 export const demoPhase = (round: number) => {
-  let n = round;
+  let n = round + FROM;
   for (const p of DEMO_SCRIPT) {
     if (n <= p.rounds) return p;
     n -= p.rounds;
