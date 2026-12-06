@@ -245,8 +245,12 @@ async function tick(d: Deployment) {
   return (await retry(() => publicClient.readContract({ address: d.sepolia.uniswap.stateView, abi: stateViewAbi, functionName: "getSlot0", args: [d.poolId] })))[1];
 }
 
-const chopCalls = (d: Deployment, amount: bigint, rounds: number): Call[] =>
-  Array.from({ length: rounds }, () => [swapCall(d, true, -amount, MIN_PRICE_LIMIT), swapCall(d, false, amount, MAX_PRICE_LIMIT)]).flat();
+const chopCalls = (d: Deployment, amount: bigint, rounds: number, up: boolean): Call[] =>
+  Array.from({ length: rounds }, () =>
+    up
+      ? [swapCall(d, false, -amount, MAX_PRICE_LIMIT), swapCall(d, true, amount, MIN_PRICE_LIMIT)]
+      : [swapCall(d, true, -amount, MIN_PRICE_LIMIT), swapCall(d, false, amount, MAX_PRICE_LIMIT)],
+  ).flat();
 
 function seats() {
   const a = flow.agents;
@@ -262,7 +266,7 @@ async function pokeChop(g: number, d: Deployment, step: Step, label: string, tre
     ...approveCalls(d, d.poolSwapTest),
     ...(trendBps ? [swapCall(d, false, -amountForBps(L, trendBps), MAX_PRICE_LIMIT)] : []),
     ...pokeCalls(d, [alpha.seat, beta.seat]),
-    ...chopCalls(d, amountForBps(L, CHOP_BPS), CHOP_ROUNDS),
+    ...chopCalls(d, amountForBps(L, CHOP_BPS), CHOP_ROUNDS, step !== "alpha"),
   ];
   const m = await op(g, step, "market", calls, label);
   setFlow({ poked: { ...m, step } });
@@ -309,7 +313,7 @@ async function claim(g: number, d: Deployment, step: Step, role: "alpha" | "beta
     }
     if (fatal(err)) throw new Error(`${label}: ${err}`);
     setLive({ label: `${label}: ${err}, retrying` });
-    if (/MarginNotMet/.test(err)) await op(g, step, "market", [...approveCalls(d, d.poolSwapTest), ...chopCalls(d, amountForBps(await poolLiquidity(publicClient, d), CHOP_BPS), CHOP_ROUNDS)], "Extra chop");
+    if (/MarginNotMet/.test(err)) await op(g, step, "market", [...approveCalls(d, d.poolSwapTest), ...chopCalls(d, amountForBps(await poolLiquidity(publicClient, d), CHOP_BPS), CHOP_ROUNDS, step !== "alpha")], "Extra chop");
     if ((await chainNow()) + 12 < deadline) {
       await sleep(12_000);
       alive(g);

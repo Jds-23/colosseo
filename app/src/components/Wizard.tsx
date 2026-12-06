@@ -1,6 +1,6 @@
 import { CONTEXT, REIGNS, SCORE, STATUS, THESIS, arenaStatus, ensText, leaderboard } from "@colosseo/sdk";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import type { Address, Hash } from "viem";
 import { ensUrl, explorer, publicClient as client } from "../lib/env";
 import { scorePct, short } from "../lib/format";
@@ -66,7 +66,16 @@ function Ens({ name }: { name: string }) {
   return (
     <>
       <a href={ensUrl(name)} target="_blank" rel="noreferrer" className="wizard__ens">
-        {name}
+        {name.split(".").map((p, i) => (
+          <Fragment key={i}>
+            {i > 0 && (
+              <>
+                .<wbr />
+              </>
+            )}
+            {p}
+          </Fragment>
+        ))}
       </a>
       <CopyLink url={ensUrl(name)} />
     </>
@@ -196,7 +205,7 @@ function Stage({ flow, live }: { flow: WizardFlow; live: WizardLive }) {
       <p className="wizard__why">{why}</p>
       <div className="wizard__go">
         <button className="rp-btn rp-btn--primary" disabled={!!live.running} onClick={() => void runStep(flow.step)}>
-          {busy ? "Working…" : flow.pending || live.error ? `Resume: ${BUTTONS[flow.step]}` : BUTTONS[flow.step]}
+          {busy ? "Working…" : flow.pending || live.error || flow.poked?.step === flow.step ? `Resume: ${BUTTONS[flow.step]}` : BUTTONS[flow.step]}
         </button>
       </div>
       <Status live={live} />
