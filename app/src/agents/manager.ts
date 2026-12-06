@@ -4,10 +4,10 @@ import { keccak256, parseEther, toBytes, type Address, type Hash, type Hex } fro
 import { cheats, createSmartAccountClient, storedKey, type SmartAccountClient } from "../lib/aa";
 import { publicClient as client } from "../lib/env";
 import { errText, same, scorePct, short } from "../lib/format";
-import { historyOf, marketRound, regimeFor, whilePoking } from "../lib/market";
-import { loadPools, poolOf, type Pool } from "../lib/pools";
+import { demoPhase, demoRegime, historyOf, marketRound, regimeFor, whilePoking } from "../lib/market";
+import { DEMO, loadPools, poolOf, type Pool } from "../lib/pools";
 import { executeUserOp } from "../lib/userOp";
-import { instructions, lineup, type Persona } from "./personas";
+import { demoLineup, instructions, lineup, type Persona } from "./personas";
 import { claudeError, createAgent, type AgentEvent } from "./runtime";
 import { makeCallTool, plain, reason, rivalTools, strategyCalls, type Entry, type Me, type ToolCtx } from "./tools";
 
@@ -22,8 +22,9 @@ const MAX = 200;
 export type Op = { label: string; calls: number; userOp: Hash; tx: Hash };
 export type Entered = { agentId: string; seat: Address; label: string; name: string; ops: Op[] };
 
-export const KEY = (label: string) => `colosseo.rival.${label}`;
-export const SAVED = (d: Deployment, label: string) => `colosseo.rival.${d.arena.toLowerCase()}.${label}.entered`;
+const NS = DEMO ? "colosseo.rival.demo" : "colosseo.rival";
+export const KEY = (label: string) => `${NS}.${label}`;
+export const SAVED = (d: Deployment, label: string) => `${NS}.${d.arena.toLowerCase()}.${label}.entered`;
 
 export const saved = (d: Deployment, label: string) => {
   const e = JSON.parse(localStorage.getItem(SAVED(d, label)) ?? "null") as Entered | null;
@@ -134,7 +135,7 @@ const ready = () =>
   (loading ??= loadPools().then(
     (ps) => {
       ps.forEach((pool, i) => {
-        for (const p of lineup(i === 0)) slots[keyOf(pool, p.label)] ??= { pool, p, entered: saved(pool.d, p.label), queue: Promise.resolve(), texts: new Map() };
+        for (const p of DEMO ? demoLineup() : lineup(i === 0)) slots[keyOf(pool, p.label)] ??= { pool, p, entered: saved(pool.d, p.label), queue: Promise.resolve(), texts: new Map() };
       });
       mark({ seated: Object.fromEntries(ps.map((pool) => [pool.label, slotsOf(pool).filter((s) => s.entered).length])) });
       return ps;
@@ -301,7 +302,11 @@ async function round(pool: Pool) {
   emit({ rounds: { ...st.rounds, [pool.label]: n } });
   push({ kind: "round", id: uid(), pool: pool.label, round: n, at: Date.now() });
   const before = await leaderboard(client, d);
-  await marketRound({ d, rounds: cheats ? 3 : 1, align: n % 3 === 0, seats: before.map((r) => r.seat), regime: regimeFor(n), round: n });
+  const phase = DEMO ? demoPhase(n) : null;
+  if (phase) emit({ phase: phase.name });
+  const seats = before.map((r) => r.seat);
+  if (phase) await marketRound({ d, rounds: 1, align: true, alignAbove: 200, seats, regime: await demoRegime(d, phase), round: n });
+  else await marketRound({ d, rounds: cheats ? 3 : 1, align: n % 3 === 0, seats, regime: regimeFor(n), round: n });
   const rows = await leaderboard(client, d);
   const summary = await roundSummary(d, rows);
   const agents = (async () => {

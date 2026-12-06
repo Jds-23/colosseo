@@ -136,7 +136,7 @@ export const poolIdOf = (k: PoolKey): Hex =>
     ),
   );
 
-export function createArenaCalls(d: Deployment, key: PoolKey, label: string, o: { approve?: boolean; liquidity?: bigint } = {}): Call[] {
+export function createArenaCalls(d: Deployment, key: PoolKey, label: string, o: { approve?: boolean; liquidity?: bigint; maxRebalCostBps?: number; maxDriftBps?: number } = {}): Call[] {
   if (!d.modifyLiquidityTest) throw new Error("deployment has no modifyLiquidityTest");
   const p = d.params;
   return [
@@ -168,8 +168,8 @@ export function createArenaCalls(d: Deployment, key: PoolKey, label: string, o: 
             perfBps: p.perfBps,
           },
           p.scoreWindow ?? p.window,
-          50,
-          50,
+          o.maxRebalCostBps ?? 50,
+          o.maxDriftBps ?? 50,
           label,
         ],
       }),

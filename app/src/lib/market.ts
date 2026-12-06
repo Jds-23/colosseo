@@ -1,4 +1,4 @@
-import { MAX_PRICE_LIMIT, MIN_PRICE_LIMIT, alignCalls, approveCalls, colosseoHookAbi, createAdmin, mintCalls, mockErc20Abi, noiseCalls, pokeCalls, scorerAbi, seatAbi, slot, stateViewAbi, swapCall, type Call, type Deployment } from "@colosseo/sdk";
+import { MAX_PRICE_LIMIT, MIN_PRICE_LIMIT, alignCalls, amountForBps, approveCalls, colosseoHookAbi, createAdmin, driftBps, mintCalls, mockErc20Abi, noiseCalls, pokeCalls, poolLiquidity, scorerAbi, seatAbi, slot, stateViewAbi, swapCall, type Call, type Deployment } from "@colosseo/sdk";
 import { formatEther, parseEther, type Address } from "viem";
 import { cheats, createSmartAccountClient, storedKey, type SmartAccountClient } from "./aa";
 import { adminUrl, deployment, publicClient } from "./env";
@@ -44,6 +44,30 @@ export function regimeFor(round: number) {
     schedule.push(...Array(3 + Math.floor(rand() * 3)).fill(next));
   }
   return schedule[round - 1];
+}
+
+export type DemoPhase = { name: string; regime: string; chopBps: number; trendBps: number; rounds: number; align: boolean };
+
+export const DEMO_SCRIPT: DemoPhase[] = [
+  { name: "warmup", regime: "calm", chopBps: 30, trendBps: 0, rounds: 3, align: false },
+  { name: "bot takes the crown", regime: "choppy", chopBps: 60, trendBps: 0, rounds: 4, align: true },
+  { name: "trend", regime: "trend up", chopBps: 0, trendBps: 120, rounds: 2, align: false },
+  { name: "kestrel takes the crown", regime: "calm", chopBps: 20, trendBps: 0, rounds: 3, align: true },
+  { name: "choppy loop", regime: "choppy", chopBps: 40, trendBps: 0, rounds: Infinity, align: true },
+];
+
+export const demoPhase = (round: number) => {
+  let n = round;
+  for (const p of DEMO_SCRIPT) {
+    if (n <= p.rounds) return p;
+    n -= p.rounds;
+  }
+  return DEMO_SCRIPT.at(-1)!;
+};
+
+export async function demoRegime(d: Deployment, p: DemoPhase): Promise<Regime> {
+  const L = await poolLiquidity(publicClient, d);
+  return { name: p.regime, chop: amountForBps(L, p.chopBps), trend: amountForBps(L, p.trendBps) * BigInt(Math.sign(p.trendBps)), align: p.align };
 }
 
 function regimeCalls(d: Deployment, r: Regime): Call[] {
@@ -101,7 +125,7 @@ export async function whilePoking<T>(seats: Address[], work: Promise<T>, d: Depl
   }
 }
 
-export async function marketRound(o: { d?: Deployment; rounds: number; align: boolean; seats: Address[]; regime?: Regime; round?: number; onState?: (s: UserOpState) => void }) {
+export async function marketRound(o: { d?: Deployment; rounds: number; align: boolean; alignAbove?: number; seats: Address[]; regime?: Regime; round?: number; onState?: (s: UserOpState) => void }) {
   const d = o.d ?? deployment!;
   const client = await marketClient();
   const ops: MarketOp[] = [];
@@ -122,7 +146,7 @@ export async function marketRound(o: { d?: Deployment; rounds: number; align: bo
     volume += r ? r.chop * 2n + (r.trend < 0n ? -r.trend : r.trend) : NOISE * 2n;
     await run(r ? "Market swaps" : "Swap noise", [...(i === 0 ? await topUp(d, client.account.address) : []), ...calls]);
   }
-  const align = r ? r.align && o.align : o.align;
+  const align = r ? (r.align && o.align) || (o.alignAbove !== undefined && (await driftBps(publicClient, d, d.crownVault)).bps > o.alignAbove) : o.align;
   await run(align ? "Align + poke" : "Poke seats", [...(align ? await alignCalls(publicClient, d) : []), ...pokeCalls(d, o.seats)]);
   if (r) {
     const history = historyOf(d);

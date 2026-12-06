@@ -2,7 +2,7 @@ import { encodeFunctionData, zeroAddress, type Address, type PublicClient } from
 import { accountantAbi, arenaAbi, mockErc20Abi, vaultAbi } from "./abis";
 import { followCreateCalls, migrateCalls, withdrawCalls, type Call } from "./calls";
 import type { Deployment } from "./deployment";
-import { REIGNS, SCORE, SCORED_AT, STATUS, fitsAppetite, type Appetite, type Mandate } from "./ens";
+import { REIGNS, SCORE, SCORED_AT, STATUS, type Appetite, type Mandate } from "./ens";
 import { agent, followVaultOf, seats } from "./read";
 
 export type Candidate = {
@@ -41,7 +41,10 @@ export function reject(c: Candidate, a: Appetite, block: bigint): string | null 
   if (c.scoredAt === null || block - c.scoredAt > BigInt(a.maxStaleBlocks)) return "score stale";
   if (c.reigns < a.minReigns) return `${c.reigns} reigns < ${a.minReigns}`;
   if (!c.mandate) return "no mandate";
-  if (!fitsAppetite(c.mandate, a)) return "mandate outside appetite";
+  const m = c.mandate;
+  if (m.minWidth < a.minWidth) return `mandate min width ${m.minWidth} < your min ${a.minWidth}`;
+  if (m.maxWidth > a.maxWidth) return `mandate max width ${m.maxWidth} > your max ${a.maxWidth}`;
+  if (m.maxRebalancesPerEpoch > a.maxRebalancesPerEpoch) return `mandate ${m.maxRebalancesPerEpoch} rebalances per epoch > your max ${a.maxRebalancesPerEpoch}`;
   return null;
 }
 
@@ -49,7 +52,7 @@ export function decide({ holding, candidates, appetite, block, movesToday }: Dec
   const ok = candidates.filter((c) => reject(c, appetite, block) === null);
   const best = ok.sort((x, y) => y.scoreBps! - x.scoreBps! || Number(y.kind === "crown") - Number(x.kind === "crown"))[0] ?? null;
   if (!holding) return { action: "hold", reasons: ["no position"], best };
-  if (!best) return { action: "hold", reasons: ["no candidate fits appetite"], best };
+  if (!best) return { action: "hold", reasons: ["no candidate fits appetite", ...candidates.map((c) => `${label(c)} rejected: ${reject(c, appetite, block)}`)], best };
   const current = candidates.find((c) => c.vault?.toLowerCase() === holding.vault.toLowerCase()) ?? null;
   if (current && best.vault?.toLowerCase() === holding.vault.toLowerCase()) return { action: "hold", reasons: [`already in best: ${label(best)}`], best };
   if (movesToday >= appetite.maxMovesPerDay) return { action: "hold", reasons: [`${movesToday} moves today, limit ${appetite.maxMovesPerDay}`], best };

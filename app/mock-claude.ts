@@ -48,11 +48,18 @@ function seed(body: Body) {
   return h >>> 0;
 }
 
-function naive(names: string[], out: any): Reply {
+function demoOf(body: Body) {
+  const m = textOf(body.system).match(/Demo seat: (\{.*\})/);
+  return m ? (JSON.parse(m[1]) as { half: number; minWidth: number; maxWidth: number; vacant?: boolean }) : null;
+}
+
+function naive(names: string[], out: any, demo: ReturnType<typeof demoOf> = null): Reply {
   const s = Number(out.arena_status?.tickSpacing ?? 10);
   const tick = Math.round(Number(out.arena_status?.tick ?? 0) / s) * s || 0;
-  const half = Math.ceil(Number(out.arena_status?.params?.minHalfWidth ?? 100) / s) * s;
-  const mandate = { minWidth: half * 2, maxWidth: half * 2, maxTickShift: 0, maxRebalancesPerEpoch: 0, epochLength: 0, minRebalanceInterval: 0 };
+  const half = Math.ceil(Number(demo?.half ?? out.arena_status?.params?.minHalfWidth ?? 100) / s) * s;
+  const mandate = { minWidth: demo?.minWidth ?? half * 2, maxWidth: demo?.maxWidth ?? half * 2, maxTickShift: 0, maxRebalancesPerEpoch: 0, epochLength: 0, minRebalanceInterval: 0 };
+  const vs = out.score_vs_leader ?? {};
+  const beats = !demo || (vs.ok === true && (demo.vacant || vs.leaderSeat) && Number(vs.mine) > Number(vs.leader ?? 0) + Number(vs.margin ?? 0));
   if (out.my_seat?.ok !== false || !names.includes("enter_arena")) {
     const lo = Number(find(out.my_seat, "tickLower"));
     const hi = Number(find(out.my_seat, "tickUpper"));
@@ -61,7 +68,7 @@ function naive(names: string[], out: any): Reply {
     if (missing) steps.push(`text(await tools.publish_strategy(${JSON.stringify({ mandate })}));`);
     else if (names.includes("rebalance") && Number.isFinite(lo) && Number.isFinite(hi) && (tick < lo || tick >= hi))
       steps.push(`text(await tools.rebalance(${JSON.stringify({ tickLower: tick - half, tickUpper: tick + half, regime: "calm", reason: "recenter on drift" })}));`);
-    if (out.score_vs_leader?.youAreLeader === false && names.includes("claim_crown")) steps.push("text(await tools.claim_crown({}));");
+    if (vs.youAreLeader === false && beats && names.includes("claim_crown")) steps.push("text(await tools.claim_crown({}));");
     if (!steps.length) return { text: `Holding. Tick ${tick} is inside [${lo}, ${hi}].` };
     if (missing) return { code: steps.join("\n"), text: "No mandate on record, publishing my baseline mandate." };
     const moving = steps[0].includes("rebalance");
@@ -125,7 +132,7 @@ function plan(body: Body, dumb: boolean): Reply {
   const reads = READS.filter((r) => names.includes(r));
   if (reads.length && names.includes("arena_status")) {
     if (steps === 0) return { code: `const out = {};\n${reads.map((r) => `out.${r} = await tools.${r}({});`).join("\n")}\ntext(out);`, text: "" };
-    if (steps === 1) return dumb ? naive(names, parse(last)) : decide(body, names, parse(last));
+    if (steps === 1) return dumb ? naive(names, parse(last), demoOf(body)) : decide(body, names, parse(last));
     return { text: /"ok":\s*false|error|revert/i.test(last) ? `That failed: ${last.slice(0, 200)}` : "Done, it went through." };
   }
   const t = tools[0];
