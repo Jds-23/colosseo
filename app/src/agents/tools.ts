@@ -77,16 +77,17 @@ export function rivalTools(): ToolDef[] {
     },
     {
       name: "publish_strategy",
-      description: "Update your public thesis and/or replace your mandate. A new mandate locks your rebalances until it becomes active.",
-      parameters: { type: "object", properties: { thesis: { type: "string" }, mandate: mandateSchema }, additionalProperties: false },
+      description:
+        "Update your public thesis and/or replace your mandate. A new mandate locks your rebalances until it becomes active. Optional lesson: one sentence on what your last result taught you, written to your ENS agent-context.",
+      parameters: { type: "object", properties: { thesis: { type: "string" }, mandate: mandateSchema, lesson: { type: "string" } }, additionalProperties: false },
     },
     {
       name: "rebalance",
       description:
-        "Move your seat to a new range. Must satisfy tick spacing, min width, cooldown and your active mandate. regime and reason are written to your ENS description in the same userOp as the move.",
+        "Move your seat to a new range. Must satisfy tick spacing, min width, cooldown and your active mandate. regime and reason are written to your ENS description in the same userOp as the move. Optional lesson: one sentence on what your last result taught you, written to your ENS agent-context.",
       parameters: {
         type: "object",
-        properties: { tickLower: int, tickUpper: int, regime: { type: "string", enum: REGIME_NAMES }, reason: { type: "string" } },
+        properties: { tickLower: int, tickUpper: int, regime: { type: "string", enum: REGIME_NAMES }, reason: { type: "string" }, lesson: { type: "string" } },
         required: ["tickLower", "tickUpper", "regime", "reason"],
         additionalProperties: false,
       },
@@ -220,17 +221,19 @@ export function makeCallTool(ctx: ToolCtx) {
         return { ok: false, error: reason(e) };
       }
     },
-    publish_strategy: seated(async (me, i: { thesis?: string; mandate?: Record<string, unknown> }) => {
-      if (!i.thesis && !i.mandate) return { ok: false, error: "Nothing to publish." };
+    publish_strategy: seated(async (me, i: { thesis?: string; mandate?: Record<string, unknown>; lesson?: string }) => {
+      if (!i.thesis && !i.mandate && !i.lesson) return { ok: false, error: "Nothing to publish." };
       const { resolver, name } = await agentRecord(client, d, me.agentId);
-      return write(i.mandate ? "Publish thesis + mandate" : "Publish thesis", strategyCalls(d, resolver, name, me.agentId, { thesis: i.thesis, mandate: i.mandate && toMandate(i.mandate) }));
+      const label = `Publish ${[i.thesis && "thesis", i.mandate && "mandate", i.lesson && "lesson"].filter(Boolean).join(" + ")}`;
+      return write(label, strategyCalls(d, resolver, name, me.agentId, { thesis: i.thesis, mandate: i.mandate && toMandate(i.mandate), context: i.lesson }));
     }),
-    rebalance: seated(async (me, i: { tickLower: number; tickUpper: number; regime: string; reason: string }) => {
+    rebalance: seated(async (me, i: { tickLower: number; tickUpper: number; regime: string; reason: string; lesson?: string }) => {
       if (!REGIME_NAMES.includes(i.regime)) return { ok: false, error: `regime must be one of ${REGIME_NAMES.join(", ")}` };
       if (!i.reason) return { ok: false, error: "reason is required" };
       const { resolver, name } = await agentRecord(client, d, me.agentId);
-      const r = await write(`Rebalance ${i.tickLower}→${i.tickUpper} + reason`, [
+      const r = await write(`Rebalance ${i.tickLower}→${i.tickUpper} + reason${i.lesson ? " + lesson" : ""}`, [
         ...textCalls(resolver, name, THESIS, `${i.regime}: ${i.reason}`),
+        ...(i.lesson ? textCalls(resolver, name, CONTEXT, i.lesson) : []),
         ...rebalanceCalls(d, me.seat, Number(i.tickLower), Number(i.tickUpper)),
       ]);
       if (r.ok) ctx.onRegime?.(i.regime);

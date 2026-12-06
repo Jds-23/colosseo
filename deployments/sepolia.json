@@ -55,6 +55,16 @@
       "label": "demo",
       "fee": 1000,
       "tickSpacing": 20
+    },
+    {
+      "label": "demo4",
+      "fee": 1150,
+      "tickSpacing": 20
+    },
+    {
+      "label": "claude3",
+      "fee": 300,
+      "tickSpacing": 20
     }
   ],
   "scorer": "0x4FEC7ee1D3Be357401C8E8E47153BF39e1291907",

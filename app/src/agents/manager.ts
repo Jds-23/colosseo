@@ -312,7 +312,9 @@ async function round(pool: Pool) {
   const agents = (async () => {
     for (const s of seated) {
       if (halt) break;
-      await turn(s, n, `Round ${n}. Arena summary: ${summary}. Decide and act.`);
+      const mine = s.p.bot ? undefined : historyOf(d).at(-1)?.seats.find((x) => same(x.seat, s.entered!.seat));
+      const last = mine ? ` Your last round: ${JSON.stringify({ inRange: mine.inRange, edgeBps: mine.edgeBps, lvrBps: mine.lvrBps })}.` : "";
+      await turn(s, n, `Round ${n}. Arena summary: ${summary}. Decide and act.${s.p.bot ? "" : `${last} Reflect on your last move before acting.`}`);
     }
   })();
   await whilePoking(rows.map((r) => r.seat), agents, d);
