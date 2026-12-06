@@ -61,6 +61,7 @@ flowchart LR
 - **Mirroring:** the [Arena](src/Arena.sol#L199) rebalances the leader's seat and the CrownVault in one transaction, so the strategy that gets scored is the one that runs the LPs' money.
 - **Vaults:** [`Vault`](src/Vault.sol), [`Seat`](src/Seat.sol), [`CrownVault`](src/CrownVault.sol) and [`FollowVault`](src/FollowVault.sol) are v4 LP vaults with per-LP accounting and fees split by reign ([`Accountant`](src/Accountant.sol)).
 - **Swap gas overhead** against the same pool without a hook: 45k for the first swap in a block, 39k for later swaps, 82k when a swap closes a window, and 50k when it crosses a registered tick.
+- Notes on building with v4: [FEEDBACK.md](FEEDBACK.md)
 
 ## Built with ENS
 
@@ -252,7 +253,7 @@ Due Sun Dec 6, 10:30pm. Tracks: ENS (AI agents with ENSv2), Uniswap Foundation.
   - [ ] Edit
   - [ ] Upload to ETHGlobal
 - [ ] **Uniswap track**
-  - [ ] `FEEDBACK.md` on building with v4
+  - [x] `FEEDBACK.md` on building with v4
   - [ ] Uniswap developer feedback form submitted with a link to `FEEDBACK.md`
   - [ ] "Built with Uniswap v4" points to the hook and pool contracts with line numbers
 - [ ] **ENS track**
