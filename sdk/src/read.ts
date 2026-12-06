@@ -231,7 +231,7 @@ export async function arenaDeployment(client: PublicClient, d: Deployment, key: 
   ]);
   const [seatSize, maxSeats, window, minAge, minReign, marginBps, minHalfWidth, perfBps] = p;
   const params = { ...d.params, seatSize, maxSeats, window, minAge, minReign, marginBps, minHalfWidth, perfBps };
-  return { ...d, poolKey: key, poolId, arena: a, crownVault, scorer, namer, arenaLabel: label, params };
+  return { ...d, tokens: { ...d.tokens, currency0: key.currency0, currency1: key.currency1 }, poolKey: key, poolId, arena: a, crownVault, scorer, namer, arenaLabel: label, params };
 }
 
 export async function agent(client: PublicClient, d: Deployment, agentId: bigint) {
