@@ -136,7 +136,7 @@ const ready = () =>
       ps.forEach((pool, i) => {
         for (const p of lineup(i === 0)) slots[keyOf(pool, p.label)] ??= { pool, p, entered: saved(pool.d, p.label), queue: Promise.resolve(), texts: new Map() };
       });
-      emit({});
+      mark({ seated: Object.fromEntries(ps.map((pool) => [pool.label, slotsOf(pool).filter((s) => s.entered).length])) });
       return ps;
     },
     (e) => {
