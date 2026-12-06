@@ -1,6 +1,5 @@
-import { txUrl } from "../lib/env";
 import { useTxs } from "../lib/txs";
-import { short } from "../lib/format";
+import { TxLink, UserOpLink } from "./ui";
 
 export function TxLog() {
   const { txs, clear } = useTxs();
@@ -19,7 +18,6 @@ export function TxLog() {
       ) : (
         <ul className="txs">
           {txs.map((t) => {
-            const url = t.hash ? txUrl(t.hash) : null;
             return (
               <li key={t.id} className={`tx tx--${t.status}`}>
                 <span className="tx__dot" />
@@ -27,9 +25,9 @@ export function TxLog() {
                   <span className="tx__label">{t.label}</span>
                   <span className="tx__meta">
                     {t.status === "pending" ? "Pending" : t.status === "ok" ? "Done" : "Failed"}
-                    {t.userOp && <code title={t.userOp}>userOp {short(t.userOp)}</code>}
+                    {t.userOp && <UserOpLink hash={t.userOp} prefix="userOp " />}
                     {t.userOp && t.hash && "→"}
-                    {t.hash && (url ? <a href={url} target="_blank" rel="noreferrer">{short(t.hash)}</a> : <code>{short(t.hash)}</code>)}
+                    {t.hash && <TxLink hash={t.hash} />}
                   </span>
                   {t.userOp && t.calls !== undefined && (
                     <span className="tx__detail">

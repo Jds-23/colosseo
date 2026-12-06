@@ -4,12 +4,12 @@ import { useEffect, useState } from "react";
 import { parseUnits, type Address, type Hex } from "viem";
 import { APPETITE_FIELDS, autopilot, clampAppetite, draftAppetite, saveLocalAppetite, useAutopilot, type Entry } from "../agents/autopilot";
 import { approvalCalls } from "../lib/approvals";
-import { chain, deployment as d, publicClient as client, txUrl } from "../lib/env";
+import { chain, deployment as d, publicClient as client } from "../lib/env";
 import { amount, short, tokens } from "../lib/format";
 import { useBalances } from "../lib/queries";
 import { useTxs } from "../lib/txs";
 import { BURNER, useWallet } from "../lib/wallet";
-import { ActionButton, Field, Step, useAction, type StepState } from "./ui";
+import { ActionButton, EnsName, Field, Step, TxLink, useAction, type StepState } from "./ui";
 import "../styles/chat.css";
 import "../styles/autopilot.css";
 
@@ -157,7 +157,9 @@ function Name({ user }: { user: Address }) {
         <p className="muted small">This deployment has no LP names. Your preferences stay in this browser.</p>
       ) : rec.data ? (
         <>
-          <code className="autopilot__name">{rec.data.ens}</code>
+          <code className="autopilot__name">
+            <EnsName name={rec.data.ens} />
+          </code>
           <p className="muted small">Your preferences live on this name as the colosseo.appetite record.</p>
         </>
       ) : (
@@ -393,7 +395,6 @@ function Log() {
 }
 
 function Line({ e }: { e: Entry }) {
-  const url = e.tx && txUrl(e.tx);
   return (
     <li className={`autopilot__entry is-${e.action}${e.error ? " is-bad" : ""}`}>
       <div className="autopilot__entry-head">
@@ -402,7 +403,7 @@ function Line({ e }: { e: Entry }) {
           {new Date(e.at).toLocaleTimeString()}
           {e.count > 1 ? ` · ×${e.count}` : ""}
         </span>
-        {e.tx && (url ? <a href={url} target="_blank" rel="noreferrer">{short(e.tx)}</a> : <code>{short(e.tx)}</code>)}
+        {e.tx && <TxLink hash={e.tx} />}
       </div>
       <p className="autopilot__text">{e.text ?? e.reasons.join("; ")}</p>
       {e.text && <code className="autopilot__reasons">{e.reasons.join("; ")}</code>}

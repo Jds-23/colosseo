@@ -8,12 +8,12 @@ import { instructions, lineup, type Persona } from "../agents/personas";
 import { claudeError, createAgent, type AgentEvent } from "../agents/runtime";
 import { makeCallTool, reason, rivalTools, type Entry, type Me, type ToolCtx } from "../agents/tools";
 import { cheats, createSmartAccountClient, storedKey, type SmartAccountClient } from "../lib/aa";
-import { ARENA_KEY, customArena, deployment, publicClient as client, txUrl } from "../lib/env";
+import { ARENA_KEY, customArena, deployment, publicClient as client } from "../lib/env";
 import { errText, price, scorePct, short } from "../lib/format";
 import { REGIMES, SEED, history, marketClient, marketRound, pokeSeats, regimeFor, whilePoking, type MarketOp } from "../lib/market";
 import { useBoard, useStatus } from "../lib/queries";
 import { executeUserOp } from "../lib/userOp";
-import { Field, Heading, Tag } from "./ui";
+import { EnsName, Field, Heading, Tag, TxLink, UserOpLink } from "./ui";
 
 const USER_KEY = "colosseo.anthropicKey";
 const ROUNDS = 8;
@@ -382,7 +382,9 @@ export function Rivals() {
 
       <section className="panel panel--wide">
         <div className="panel__head">
-          <h3>Arena · {arenaName(d)}</h3>
+          <h3>
+            Arena · <EnsName name={arenaName(d)} />
+          </h3>
           {customArena && (
             <button className="rp-btn rp-btn--outline rp-btn--sm" disabled={!!creating} onClick={defaultArena}>
               Default arena
@@ -522,17 +524,6 @@ function Results({ c, board, rivals, calls }: { c: { from: number; to: number; r
   );
 }
 
-function TxLink({ hash }: { hash: Hash }) {
-  const url = txUrl(hash);
-  return url ? (
-    <a href={url} target="_blank" rel="noreferrer">
-      {short(hash)}
-    </a>
-  ) : (
-    <code>{short(hash)}</code>
-  );
-}
-
 const mandateText = (m: Mandate) =>
   Object.entries(m)
     .filter(([, v]) => Number(v) !== 0)
@@ -562,7 +553,7 @@ function RivalCard({ p, address, s, f, row }: { p: Persona; address: Address; s:
           <code>{short(address)}</code>
         </dd>
         <dt>ENS</dt>
-        <dd>{e?.name ?? "–"}</dd>
+        <dd>{e?.name ? <EnsName name={e.name} /> : "–"}</dd>
         <dt>Seat</dt>
         <dd>{e ? <code>{short(e.seat)}</code> : "–"}</dd>
         {row && (
@@ -627,7 +618,7 @@ function OpRow({ op }: { op: Op }) {
     <>
       <dt>{op.label}</dt>
       <dd>
-        <span className="muted">1 userOp · {op.calls} calls</span> <code title={op.userOp}>{short(op.userOp)}</code> → <TxLink hash={op.tx} />
+        <span className="muted">1 userOp · {op.calls} calls</span> <UserOpLink hash={op.userOp} /> → <TxLink hash={op.tx} />
       </dd>
     </>
   );
