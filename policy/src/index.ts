@@ -1,6 +1,6 @@
 import { decodeAbiParameters, decodeFunctionData, hexToBigInt, parseAbi, sliceHex, type Hex } from "viem";
 
-const SEPOLIA = 11155111;
+const BASE_SEPOLIA = 84532;
 
 const kernel = parseAbi(["function execute(bytes32 mode, bytes executionCalldata)"]);
 
@@ -18,8 +18,9 @@ const allowed = new Set([
 	"0x07213e6c",
 	"0x2c3435cd",
 	"0xb1a997ac",
-	"0xc7279f88",
-	"0xeb4b73bb",
+	"0x3fb24782",
+	"0xc45930d9",
+	"0x6c67bdfa",
 	"0x7c1d6f97",
 	"0xf3fe12c9",
 	"0x4ef88bea",
@@ -42,7 +43,7 @@ function inner(callData: Hex): Inner[] {
 }
 
 function sponsor(body: { chainId?: number | string; userOp?: { callData?: Hex } }) {
-	if (Number(body.chainId) !== SEPOLIA || !body.userOp?.callData) return false;
+	if (Number(body.chainId) !== BASE_SEPOLIA || !body.userOp?.callData) return false;
 	const calls = inner(body.userOp.callData);
 	return calls.length > 0 && calls.every((c) => c.value === 0n && c.data.length >= 10 && allowed.has(c.data.slice(0, 10).toLowerCase()));
 }
