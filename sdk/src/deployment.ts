@@ -1,5 +1,6 @@
 import { defineChain, type Address, type Hex } from "viem";
-import sepoliaJson from "../../deployments/sepolia.json";
+import { baseSepolia } from "viem/chains";
+import baseSepoliaJson from "../../deployments/base-sepolia.json";
 
 export type PoolKey = {
   currency0: Address;
@@ -21,9 +22,7 @@ export type ArenaParams = {
   scoreWindow?: number;
 };
 
-export type Sepolia = {
-  chainId: number;
-  ens: { universalResolver: Address } & Record<string, Address>;
+export type Ref = {
   erc8004: { identity: Address; reputation: Address } & Record<string, Address>;
   uniswap: { poolManager: Address; stateView: Address } & Record<string, Address>;
 };
@@ -39,8 +38,8 @@ export type Deployment = {
   factory: Address;
   hook: Address;
   modifyLiquidityTest?: Address;
-  namer: Address;
-  lpNamer?: Address;
+  records: Address;
+  lpRecords?: Address;
   params: ArenaParams;
   poolId: Hex;
   poolKey: PoolKey;
@@ -48,17 +47,19 @@ export type Deployment = {
   scorer: Address;
   tokens: { currency0: Address; currency1: Address };
   pools?: { label: string; fee: number; tickSpacing: number }[];
-  sepolia: Sepolia;
+  ref: Ref;
 };
 
-export const sepolia = sepoliaJson as Sepolia;
+export const ref: Ref = { erc8004: baseSepoliaJson.erc8004, uniswap: baseSepoliaJson.uniswap } as Ref;
 
-export const FORK_CHAIN_ID = 99911155111;
+export { baseSepolia };
+
+export const FORK_CHAIN_ID = 9984532;
 export const FORK_RPC = "http://127.0.0.1:8545";
 
 const int = (v: unknown) => Number(v);
 
-export function loadDeployment(json: any, ext: Sepolia = sepolia): Deployment {
+export function loadDeployment(json: any, ext: Ref = ref): Deployment {
   const p = json.params ?? {};
   return {
     ...json,
@@ -76,14 +77,14 @@ export function loadDeployment(json: any, ext: Sepolia = sepolia): Deployment {
       perfBps: int(p.perfBps),
       scoreWindow: p.scoreWindow == null ? undefined : int(p.scoreWindow),
     },
-    sepolia: json.sepolia ?? ext,
+    ref: { erc8004: json.erc8004 ?? ext.erc8004, uniswap: json.uniswap ?? ext.uniswap },
   };
 }
 
-export function makeForkChain(rpc: string = FORK_RPC, id: number = FORK_CHAIN_ID) {
+export function makeForkChain(rpc: string = FORK_RPC, id: number = FORK_CHAIN_ID, name = "Colosseo Fork") {
   return defineChain({
     id,
-    name: "Colosseo Fork",
+    name,
     nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
     rpcUrls: { default: { http: [rpc] } },
     contracts: { multicall3: { address: "0xcA11bde05977b3631167028862bE2a173976CA11" } },
@@ -93,9 +94,7 @@ export function makeForkChain(rpc: string = FORK_RPC, id: number = FORK_CHAIN_ID
 
 export const forkChain = makeForkChain();
 
-export const chainOf = (d: Deployment) => makeForkChain(d.rpc ?? FORK_RPC, d.chainId);
-
-export const arenaName = (d: Deployment) => `${d.arenaLabel}.colosseo.eth`;
-export const agentName = (d: Deployment, label: string) => `${label}.${arenaName(d)}`;
-export const crownName = (d: Deployment) => agentName(d, "crown");
-export const lpName = (label: string) => `${label}.lp.colosseo.eth`;
+export const chainOf = (d: Deployment) =>
+  d.chainId === baseSepolia.id
+    ? makeForkChain(d.rpc ?? baseSepolia.rpcUrls.default.http[0], d.chainId, baseSepolia.name)
+    : makeForkChain(d.rpc ?? FORK_RPC, d.chainId);

@@ -2,14 +2,14 @@ import { encodeFunctionData, zeroAddress, type Address, type PublicClient } from
 import { accountantAbi, arenaAbi, mockErc20Abi, vaultAbi } from "./abis";
 import { followCreateCalls, migrateCalls, withdrawCalls, type Call } from "./calls";
 import type { Deployment } from "./deployment";
-import { REIGNS, SCORE, SCORED_AT, STATUS, type Appetite, type Mandate } from "./ens";
+import { REIGNS, SCORE, SCORED_AT, STATUS, type Appetite, type Mandate } from "./records";
 import { agent, followVaultOf, seats } from "./read";
 
 export type Candidate = {
   d: Deployment;
   kind: "crown" | "follow";
   agentId: bigint;
-  name: string | null;
+  label: string | null;
   vault: Address | null;
   status: string | null;
   scoreBps: number | null;
@@ -33,7 +33,7 @@ export type DecideInput = {
   movesToday: number;
 };
 
-const label = (c: Candidate) => `${c.kind === "crown" ? "crown" : c.name ?? `agent ${c.agentId}`}@${c.d.arenaLabel}`;
+const tag = (c: Candidate) => `${c.kind === "crown" ? "crown" : c.label ?? `agent ${c.agentId}`}@${c.d.arenaLabel}`;
 
 export function reject(c: Candidate, a: Appetite, block: bigint): string | null {
   if (c.status !== "seated" && c.status !== "crowned") return `status ${c.status ?? "unknown"}`;
@@ -52,21 +52,21 @@ export function decide({ holding, candidates, appetite, block, movesToday }: Dec
   const ok = candidates.filter((c) => reject(c, appetite, block) === null);
   const best = ok.sort((x, y) => y.scoreBps! - x.scoreBps! || Number(y.kind === "crown") - Number(x.kind === "crown"))[0] ?? null;
   if (!holding) return { action: "hold", reasons: ["no position"], best };
-  if (!best) return { action: "hold", reasons: ["no candidate fits appetite", ...candidates.map((c) => `${label(c)} rejected: ${reject(c, appetite, block)}`)], best };
+  if (!best) return { action: "hold", reasons: ["no candidate fits appetite", ...candidates.map((c) => `${tag(c)} rejected: ${reject(c, appetite, block)}`)], best };
   const current = candidates.find((c) => c.vault?.toLowerCase() === holding.vault.toLowerCase()) ?? null;
-  if (current && best.vault?.toLowerCase() === holding.vault.toLowerCase()) return { action: "hold", reasons: [`already in best: ${label(best)}`], best };
+  if (current && best.vault?.toLowerCase() === holding.vault.toLowerCase()) return { action: "hold", reasons: [`already in best: ${tag(best)}`], best };
   if (movesToday >= appetite.maxMovesPerDay) return { action: "hold", reasons: [`${movesToday} moves today, limit ${appetite.maxMovesPerDay}`], best };
   const why = current ? reject(current, appetite, block) : "current vault is not scored (crown vacant or unknown vault)";
   const costBps = holding.value === 0n ? 0 : Number((holding.exitFee * 10_000n) / holding.value);
   const reasons: string[] = [];
-  if (why) reasons.push(`current ${current ? label(current) : holding.vault} unfit: ${why}`);
+  if (why) reasons.push(`current ${current ? tag(current) : holding.vault} unfit: ${why}`);
   else {
     const edge = best.scoreBps! - current!.scoreBps!;
     const need = appetite.minMarginBps + costBps;
     if (edge <= need) return { action: "hold", reasons: [`edge ${edge}bps <= margin ${appetite.minMarginBps} + exit fee ${costBps}bps`], best };
-    reasons.push(`${label(best)} beats ${label(current!)} by ${edge}bps > ${need}bps`);
+    reasons.push(`${tag(best)} beats ${tag(current!)} by ${edge}bps > ${need}bps`);
   }
-  if (!best.vault) return { action: "prepare", reasons: [...reasons, `create follow vault for ${label(best)}`], target: best };
+  if (!best.vault) return { action: "prepare", reasons: [...reasons, `create follow vault for ${tag(best)}`], target: best };
   return { action: "move", reasons, target: { ...best, vault: best.vault }, from: holding };
 }
 
@@ -86,7 +86,7 @@ export async function candidates(client: PublicClient, arenas: Deployment[]): Pr
               d,
               kind: "follow",
               agentId: s.agentId!,
-              name: a.name,
+              label: a.label,
               vault,
               status: a.texts[STATUS] ?? null,
               scoreBps: num(a.texts[SCORE]),

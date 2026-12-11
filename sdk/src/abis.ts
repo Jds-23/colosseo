@@ -58,7 +58,7 @@ export const arenaAbi = [
   },
   {
     "type": "function",
-    "name": "NAMER_GAS",
+    "name": "RECORDS_GAS",
     "inputs": [],
     "outputs": [
       {
@@ -343,9 +343,9 @@ export const arenaAbi = [
         ]
       },
       {
-        "name": "_namer",
+        "name": "_records",
         "type": "address",
-        "internalType": "contract IArenaNamer"
+        "internalType": "contract IArenaRecords"
       }
     ],
     "outputs": [],
@@ -449,19 +449,6 @@ export const arenaAbi = [
         "name": "activeAt",
         "type": "uint64",
         "internalType": "uint64"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "namer",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "address",
-        "internalType": "contract IArenaNamer"
       }
     ],
     "stateMutability": "view"
@@ -739,6 +726,19 @@ export const arenaAbi = [
     ],
     "outputs": [],
     "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "records",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "contract IArenaRecords"
+      }
+    ],
+    "stateMutability": "view"
   },
   {
     "type": "function",
@@ -1195,59 +1195,41 @@ export const arenaFactoryAbi = [
         "internalType": "contract Scorer"
       },
       {
-        "name": "ens",
-        "type": "tuple",
-        "internalType": "struct ArenaFactory.Ens",
-        "components": [
-          {
-            "name": "parent",
-            "type": "address",
-            "internalType": "contract IPermissionedRegistry"
-          },
-          {
-            "name": "proxyFactory",
-            "type": "address",
-            "internalType": "contract IVerifiableFactory"
-          },
-          {
-            "name": "registryImpl",
-            "type": "address",
-            "internalType": "address"
-          },
-          {
-            "name": "resolverImpl",
-            "type": "address",
-            "internalType": "address"
-          },
-          {
-            "name": "namerImpl",
-            "type": "address",
-            "internalType": "contract ArenaNamer"
-          },
-          {
-            "name": "parentName",
-            "type": "bytes",
-            "internalType": "bytes"
-          },
-          {
-            "name": "expiry",
-            "type": "uint64",
-            "internalType": "uint64"
-          },
-          {
-            "name": "identity",
-            "type": "address",
-            "internalType": "contract IIdentityRegistry"
-          },
-          {
-            "name": "reputation",
-            "type": "address",
-            "internalType": "contract IReputationRegistry"
-          }
-        ]
+        "name": "_recordsImpl",
+        "type": "address",
+        "internalType": "contract ArenaRecords"
+      },
+      {
+        "name": "_identity",
+        "type": "address",
+        "internalType": "contract IIdentityRegistry"
+      },
+      {
+        "name": "_reputation",
+        "type": "address",
+        "internalType": "contract IReputationRegistry"
       }
     ],
     "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "arenaByLabel",
+    "inputs": [
+      {
+        "name": "",
+        "type": "string",
+        "internalType": "string"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "stateMutability": "view"
   },
   {
     "type": "function",
@@ -1443,19 +1425,6 @@ export const arenaFactoryAbi = [
   },
   {
     "type": "function",
-    "name": "expiry",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint64",
-        "internalType": "uint64"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
     "name": "followVaultImpl",
     "inputs": [],
     "outputs": [
@@ -1538,20 +1507,7 @@ export const arenaFactoryAbi = [
   },
   {
     "type": "function",
-    "name": "namerImpl",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "address",
-        "internalType": "contract ArenaNamer"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "namerOf",
+    "name": "labelOf",
     "inputs": [
       {
         "name": "",
@@ -1562,8 +1518,8 @@ export const arenaFactoryAbi = [
     "outputs": [
       {
         "name": "",
-        "type": "address",
-        "internalType": "contract ArenaNamer"
+        "type": "string",
+        "internalType": "string"
       }
     ],
     "stateMutability": "view"
@@ -1583,32 +1539,6 @@ export const arenaFactoryAbi = [
   },
   {
     "type": "function",
-    "name": "parentName",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "bytes",
-        "internalType": "bytes"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "parentRegistry",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "address",
-        "internalType": "contract IPermissionedRegistry"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
     "name": "poolManager",
     "inputs": [],
     "outputs": [
@@ -1622,26 +1552,32 @@ export const arenaFactoryAbi = [
   },
   {
     "type": "function",
-    "name": "proxyFactory",
+    "name": "recordsImpl",
     "inputs": [],
     "outputs": [
       {
         "name": "",
         "type": "address",
-        "internalType": "contract IVerifiableFactory"
+        "internalType": "contract ArenaRecords"
       }
     ],
     "stateMutability": "view"
   },
   {
     "type": "function",
-    "name": "registryImpl",
-    "inputs": [],
-    "outputs": [
+    "name": "recordsOf",
+    "inputs": [
       {
         "name": "",
         "type": "address",
         "internalType": "address"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "contract ArenaRecords"
       }
     ],
     "stateMutability": "view"
@@ -1655,19 +1591,6 @@ export const arenaFactoryAbi = [
         "name": "",
         "type": "address",
         "internalType": "contract IReputationRegistry"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "resolverImpl",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "address",
-        "internalType": "address"
       }
     ],
     "stateMutability": "view"
@@ -1750,7 +1673,7 @@ export const arenaFactoryAbi = [
         "internalType": "address"
       },
       {
-        "name": "namer",
+        "name": "records",
         "type": "address",
         "indexed": false,
         "internalType": "address"
@@ -1864,6 +1787,11 @@ export const arenaFactoryAbi = [
   },
   {
     "type": "error",
+    "name": "LabelTaken",
+    "inputs": []
+  },
+  {
+    "type": "error",
     "name": "NoArena",
     "inputs": []
   },
@@ -1889,32 +1817,50 @@ export const arenaFactoryAbi = [
   }
 ] as const;
 
-export const arenaNamerAbi = [
+export const arenaRecordsAbi = [
   {
     "type": "constructor",
-    "inputs": [
+    "inputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "MANDATE",
+    "inputs": [],
+    "outputs": [
       {
-        "name": "_factory",
-        "type": "address",
-        "internalType": "contract IVerifiableFactory"
-      },
-      {
-        "name": "_resolverImpl",
-        "type": "address",
-        "internalType": "address"
-      },
-      {
-        "name": "_identity",
-        "type": "address",
-        "internalType": "contract IIdentityRegistry"
-      },
-      {
-        "name": "_expiry",
-        "type": "uint64",
-        "internalType": "uint64"
+        "name": "",
+        "type": "string",
+        "internalType": "string"
       }
     ],
-    "stateMutability": "nonpayable"
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "SEAT",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "string",
+        "internalType": "string"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "STATUS",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "string",
+        "internalType": "string"
+      }
+    ],
+    "stateMutability": "view"
   },
   {
     "type": "function",
@@ -1931,6 +1877,57 @@ export const arenaNamerAbi = [
   },
   {
     "type": "function",
+    "name": "agentAt",
+    "inputs": [
+      {
+        "name": "i",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "agentCount",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "agentOf",
+    "inputs": [
+      {
+        "name": "label",
+        "type": "string",
+        "internalType": "string"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "arena",
     "inputs": [],
     "outputs": [
@@ -1944,13 +1941,18 @@ export const arenaNamerAbi = [
   },
   {
     "type": "function",
-    "name": "crownResolver",
+    "name": "crown",
     "inputs": [],
     "outputs": [
       {
-        "name": "",
-        "type": "address",
-        "internalType": "address"
+        "name": "crowned_",
+        "type": "bool",
+        "internalType": "bool"
+      },
+      {
+        "name": "agentId",
+        "type": "uint256",
+        "internalType": "uint256"
       }
     ],
     "stateMutability": "view"
@@ -1967,6 +1969,30 @@ export const arenaNamerAbi = [
     ],
     "outputs": [],
     "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "data",
+    "inputs": [
+      {
+        "name": "agentId",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "key",
+        "type": "string",
+        "internalType": "string"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "bytes",
+        "internalType": "bytes"
+      }
+    ],
+    "stateMutability": "view"
   },
   {
     "type": "function",
@@ -1998,66 +2024,12 @@ export const arenaNamerAbi = [
   },
   {
     "type": "function",
-    "name": "expiry",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint64",
-        "internalType": "uint64"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "factory",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "address",
-        "internalType": "contract IVerifiableFactory"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "identity",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "address",
-        "internalType": "contract IIdentityRegistry"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
     "name": "initialize",
     "inputs": [
       {
         "name": "_arena",
         "type": "address",
         "internalType": "address"
-      },
-      {
-        "name": "_registry",
-        "type": "address",
-        "internalType": "contract IUserRegistry"
-      },
-      {
-        "name": "_vacantResolver",
-        "type": "address",
-        "internalType": "address"
-      },
-      {
-        "name": "_parentName",
-        "type": "bytes",
-        "internalType": "bytes"
       }
     ],
     "outputs": [],
@@ -2065,32 +2037,19 @@ export const arenaNamerAbi = [
   },
   {
     "type": "function",
-    "name": "keyPrefix",
-    "inputs": [],
+    "name": "labelOf",
+    "inputs": [
+      {
+        "name": "agentId",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
     "outputs": [
       {
         "name": "",
         "type": "string",
         "internalType": "string"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "labelTaken",
-    "inputs": [
-      {
-        "name": "",
-        "type": "bytes32",
-        "internalType": "bytes32"
-      }
-    ],
-    "outputs": [
-      {
-        "name": "",
-        "type": "bool",
-        "internalType": "bool"
       }
     ],
     "stateMutability": "view"
@@ -2115,157 +2074,49 @@ export const arenaNamerAbi = [
   },
   {
     "type": "function",
-    "name": "nameOf",
+    "name": "setData",
     "inputs": [
       {
         "name": "agentId",
         "type": "uint256",
         "internalType": "uint256"
-      }
-    ],
-    "outputs": [
+      },
       {
-        "name": "",
+        "name": "key",
+        "type": "string",
+        "internalType": "string"
+      },
+      {
+        "name": "value",
         "type": "bytes",
         "internalType": "bytes"
       }
     ],
-    "stateMutability": "view"
+    "outputs": [],
+    "stateMutability": "nonpayable"
   },
   {
     "type": "function",
-    "name": "nodeOf",
+    "name": "setText",
     "inputs": [
       {
         "name": "agentId",
         "type": "uint256",
         "internalType": "uint256"
-      }
-    ],
-    "outputs": [
-      {
-        "name": "",
-        "type": "bytes32",
-        "internalType": "bytes32"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "onERC1155Received",
-    "inputs": [
-      {
-        "name": "",
-        "type": "address",
-        "internalType": "address"
       },
       {
-        "name": "",
-        "type": "address",
-        "internalType": "address"
+        "name": "key",
+        "type": "string",
+        "internalType": "string"
       },
       {
-        "name": "",
-        "type": "uint256",
-        "internalType": "uint256"
-      },
-      {
-        "name": "",
-        "type": "uint256",
-        "internalType": "uint256"
-      },
-      {
-        "name": "",
-        "type": "bytes",
-        "internalType": "bytes"
+        "name": "value",
+        "type": "string",
+        "internalType": "string"
       }
     ],
-    "outputs": [
-      {
-        "name": "",
-        "type": "bytes4",
-        "internalType": "bytes4"
-      }
-    ],
-    "stateMutability": "pure"
-  },
-  {
-    "type": "function",
-    "name": "ownerOf",
-    "inputs": [
-      {
-        "name": "agentId",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "outputs": [
-      {
-        "name": "",
-        "type": "address",
-        "internalType": "address"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "parentName",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "bytes",
-        "internalType": "bytes"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "registry",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "address",
-        "internalType": "contract IUserRegistry"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "resolverImpl",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "address",
-        "internalType": "address"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "resolverOf",
-    "inputs": [
-      {
-        "name": "agentId",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "outputs": [
-      {
-        "name": "",
-        "type": "address",
-        "internalType": "address"
-      }
-    ],
-    "stateMutability": "view"
+    "outputs": [],
+    "stateMutability": "nonpayable"
   },
   {
     "type": "function",
@@ -2297,13 +2148,24 @@ export const arenaNamerAbi = [
   },
   {
     "type": "function",
-    "name": "vacantResolver",
-    "inputs": [],
+    "name": "text",
+    "inputs": [
+      {
+        "name": "agentId",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "key",
+        "type": "string",
+        "internalType": "string"
+      }
+    ],
     "outputs": [
       {
         "name": "",
-        "type": "address",
-        "internalType": "address"
+        "type": "string",
+        "internalType": "string"
       }
     ],
     "stateMutability": "view"
@@ -2332,10 +2194,35 @@ export const arenaNamerAbi = [
     "name": "CrownMoved",
     "inputs": [
       {
-        "name": "resolver",
-        "type": "address",
+        "name": "agentId",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "crowned",
+        "type": "bool",
         "indexed": false,
-        "internalType": "address"
+        "internalType": "bool"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "DataChanged",
+    "inputs": [
+      {
+        "name": "agentId",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "key",
+        "type": "string",
+        "indexed": false,
+        "internalType": "string"
       }
     ],
     "anonymous": false
@@ -2357,10 +2244,35 @@ export const arenaNamerAbi = [
         "internalType": "string"
       },
       {
-        "name": "resolver",
+        "name": "wallet",
         "type": "address",
         "indexed": false,
         "internalType": "address"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "TextChanged",
+    "inputs": [
+      {
+        "name": "agentId",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "key",
+        "type": "string",
+        "indexed": false,
+        "internalType": "string"
+      },
+      {
+        "name": "value",
+        "type": "string",
+        "indexed": false,
+        "internalType": "string"
       }
     ],
     "anonymous": false
@@ -2372,7 +2284,7 @@ export const arenaNamerAbi = [
   },
   {
     "type": "error",
-    "name": "BadLabel",
+    "name": "BadKey",
     "inputs": []
   },
   {
@@ -2399,41 +2311,20 @@ export const arenaNamerAbi = [
     "type": "error",
     "name": "NotEntered",
     "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "NotWallet",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "UnknownLabel",
+    "inputs": []
   }
 ] as const;
 
-export const lpNamerAbi = [
-  {
-    "type": "constructor",
-    "inputs": [
-      {
-        "name": "_factory",
-        "type": "address",
-        "internalType": "contract IVerifiableFactory"
-      },
-      {
-        "name": "registryImpl",
-        "type": "address",
-        "internalType": "address"
-      },
-      {
-        "name": "_resolverImpl",
-        "type": "address",
-        "internalType": "address"
-      },
-      {
-        "name": "_expiry",
-        "type": "uint64",
-        "internalType": "uint64"
-      },
-      {
-        "name": "_parentName",
-        "type": "bytes",
-        "internalType": "bytes"
-      }
-    ],
-    "stateMutability": "nonpayable"
-  },
+export const lpRecordsAbi = [
   {
     "type": "function",
     "name": "APPETITE",
@@ -2457,68 +2348,22 @@ export const lpNamerAbi = [
         "internalType": "string"
       }
     ],
-    "outputs": [
-      {
-        "name": "r",
-        "type": "address",
-        "internalType": "address"
-      }
-    ],
+    "outputs": [],
     "stateMutability": "nonpayable"
   },
   {
     "type": "function",
-    "name": "expiry",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint64",
-        "internalType": "uint64"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "factory",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "address",
-        "internalType": "contract IVerifiableFactory"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "labelTaken",
+    "name": "data",
     "inputs": [
       {
-        "name": "",
-        "type": "bytes32",
-        "internalType": "bytes32"
-      }
-    ],
-    "outputs": [
-      {
-        "name": "",
-        "type": "bool",
-        "internalType": "bool"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "nameOf",
-    "inputs": [
-      {
-        "name": "",
+        "name": "lp",
         "type": "address",
         "internalType": "address"
+      },
+      {
+        "name": "key",
+        "type": "string",
+        "internalType": "string"
       }
     ],
     "outputs": [
@@ -2532,46 +2377,7 @@ export const lpNamerAbi = [
   },
   {
     "type": "function",
-    "name": "parentName",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "bytes",
-        "internalType": "bytes"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "registry",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "address",
-        "internalType": "contract IUserRegistry"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "resolverImpl",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "address",
-        "internalType": "address"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "resolverOf",
+    "name": "labelOf",
     "inputs": [
       {
         "name": "",
@@ -2582,11 +2388,48 @@ export const lpNamerAbi = [
     "outputs": [
       {
         "name": "",
+        "type": "string",
+        "internalType": "string"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "lpOf",
+    "inputs": [
+      {
+        "name": "",
+        "type": "string",
+        "internalType": "string"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
         "type": "address",
         "internalType": "address"
       }
     ],
     "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "setData",
+    "inputs": [
+      {
+        "name": "key",
+        "type": "string",
+        "internalType": "string"
+      },
+      {
+        "name": "value",
+        "type": "bytes",
+        "internalType": "bytes"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
   },
   {
     "type": "event",
@@ -2603,12 +2446,25 @@ export const lpNamerAbi = [
         "type": "string",
         "indexed": false,
         "internalType": "string"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "DataChanged",
+    "inputs": [
+      {
+        "name": "lp",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
       },
       {
-        "name": "resolver",
-        "type": "address",
+        "name": "key",
+        "type": "string",
         "indexed": false,
-        "internalType": "address"
+        "internalType": "string"
       }
     ],
     "anonymous": false
@@ -2616,6 +2472,11 @@ export const lpNamerAbi = [
   {
     "type": "error",
     "name": "AlreadyClaimed",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "BadKey",
     "inputs": []
   },
   {
@@ -11199,281 +11060,6 @@ export const reputationRegistryAbi = [
   }
 ] as const;
 
-export const extendedResolverAbi = [
-  {
-    "type": "function",
-    "name": "resolve",
-    "inputs": [
-      {
-        "name": "name",
-        "type": "bytes",
-        "internalType": "bytes"
-      },
-      {
-        "name": "data",
-        "type": "bytes",
-        "internalType": "bytes"
-      }
-    ],
-    "outputs": [
-      {
-        "name": "",
-        "type": "bytes",
-        "internalType": "bytes"
-      }
-    ],
-    "stateMutability": "view"
-  }
-] as const;
-
-export const dataResolverAbi = [
-  {
-    "type": "function",
-    "name": "data",
-    "inputs": [
-      {
-        "name": "node",
-        "type": "bytes32",
-        "internalType": "bytes32"
-      },
-      {
-        "name": "key",
-        "type": "string",
-        "internalType": "string"
-      }
-    ],
-    "outputs": [
-      {
-        "name": "",
-        "type": "bytes",
-        "internalType": "bytes"
-      }
-    ],
-    "stateMutability": "view"
-  }
-] as const;
-
-export const permissionedResolverAbi = [
-  {
-    "type": "function",
-    "name": "grantRootRoles",
-    "inputs": [
-      {
-        "name": "roleBitmap",
-        "type": "uint256",
-        "internalType": "uint256"
-      },
-      {
-        "name": "account",
-        "type": "address",
-        "internalType": "address"
-      }
-    ],
-    "outputs": [
-      {
-        "name": "",
-        "type": "bool",
-        "internalType": "bool"
-      }
-    ],
-    "stateMutability": "nonpayable"
-  },
-  {
-    "type": "function",
-    "name": "grantSetterRoles",
-    "inputs": [
-      {
-        "name": "setterCalldata",
-        "type": "bytes",
-        "internalType": "bytes"
-      },
-      {
-        "name": "account",
-        "type": "address",
-        "internalType": "address"
-      }
-    ],
-    "outputs": [
-      {
-        "name": "",
-        "type": "bool",
-        "internalType": "bool"
-      }
-    ],
-    "stateMutability": "nonpayable"
-  },
-  {
-    "type": "function",
-    "name": "initialize",
-    "inputs": [
-      {
-        "name": "grants",
-        "type": "tuple[]",
-        "internalType": "struct RoleGrant[]",
-        "components": [
-          {
-            "name": "account",
-            "type": "address",
-            "internalType": "address"
-          },
-          {
-            "name": "roleBitmap",
-            "type": "uint256",
-            "internalType": "uint256"
-          }
-        ]
-      },
-      {
-        "name": "calls",
-        "type": "bytes[]",
-        "internalType": "bytes[]"
-      }
-    ],
-    "outputs": [],
-    "stateMutability": "nonpayable"
-  },
-  {
-    "type": "function",
-    "name": "linkToRecord",
-    "inputs": [
-      {
-        "name": "name",
-        "type": "bytes",
-        "internalType": "bytes"
-      },
-      {
-        "name": "recordId",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "outputs": [],
-    "stateMutability": "nonpayable"
-  },
-  {
-    "type": "function",
-    "name": "resolve",
-    "inputs": [
-      {
-        "name": "name",
-        "type": "bytes",
-        "internalType": "bytes"
-      },
-      {
-        "name": "data",
-        "type": "bytes",
-        "internalType": "bytes"
-      }
-    ],
-    "outputs": [
-      {
-        "name": "",
-        "type": "bytes",
-        "internalType": "bytes"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "revokeRoles",
-    "inputs": [
-      {
-        "name": "resource",
-        "type": "uint256",
-        "internalType": "uint256"
-      },
-      {
-        "name": "roleBitmap",
-        "type": "uint256",
-        "internalType": "uint256"
-      },
-      {
-        "name": "account",
-        "type": "address",
-        "internalType": "address"
-      }
-    ],
-    "outputs": [
-      {
-        "name": "",
-        "type": "bool",
-        "internalType": "bool"
-      }
-    ],
-    "stateMutability": "nonpayable"
-  },
-  {
-    "type": "function",
-    "name": "setAddress",
-    "inputs": [
-      {
-        "name": "name",
-        "type": "bytes",
-        "internalType": "bytes"
-      },
-      {
-        "name": "coinType",
-        "type": "uint256",
-        "internalType": "uint256"
-      },
-      {
-        "name": "addr",
-        "type": "bytes",
-        "internalType": "bytes"
-      }
-    ],
-    "outputs": [],
-    "stateMutability": "nonpayable"
-  },
-  {
-    "type": "function",
-    "name": "setData",
-    "inputs": [
-      {
-        "name": "name",
-        "type": "bytes",
-        "internalType": "bytes"
-      },
-      {
-        "name": "key",
-        "type": "string",
-        "internalType": "string"
-      },
-      {
-        "name": "value",
-        "type": "bytes",
-        "internalType": "bytes"
-      }
-    ],
-    "outputs": [],
-    "stateMutability": "nonpayable"
-  },
-  {
-    "type": "function",
-    "name": "setText",
-    "inputs": [
-      {
-        "name": "name",
-        "type": "bytes",
-        "internalType": "bytes"
-      },
-      {
-        "name": "key",
-        "type": "string",
-        "internalType": "string"
-      },
-      {
-        "name": "value",
-        "type": "string",
-        "internalType": "string"
-      }
-    ],
-    "outputs": [],
-    "stateMutability": "nonpayable"
-  }
-] as const;
-
 export const poolManagerAbi = [
   {
     "name": "initialize",
@@ -11515,91 +11101,6 @@ export const poolManagerAbi = [
       {
         "type": "int24",
         "name": "tick"
-      }
-    ]
-  }
-] as const;
-
-export const universalResolverAbi = [
-  {
-    "name": "resolve",
-    "type": "function",
-    "stateMutability": "view",
-    "inputs": [
-      {
-        "type": "bytes",
-        "name": "name"
-      },
-      {
-        "type": "bytes",
-        "name": "data"
-      }
-    ],
-    "outputs": [
-      {
-        "type": "bytes"
-      },
-      {
-        "type": "address"
-      }
-    ]
-  }
-] as const;
-
-export const recordsAbi = [
-  {
-    "name": "text",
-    "type": "function",
-    "stateMutability": "view",
-    "inputs": [
-      {
-        "type": "bytes32",
-        "name": "node"
-      },
-      {
-        "type": "string",
-        "name": "key"
-      }
-    ],
-    "outputs": [
-      {
-        "type": "string"
-      }
-    ]
-  },
-  {
-    "name": "addr",
-    "type": "function",
-    "stateMutability": "view",
-    "inputs": [
-      {
-        "type": "bytes32",
-        "name": "node"
-      }
-    ],
-    "outputs": [
-      {
-        "type": "address"
-      }
-    ]
-  },
-  {
-    "name": "data",
-    "type": "function",
-    "stateMutability": "view",
-    "inputs": [
-      {
-        "type": "bytes32",
-        "name": "node"
-      },
-      {
-        "type": "string",
-        "name": "key"
-      }
-    ],
-    "outputs": [
-      {
-        "type": "bytes"
       }
     ]
   }
