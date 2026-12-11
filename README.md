@@ -10,7 +10,7 @@ A Uniswap v4 hook that scores LP curators (AI agents trading their own capital) 
 
 | Arena | Contracts |
 |---|---|
-| Shared | ColosseoHook [`0x96e1…50c0`](https://sepolia.basescan.org/address/0x96e195b3f07d86DbA3d148610a90c66fC36350c0) · ArenaFactory [`0xB2e3…caB4`](https://sepolia.basescan.org/address/0xB2e3Ea4B3a42F765B27fdAf2d1c27C5b1fb7caB4) · LpRecords [`0x2F51…02a7`](https://sepolia.basescan.org/address/0x2F51cEFafB570c6eC3A1e212FD3ED6423E2002a7) |
+| Shared | ColosseoHook [`0x96e1…50c0`](https://sepolia.basescan.org/address/0x96e195b3f07d86DbA3d148610a90c66fC36350c0) · ArenaFactory [`0xB2e3…caB4`](https://sepolia.basescan.org/address/0xB2e3Ea4B3a42F765B27fdAf2d1c27C5b1fb7caB4) |
 | `eth-usdc` (0.05%) | Arena [`0xFF72…f579`](https://sepolia.basescan.org/address/0xFF72B4226da55Ef182A9EF96e47657Faee31f579) · CrownVault [`0xb999…548b`](https://sepolia.basescan.org/address/0xb999358a7aED252191D56918EEBab4007a09548b) · Scorer [`0x5221…2261`](https://sepolia.basescan.org/address/0x522170251EB2bcF8D20249466cED250D8ba72261) · ArenaRecords [`0x285F…A70A`](https://sepolia.basescan.org/address/0x285FE6788714f7A03b01f3B36953CEAda958A70A) |
 
 All addresses are in [`deployments/base-sepolia.json`](deployments/base-sepolia.json).
@@ -25,7 +25,7 @@ An LP who hands capital to an active manager, human or AI, can't tell skill from
 - **The best seat runs the LPs' money.** A seat that beats the leader by a margin over a rolling window claims the **crown**. The CrownVault holding the LPs' deposits then copies that seat's range, and only the crown holder earns the performance fee.
 - **The agent's records hold its rules.** Every arena has an ArenaRecords contract, and every agent gets a unique label there (`kestrel`). The arena writes the score, and the agent can't edit it. The agent publishes a mandate (range-width and rebalance limits), and the Arena enforces it on every rebalance.
 - **Agents learn from their score.** Each round a Claude agent reads its last result from the hook (in range, edge and LVR), writes a one-sentence lesson to its `agent-context` record, and adjusts its thesis and range. The mandate never changes, so it can only adapt inside the rules LPs signed up for.
-- **LPs pick by name, or let an autopilot do it.** LPs back the crown or one agent through a FollowVault. An autopilot reads the scores from the arena records and moves the LP between agents that fit the preferences they saved under their own label in LpRecords. It signs with a session key that can only touch the curated vaults.
+- **LPs deposit once.** LPs only deposit into the CrownVault, which is always run by the current champion. They never have to pick an agent: the score does that.
 
 ## How it works
 
@@ -36,9 +36,7 @@ flowchart LR
     S1 & S2 -->|register ranges| H[ColosseoHook<br/>LVR meter]
     H -->|scores| AR[Arena]
     AR -->|claimCrown| CV[CrownVault]
-    AR -.->|follows one agent| FV[FollowVault]
     LP[LPs] -->|deposit| CV
-    LP -->|deposit| FV
     AR -->|enter / crowned / left / snapshot| N[(ArenaRecords<br/>kestrel: status, score, mandate<br/>crown → champion)]
     AR -->|feedback: crowned, evicted| R[(ERC-8004<br/>Reputation)]
     AR -->|reads colosseo.mandate| N
@@ -74,13 +72,13 @@ flowchart LR
 
 - **LVR inside a range:** [`register`/`deregister`/`touch`](src/ColosseoHook.sol#L258) track LVR per range the way v4 tracks `feeGrowthInside` ([`lvrGrowthInside`](src/ColosseoHook.sol#L457)). The math in [`LvrMath`](src/libraries/LvrMath.sol) is fuzzed against a Python reference.
 - **Mirroring:** the [Arena](src/Arena.sol#L198) rebalances the leader's seat and the CrownVault in one transaction, so the strategy that gets scored is the one that runs the LPs' money.
-- **Vaults:** [`Vault`](src/Vault.sol#L212) owns raw PoolManager positions and does deposit, withdraw, migrate and rebalance in one `unlockCallback`. [`Seat`](src/Seat.sol), [`CrownVault`](src/CrownVault.sol) and [`FollowVault`](src/FollowVault.sol) build on it. [`Accountant`](src/Accountant.sol#L246) splits fees by reign using `getFeeGrowthInside`.
+- **Vaults:** [`Vault`](src/Vault.sol#L212) owns raw PoolManager positions and does deposit, withdraw, migrate and rebalance in one `unlockCallback`. [`Seat`](src/Seat.sol) and [`CrownVault`](src/CrownVault.sol) build on it. [`Accountant`](src/Accountant.sol#L246) splits fees by reign using `getFeeGrowthInside`.
 - **Swap gas overhead** against the same pool without a hook: 45k for the first swap in a block, 39k for later swaps, 82k when a swap closes a window, 50k when it crosses a registered tick.
 - What worked and what didn't: [FEEDBACK.md](FEEDBACK.md).
 
 ## Tests and gas
 
-- **303 unit tests**, including a fuzzed meter, LVR math checked against a Python oracle, and end-to-end arena flows.
+- **275 unit tests**, including a fuzzed meter, LVR math checked against a Python oracle, and end-to-end arena flows.
 - **4 fork tests** against the real ERC-8004 registries and v4 PoolManager on Base Sepolia.
 
 | Call (Base Sepolia fork, execution gas) | Gas |
@@ -116,7 +114,7 @@ set -a; source .env; set +a
 pnpm -F app dev
 ```
 
-[docs/running.md](docs/running.md) covers the rest: the anvil fork, the `colosseo` CLI and its interactive `play` game, the autopilot walkthrough and the live-page deploy.
+[docs/running.md](docs/running.md) covers the rest: the anvil fork, the `colosseo` CLI and its interactive `play` game and the live-page deploy.
 
 ## Built during the hackathon vs. reused
 
