@@ -86,7 +86,7 @@ const histories: Record<string, MarketRound[]> = {};
 export const historyOf = (d: Deployment) => (histories[d.poolId] ??= []);
 export const history: MarketRound[] = deployment ? historyOf(deployment) : [];
 
-const tick = async (d: Deployment) => (await publicClient.readContract({ address: d.sepolia.uniswap.stateView, abi: stateViewAbi, functionName: "getSlot0", args: [d.poolId] }))[1];
+const tick = async (d: Deployment) => (await publicClient.readContract({ address: d.ref.uniswap.stateView, abi: stateViewAbi, functionName: "getSlot0", args: [d.poolId] }))[1];
 
 async function snap(d: Deployment, seats: Address[]) {
   return Promise.all(

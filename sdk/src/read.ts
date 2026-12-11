@@ -1,12 +1,10 @@
-import { zeroAddress, type Address, type BlockNumber, type BlockTag, type PublicClient } from "viem";
+import { zeroAddress, type Address, type PublicClient } from "viem";
 import {
   arenaAbi,
   arenaFactoryAbi,
-  arenaNamerAbi,
+  arenaRecordsAbi,
   colosseoHookAbi,
-  followVaultAbi,
   identityRegistryAbi,
-  lpNamerAbi,
   reputationRegistryAbi,
   scorerAbi,
   seatAbi,
@@ -14,11 +12,11 @@ import {
   vaultAbi,
 } from "./abis";
 import { poolIdOf } from "./calls";
-import { crownName, arenaName, type Deployment, type PoolKey } from "./deployment";
-import { AGENT_KEYS, CONTEXT, REIGNS, STATUS, dnsDecode, ensAddr, ensMandate, ensText } from "./ens";
+import type { Deployment, PoolKey } from "./deployment";
+import { AGENT_KEYS, CONTEXT, REIGNS, STATUS, agentMandate, agentText, crownedAgent } from "./records";
 
 const arena = (d: Deployment) => ({ address: d.arena, abi: arenaAbi }) as const;
-const namer = (d: Deployment) => ({ address: d.namer, abi: arenaNamerAbi }) as const;
+const records = (d: Deployment) => ({ address: d.records, abi: arenaRecordsAbi }) as const;
 const scorer = (d: Deployment) => ({ address: d.scorer, abi: scorerAbi }) as const;
 
 export async function clock(client: PublicClient) {
@@ -27,23 +25,16 @@ export async function clock(client: PublicClient) {
 }
 
 export async function crown(client: PublicClient, d: Deployment) {
-  const name = crownName(d);
-  const [vacant, a, status, agentContext, reigns] = await Promise.all([
-    client.readContract({ ...namer(d), functionName: "vacantResolver" }),
-    ensAddr(client, d, name),
-    ensText(client, d, name, STATUS),
-    ensText(client, d, name, CONTEXT),
-    ensText(client, d, name, REIGNS),
+  const agentId = await crownedAgent(client, d);
+  if (agentId === null) return { vacant: true, agentId, label: null, wallet: null, status: null, agentContext: null, reigns: null };
+  const [label, wallet, status, agentContext, reigns] = await Promise.all([
+    client.readContract({ ...records(d), functionName: "labelOf", args: [agentId] }),
+    client.readContract({ ...records(d), functionName: "walletOf", args: [agentId] }),
+    agentText(client, d, agentId, STATUS),
+    agentText(client, d, agentId, CONTEXT),
+    agentText(client, d, agentId, REIGNS),
   ]);
-  return {
-    name,
-    resolver: a?.resolver ?? null,
-    vacant: a ? a.resolver === vacant : null,
-    addr: a?.addr ?? null,
-    status,
-    agentContext,
-    reigns,
-  };
+  return { vacant: false, agentId, label, wallet, status, agentContext, reigns };
 }
 
 export async function arenaStatus(client: PublicClient, d: Deployment) {
@@ -56,7 +47,7 @@ export async function arenaStatus(client: PublicClient, d: Deployment) {
         { ...arena(d), functionName: "leader" },
         { ...arena(d), functionName: "leaderSeat" },
         { ...arena(d), functionName: "reignStart" },
-        { address: d.sepolia.uniswap.stateView, abi: stateViewAbi, functionName: "getSlot0", args: [d.poolId] },
+        { address: d.ref.uniswap.stateView, abi: stateViewAbi, functionName: "getSlot0", args: [d.poolId] },
         { address: d.hook, abi: colosseoHookAbi, functionName: "meter", args: [d.poolId] },
         { address: d.crownVault, abi: vaultAbi, functionName: "curator" },
         { address: d.crownVault, abi: vaultAbi, functionName: "tickLower" },
@@ -67,7 +58,7 @@ export async function arenaStatus(client: PublicClient, d: Deployment) {
   const [seatSize, maxSeats, window, minAge, minReign, marginBps, minHalfWidth, perfBps] = p;
   return {
     arena: d.arena,
-    name: arenaName(d),
+    label: d.arenaLabel,
     clock: await clock(client),
     seatCount,
     seatSize,
@@ -170,7 +161,7 @@ export async function driftBps(client: PublicClient, d: Deployment, vault: Addre
     allowFailure: false,
     contracts: [
       { address: d.hook, abi: colosseoHookAbi, functionName: "closeState", args: [id] },
-      { address: d.sepolia.uniswap.stateView, abi: stateViewAbi, functionName: "getSlot0", args: [id] },
+      { address: d.ref.uniswap.stateView, abi: stateViewAbi, functionName: "getSlot0", args: [id] },
     ],
   });
   const diff = s > h ? s - h : h - s;
@@ -207,7 +198,7 @@ export async function reputation(client: PublicClient, d: Deployment, agentId: b
     tags.map((tag) =>
       client
         .readContract({
-          address: d.sepolia.erc8004.reputation,
+          address: d.ref.erc8004.reputation,
           abi: reputationRegistryAbi,
           functionName: "getSummary",
           args: [agentId, [d.arena], tag, ""],
@@ -223,79 +214,49 @@ export async function arenaDeployment(client: PublicClient, d: Deployment, key: 
   const poolId = poolIdOf(key);
   const a = await client.readContract({ address: d.factory, abi: arenaFactoryAbi, functionName: "arenaOf", args: [poolId] });
   if (a === zeroAddress) return null;
-  const [crownVault, scorer, namer, p] = await Promise.all([
+  const [crownVault, scorer, records, p] = await Promise.all([
     client.readContract({ address: a, abi: arenaAbi, functionName: "crownVault" }),
     client.readContract({ address: a, abi: arenaAbi, functionName: "scorer" }),
-    client.readContract({ address: d.factory, abi: arenaFactoryAbi, functionName: "namerOf", args: [a] }),
+    client.readContract({ address: a, abi: arenaAbi, functionName: "records" }),
     client.readContract({ address: a, abi: arenaAbi, functionName: "params" }),
   ]);
   const [seatSize, maxSeats, window, minAge, minReign, marginBps, minHalfWidth, perfBps] = p;
   const params = { ...d.params, seatSize, maxSeats, window, minAge, minReign, marginBps, minHalfWidth, perfBps };
-  return { ...d, tokens: { ...d.tokens, currency0: key.currency0, currency1: key.currency1 }, poolKey: key, poolId, arena: a, crownVault, scorer, namer, arenaLabel: label, params };
+  return { ...d, tokens: { ...d.tokens, currency0: key.currency0, currency1: key.currency1 }, poolKey: key, poolId, arena: a, crownVault, scorer, records, arenaLabel: label, params };
 }
 
 export async function agent(client: PublicClient, d: Deployment, agentId: bigint) {
-  const [nameBytes, wallet, resolver, seatOf, pin, tally, owner] = await client.multicall({
+  const [labelOf, wallet, seatOf, pin, tally, owner] = await client.multicall({
     contracts: [
-      { ...namer(d), functionName: "nameOf", args: [agentId] },
-      { ...namer(d), functionName: "walletOf", args: [agentId] },
-      { ...namer(d), functionName: "resolverOf", args: [agentId] },
+      { ...records(d), functionName: "labelOf", args: [agentId] },
+      { ...records(d), functionName: "walletOf", args: [agentId] },
       { ...arena(d), functionName: "seatOfAgent", args: [agentId] },
       { ...arena(d), functionName: "mandateOf", args: [agentId] },
       { ...arena(d), functionName: "tallyOf", args: [agentId] },
-      { address: d.sepolia.erc8004.identity, abi: identityRegistryAbi, functionName: "ownerOf", args: [agentId] },
+      { address: d.ref.erc8004.identity, abi: identityRegistryAbi, functionName: "ownerOf", args: [agentId] },
     ],
   });
-  const res = resolver.result ?? zeroAddress;
-  const name = nameBytes.result && nameBytes.result !== "0x" ? dnsDecode(nameBytes.result) : null;
+  const label = labelOf.result || null;
   const base = {
     agentId,
     owner: owner.result ?? null,
-    wallet: wallet.result ?? null,
-    resolver: res,
-    entered: res !== zeroAddress,
-    name,
+    wallet: wallet.result && wallet.result !== zeroAddress ? wallet.result : null,
+    entered: label !== null,
+    label,
     seat: seatOf.result && seatOf.result !== zeroAddress ? seatOf.result : null,
     mandatePin: pin.result ? { hash: pin.result[0], activeAt: pin.result[1] } : null,
     tally: tally.result ? { reigns: tally.result[0], reignBlocks: tally.result[1] } : null,
   };
-  if (!name || !base.entered) return { ...base, addr: null, texts: {} as Record<string, string | null>, mandate: null, reputation: await reputation(client, d, agentId) };
-  const [a, texts, mandate, rep] = await Promise.all([
-    ensAddr(client, d, name),
-    Promise.all(AGENT_KEYS.map(async (k) => [k, await ensText(client, d, name, k)] as const)),
-    ensMandate(client, d, name),
+  if (!label) return { ...base, texts: {} as Record<string, string | null>, mandate: null, reputation: await reputation(client, d, agentId) };
+  const [texts, mandate, rep] = await Promise.all([
+    Promise.all(AGENT_KEYS.map(async (k) => [k, await agentText(client, d, agentId, k)] as const)),
+    agentMandate(client, d, agentId),
     reputation(client, d, agentId),
   ]);
-  return { ...base, addr: a?.addr ?? null, texts: Object.fromEntries(texts) as Record<string, string | null>, mandate, reputation: rep };
+  return { ...base, texts: Object.fromEntries(texts) as Record<string, string | null>, mandate, reputation: rep };
 }
 
 export type AgentInfo = Awaited<ReturnType<typeof agent>>;
-
-export async function followVaultOf(client: PublicClient, d: Deployment, agentId: bigint) {
-  const v = await client.readContract({ address: d.factory, abi: arenaFactoryAbi, functionName: "followVaultOf", args: [d.poolId, agentId] });
-  return v === zeroAddress ? null : v;
-}
-
-export async function followVaults(client: PublicClient, d: Deployment, fromBlock: BlockNumber | BlockTag = d.deployBlock ?? "earliest") {
-  const logs = await client.getContractEvents({
-    address: d.factory,
-    abi: arenaFactoryAbi,
-    eventName: "FollowVaultCreated",
-    args: { id: d.poolId },
-    fromBlock,
-  });
-  return Promise.all(
-    logs.map(async (l) => {
-      const v = l.args.vault!;
-      const [info, target, followed] = await Promise.all([
-        vaultInfo(client, v),
-        client.readContract({ address: v, abi: followVaultAbi, functionName: "target" }),
-        client.readContract({ address: v, abi: followVaultAbi, functionName: "seat" }),
-      ]);
-      return { ...info, agentId: l.args.agentId!, target, seat: followed, block: l.blockNumber };
-    }),
-  );
-}
 
 export async function leaderboard(client: PublicClient, d: Deployment) {
   const [all, leaderSeat, p] = await Promise.all([
@@ -315,7 +276,7 @@ export async function leaderboard(client: PublicClient, d: Deployment) {
         ...s,
         isLeader,
         agent: meta,
-        name: meta?.name ?? null,
+        label: meta?.label ?? null,
         reigns: meta?.tally?.reigns ?? 0n,
         reignBlocks: meta?.tally?.reignBlocks ?? 0n,
         vsLeader: vs ? { ...vs, canClaim: vs.ok && vs.seat > vs.other + margin } : null,
@@ -328,13 +289,3 @@ export async function leaderboard(client: PublicClient, d: Deployment) {
 }
 
 export type LeaderboardRow = Awaited<ReturnType<typeof leaderboard>>[number];
-
-export async function lpRecord(client: PublicClient, d: Deployment, lp: Address) {
-  if (!d.lpNamer) return null;
-  const [resolver, name] = await Promise.all([
-    client.readContract({ address: d.lpNamer, abi: lpNamerAbi, functionName: "resolverOf", args: [lp] }),
-    client.readContract({ address: d.lpNamer, abi: lpNamerAbi, functionName: "nameOf", args: [lp] }),
-  ]);
-  if (resolver === zeroAddress) return null;
-  return { resolver, name, ens: dnsDecode(name) };
-}

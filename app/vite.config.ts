@@ -12,7 +12,7 @@ export default defineConfig(({ mode, command }) => {
   const key = all.ANTHROPIC_API_KEY ?? "";
   const mock = !key || all.MOCK_CLAUDE === "1";
   const zerodev = all.ZERODEV_PROJECT_ID ?? "";
-  const wanted = resolve(root, env.VITE_DEPLOYMENT ?? "deployments/fork.json");
+  const wanted = resolve(root, env.VITE_DEPLOYMENT ?? "deployments/base-sepolia.json");
   const deployment = existsSync(wanted) ? wanted : resolve(import.meta.dirname, "src/lib/no-deployment.json");
   const proxy: Record<string, ProxyOptions> = {};
   if (!mock)
@@ -32,7 +32,7 @@ export default defineConfig(({ mode, command }) => {
       changeOrigin: true,
       rewrite: (p) => p.replace(/^\/api\/zerodev\/(\d+).*$/, `/api/v3/${zerodev}/chain/$1`),
     };
-  if (command === "serve") console.log(`claude: ${mock ? "mock" : "api"}\naa: ${env.VITE_AA === "zerodev" ? "zerodev" : "fork"}`);
+  if (command === "serve") console.log(`claude: ${mock ? "mock" : "api"}\naa: ${env.VITE_AA ?? "auto"}`);
   return {
     plugins: [react(), mockClaude("/api/bot/v1/messages", true), ...(mock ? [mockClaude()] : [])],
     envDir: root,

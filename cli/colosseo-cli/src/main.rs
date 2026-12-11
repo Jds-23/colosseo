@@ -13,12 +13,14 @@ use colosseo::deployment::{Deployment, parse_u256, repo_root};
 use eyre::{Result, WrapErr, eyre};
 use serde_json::{Value, json};
 
+const REF: &str = "deployments/base-sepolia.json";
+const FORK_OUT: &str = "deployments/fork.json";
 const ANVIL_MNEMONIC: &str = "test test test test test test test test test test test junk";
 
 #[derive(Parser)]
 #[command(
     name = "colosseo",
-    about = "Drive a Colosseo arena on a local Sepolia fork"
+    about = "Drive a Colosseo arena on a local Base Sepolia fork"
 )]
 struct Cli {
     #[arg(
@@ -32,7 +34,7 @@ struct Cli {
     key: Option<String>,
     #[arg(long, global = true)]
     anvil_account: Option<u32>,
-    #[arg(long, global = true, default_value = "deployments/fork.json")]
+    #[arg(long, global = true, default_value = FORK_OUT)]
     deployment: PathBuf,
     #[arg(long, global = true)]
     json: bool,
@@ -80,8 +82,6 @@ enum Cmd {
     Sync {
         seat: Address,
     },
-    #[command(subcommand)]
-    Follow(FollowCmd),
     Status,
     Demo,
     Play,
@@ -90,12 +90,16 @@ enum Cmd {
 #[derive(Subcommand)]
 enum ForkCmd {
     Up {
-        #[arg(long, env = "SEPOLIA_RPC_URL", hide_env_values = true)]
+        #[arg(
+            long,
+            env = "BASE_SEPOLIA_RPC_URL",
+            default_value = "https://sepolia.base.org"
+        )]
         fork_url: String,
         #[arg(long, default_value_t = 8545)]
         port: u16,
-        #[arg(long, default_value = "amsterdam")]
-        hardfork: String,
+        #[arg(long)]
+        hardfork: Option<String>,
         #[arg(long)]
         fork_block: Option<u64>,
     },
@@ -184,17 +188,6 @@ enum CrownCmd {
     Abdicate,
 }
 
-#[derive(Subcommand)]
-enum FollowCmd {
-    Create {
-        #[arg(long)]
-        agent: String,
-    },
-    Sync {
-        vault: Address,
-    },
-}
-
 fn signer(cli: &Cli) -> Result<PrivateKeySigner> {
     if let Some(n) = cli.anvil_account {
         return Ok(MnemonicBuilder::<English>::default()
@@ -218,7 +211,7 @@ fn client(cli: &Cli) -> Result<Colosseo> {
     } else {
         root.join(&cli.deployment)
     };
-    let d = Deployment::load(&path, &root.join("deployments/sepolia.json"))?;
+    let d = Deployment::load(&path, &root.join(REF))?;
     let rpc: Url = cli.rpc.parse()?;
     Ok(Colosseo::new(rpc, signer(cli)?, d))
 }
@@ -276,12 +269,14 @@ fn deploy(rpc: &str, key: &PrivateKeySigner, quiet: bool) -> Result<()> {
     c.current_dir(repo_root()?)
         .args([
             "script",
-            "script/DeployFork.s.sol",
+            "script/Deploy.s.sol",
             "--rpc-url",
             rpc,
             "--broadcast",
         ])
-        .env("PRIVATE_KEY", key.to_bytes().to_string());
+        .env("PRIVATE_KEY", key.to_bytes().to_string())
+        .env("REF", REF)
+        .env("DEPLOY_OUT", FORK_OUT);
     if quiet {
         c.stdout(std::process::Stdio::null());
     }
@@ -326,9 +321,12 @@ async fn dispatch(cli: Cli) -> Result<()> {
                 fork_url,
                 "--port",
                 &port.to_string(),
-                "--hardfork",
-                hardfork,
+                "--chain-id",
+                "9984532",
             ]);
+            if let Some(h) = hardfork {
+                c.args(["--hardfork", h]);
+            }
             if let Some(b) = fork_block {
                 c.args(["--fork-block-number", &b.to_string()]);
             }
@@ -337,9 +335,7 @@ async fn dispatch(cli: Cli) -> Result<()> {
         Cmd::Fork(ForkCmd::Deploy) => {
             let root = repo_root()?;
             deploy(&cli.rpc, &signer(&cli)?, j)?;
-            let d: Value = serde_json::from_str(&std::fs::read_to_string(
-                root.join("deployments/fork.json"),
-            )?)?;
+            let d: Value = serde_json::from_str(&std::fs::read_to_string(root.join(FORK_OUT))?)?;
             json!({ "ok": true, "deployment": d })
         }
         Cmd::Faucet {
@@ -418,10 +414,6 @@ async fn dispatch(cli: Cli) -> Result<()> {
         Cmd::Crown(CrownCmd::Claim { seat }) => client(&cli)?.crown_claim(*seat).await?,
         Cmd::Crown(CrownCmd::Abdicate) => client(&cli)?.crown_abdicate().await?,
         Cmd::Sync { seat } => client(&cli)?.sync(*seat).await?,
-        Cmd::Follow(FollowCmd::Create { agent }) => {
-            client(&cli)?.follow_create(parse_u256(agent)?).await?
-        }
-        Cmd::Follow(FollowCmd::Sync { vault }) => client(&cli)?.follow_sync(*vault).await?,
         Cmd::Status => client(&cli)?.status().await?,
         Cmd::Play => return play::play(&cli).await,
         Cmd::Demo => {

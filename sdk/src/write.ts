@@ -2,7 +2,6 @@ import {
   maxUint256,
   parseEventLogs,
   publicActions,
-  zeroAddress,
   type Abi,
   type Account,
   type Address,
@@ -10,24 +9,20 @@ import {
   type ContractFunctionArgs,
   type ContractFunctionName,
   type Hash,
-  type PublicClient,
   type TransactionReceipt,
   type Transport,
   type WalletClient,
 } from "viem";
 import {
   arenaAbi,
-  arenaFactoryAbi,
-  arenaNamerAbi,
-  followVaultAbi,
+  arenaRecordsAbi,
   identityRegistryAbi,
   mockErc20Abi,
-  permissionedResolverAbi,
   scorerAbi,
   vaultAbi,
 } from "./abis";
 import type { Deployment } from "./deployment";
-import { MANDATE, encodeMandate, type Mandate } from "./ens";
+import { MANDATE, encodeMandate, type Mandate } from "./records";
 
 export type Wallet = WalletClient<Transport, Chain, Account>;
 
@@ -71,16 +66,8 @@ export function withdraw(wallet: Wallet, d: Deployment, vault: Address, shares: 
   return send(wallet, { address: vault, abi: vaultAbi, functionName: "withdraw", args: [shares, to] });
 }
 
-export function followCreate(wallet: Wallet, d: Deployment, agentId: bigint) {
-  return send(wallet, { address: d.factory, abi: arenaFactoryAbi, functionName: "createFollowVault", args: [d.poolId, agentId] });
-}
-
-export function followSync(wallet: Wallet, d: Deployment, vault: Address) {
-  return send(wallet, { address: vault, abi: followVaultAbi, functionName: "sync", args: [NO_SWAP] });
-}
-
 export function agentRegister(wallet: Wallet, d: Deployment, uri: string) {
-  return send(wallet, { address: d.sepolia.erc8004.identity, abi: identityRegistryAbi, functionName: "register", args: [uri] });
+  return send(wallet, { address: d.ref.erc8004.identity, abi: identityRegistryAbi, functionName: "register", args: [uri] });
 }
 
 export type SeatOpen = {
@@ -115,27 +102,16 @@ export function seatClose(wallet: Wallet, d: Deployment, seat: Address) {
   return send(wallet, { address: d.arena, abi: arenaAbi, functionName: "closeSeat", args: [seat] });
 }
 
-export async function agentRecord(client: Pick<PublicClient, "readContract">, d: Deployment, agentId: bigint) {
-  const [resolver, name] = await Promise.all([
-    client.readContract({ address: d.namer, abi: arenaNamerAbi, functionName: "resolverOf", args: [agentId] }),
-    client.readContract({ address: d.namer, abi: arenaNamerAbi, functionName: "nameOf", args: [agentId] }),
-  ]);
-  if (resolver === zeroAddress) throw new Error(`agent ${agentId} has not entered this arena`);
-  return { resolver, name };
-}
-
-export async function mandateSet(wallet: Wallet, d: Deployment, agentId: bigint, m: Mandate) {
-  const { resolver, name } = await agentRecord(wallet.extend(publicActions), d, agentId);
-  return send(wallet, { address: resolver, abi: permissionedResolverAbi, functionName: "setData", args: [name, MANDATE, encodeMandate(m)] });
+export function mandateSet(wallet: Wallet, d: Deployment, agentId: bigint, m: Mandate) {
+  return send(wallet, { address: d.records, abi: arenaRecordsAbi, functionName: "setData", args: [agentId, MANDATE, encodeMandate(m)] });
 }
 
 export function mandateAdopt(wallet: Wallet, d: Deployment, agentId: bigint) {
   return send(wallet, { address: d.arena, abi: arenaAbi, functionName: "adoptMandate", args: [agentId] });
 }
 
-export async function textSet(wallet: Wallet, d: Deployment, agentId: bigint, key: string, value: string) {
-  const { resolver, name } = await agentRecord(wallet.extend(publicActions), d, agentId);
-  return send(wallet, { address: resolver, abi: permissionedResolverAbi, functionName: "setText", args: [name, key, value] });
+export function textSet(wallet: Wallet, d: Deployment, agentId: bigint, key: string, value: string) {
+  return send(wallet, { address: d.records, abi: arenaRecordsAbi, functionName: "setText", args: [agentId, key, value] });
 }
 
 export function crownClaim(wallet: Wallet, d: Deployment, seat: Address) {
@@ -161,12 +137,7 @@ export function openedSeat(receipt: TransactionReceipt, d: Deployment) {
 
 export function registeredAgent(receipt: TransactionReceipt, d: Deployment, owner: Address) {
   const e = parseEventLogs({ abi: identityRegistryAbi, eventName: "Transfer", logs: receipt.logs }).find(
-    (l) => l.address.toLowerCase() === d.sepolia.erc8004.identity.toLowerCase() && l.args.to.toLowerCase() === owner.toLowerCase(),
+    (l) => l.address.toLowerCase() === d.ref.erc8004.identity.toLowerCase() && l.args.to.toLowerCase() === owner.toLowerCase(),
   );
   return e?.args.tokenId ?? null;
-}
-
-export function createdFollowVault(receipt: TransactionReceipt, d: Deployment) {
-  const e = parseEventLogs({ abi: arenaFactoryAbi, eventName: "FollowVaultCreated", logs: receipt.logs }).find((l) => l.address.toLowerCase() === d.factory.toLowerCase());
-  return e?.args.vault ?? null;
 }

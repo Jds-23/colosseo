@@ -25,9 +25,9 @@ import {HookParams} from "./HookParams.sol";
 import {VaultClone} from "./VaultClone.sol";
 import {MockGate} from "./MockGate.sol";
 import {ArenaHarness} from "./ArenaHarness.sol";
-import {MockAgentDirectory} from "./MockAgentDirectory.sol";
+import {MockRecords} from "./MockRecords.sol";
 import {MockIdentity, MockReputation} from "./MockERC8004.sol";
-import {IArenaNamer} from "../../src/interfaces/IArenaNamer.sol";
+import {IArenaRecords} from "../../src/interfaces/IArenaRecords.sol";
 
 abstract contract ArenaBase is Test, Deployers {
     using PoolIdLibrary for PoolKey;
@@ -35,8 +35,8 @@ abstract contract ArenaBase is Test, Deployers {
 
     ColosseoHook hook;
     MockGate gate;
-    MockAgentDirectory directory;
-    IArenaNamer namer;
+    MockRecords mockRecords;
+    IArenaRecords records;
     MockIdentity identity;
     MockReputation reputation;
     ArenaHarness arena;
@@ -81,8 +81,8 @@ abstract contract ArenaBase is Test, Deployers {
         arenaImpl = new ArenaHarness(manager, hook, new Seat(manager, hook, acc), identity, reputation);
         cvImpl = new CrownVault(manager, hook, acc);
         scorerImpl = new Scorer(hook);
-        directory = new MockAgentDirectory();
-        namer = directory;
+        mockRecords = new MockRecords();
+        records = mockRecords;
         _deploy(K);
     }
 
@@ -108,7 +108,7 @@ abstract contract ArenaBase is Test, Deployers {
                 minHalfWidth: 100,
                 perfBps: 2000
             }),
-            namer
+            records
         );
         _fund(ALICE, address(vault));
         vm.prank(ALICE);

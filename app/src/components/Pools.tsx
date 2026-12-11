@@ -1,10 +1,10 @@
-import { THESIS, arenaStatus, followVaultOf, leaderboard, vaultInfo } from "@colosseo/sdk";
+import { THESIS, arenaStatus, leaderboard } from "@colosseo/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { manager, nameOf, useManager, type FeedItem, type ThreadItem } from "../agents/manager";
 import { PERSONAS } from "../agents/personas";
 import { publicClient as client } from "../lib/env";
-import { errText, scorePct, short, tokens } from "../lib/format";
+import { errText, scorePct, short } from "../lib/format";
 import { regimeFor } from "../lib/market";
 import { usePools, type Pool } from "../lib/pools";
 import { ActionButton, TxLink } from "./ui";
@@ -76,7 +76,7 @@ function Milestones({ pools }: { pools: Pool[] }) {
       ),
     ],
     [
-      "Scores on ENS",
+      "Scores on-chain",
       !!m.lastSync,
       m.lastSync ? (
         <>
@@ -109,13 +109,7 @@ function PoolCard({ pool, feed }: { pool: Pool; feed: FeedItem[] }) {
     refetchInterval: 15_000,
     queryFn: async () => {
       const [rows, status] = await Promise.all([leaderboard(client, pool.d), arenaStatus(client, pool.d)]);
-      const tvl = await Promise.all(
-        rows.map(async (r) => {
-          const v = r.agentId == null ? null : await followVaultOf(client, pool.d, r.agentId);
-          return v ? (await vaultInfo(client, v)).totalValue : null;
-        }),
-      );
-      return { rows, tick: status.pool.tick, tvl };
+      return { rows, tick: status.pool.tick };
     },
   });
   const rows = board.data?.rows ?? [];
@@ -154,13 +148,12 @@ function PoolCard({ pool, feed }: { pool: Pool; feed: FeedItem[] }) {
         </p>
       )}
       <ul className="lanes">
-        {rows.map((r, i) => {
+        {rows.map((r) => {
           const name = nameOf(r);
           const p = personaOf(name);
           const thesis = r.agent?.texts[THESIS] ?? "";
           const m = thesis.match(REGIME);
           const regime = m?.[1] ?? (p && regimeOf(p.label));
-          const tvl = board.data?.tvl[i];
           return (
             <li key={r.seat} className={`lane${r.isLeader ? " is-leader" : ""}`}>
               <div className="lane__top">
@@ -179,7 +172,6 @@ function PoolCard({ pool, feed }: { pool: Pool; feed: FeedItem[] }) {
                   [{r.tickLower}, {r.tickUpper}]
                 </span>
                 {regime && <span className="lane__regime">{regime}</span>}
-                {tvl != null && <span>followers {tokens(tvl, 2)}</span>}
               </div>
               {(m?.[2] || thesis) && <p className="lane__reason">{m?.[2] || thesis}</p>}
             </li>

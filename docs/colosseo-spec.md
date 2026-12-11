@@ -18,7 +18,7 @@ Status: every contract in §6 is implemented, plus `Scorer` (split out of the Ar
 | Timescale | Hackathon demo: minutes, not days (§1 table, demo column) | The flow has to play out live. Production values come from §7. |
 | Margin m | Fixed per arena, set at deploy (demo 5–10 bps) | Simple and predictable. Choose the value for the arena's K from §7.2; it does not change at run time. |
 | Raw fee source | `afterSwap` accumulator in a new hook (§2.1) | Exact per swap, no error when liquidity changes inside a block. |
-| Chain | Unichain Sepolia for the hackathon; Ethereum Sepolia later, when another integration needs it | The meter is designed for 1 s blocks. |
+| Chain | Base Sepolia for the hackathon | The meter is designed for short blocks; Base has 2 s blocks. |
 | After `abdicate` | Vault goes full range with no leader; any seat may claim by beating full range by m | No unproven handover, no on-chain sort. |
 
 ## 1. Objects and roles
@@ -245,7 +245,7 @@ Caveats: a model, not chain data. Concentrated positions lose heavily here becau
 ## 8. Open questions
 
 - `afterSwap` accumulator (§2.1): how much error from attributing a tick-crossing swap to its start range. Needs a fork test, not this model. Its gas per swap (§2.1) is high and worth cutting.
-- Ethereum Sepolia port (later): 12 s blocks need W ≥ 60 s for the demo; check meter accuracy at 12 s.
+- Base Sepolia: the demo uses W = 60 s, about 30 blocks at 2 s; check meter accuracy at 2 s.
 - Counterfactual fee approximation (§2.1): the Scorer uses the fee-weighted harmonic depth per snapshot interval, which overstates seat fees when depth varies inside an interval: by at most ((√k−1)/(√k+1))² for a depth ratio k (11% at k = 4, 27% at k = 10). Vault liquidity is subtracted by tick overlap, which is exact for the leader's range and for disjoint ranges and approximate for partial overlaps.
 - LVR lag: the meter books a move's LVR when its window closes, so right after a reversal an idle off-range seat can beat a leader that has just taken the move's LVR.
 - Demo sizing: with S = 1e20 against 1e21 pool liquidity, re-centring a seat costs about 1.5% and hits the 50 bps rebalance cap. The tests use S = 1e19.

@@ -15,10 +15,8 @@ import {ColosseoHook} from "./ColosseoHook.sol";
 import {CrownVault} from "./CrownVault.sol";
 import {Seat} from "./Seat.sol";
 import {Scorer} from "./Scorer.sol";
-import {IArenaNamer} from "./interfaces/IArenaNamer.sol";
+import {IArenaRecords} from "./interfaces/IArenaRecords.sol";
 import {IIdentityRegistry, IReputationRegistry} from "./interfaces/IERC8004.sol";
-import {IDataResolver} from "./interfaces/IDataResolver.sol";
-import {IExtendedResolver} from "./interfaces/IExtendedResolver.sol";
 import {MandateLib, Mandate, Usage} from "./libraries/MandateLib.sol";
 
 interface IRegistrarGate {
@@ -75,7 +73,7 @@ contract Arena {
     }
 
     string public constant MANDATE_KEY = "colosseo.mandate";
-    uint256 public constant NAMER_GAS = 2_000_000;
+    uint256 public constant RECORDS_GAS = 2_000_000;
     uint256 public constant FEEDBACK_GAS = 1_500_000;
 
     IPoolManager public immutable poolManager;
@@ -90,7 +88,7 @@ contract Arena {
     IRegistrarGate public gate;
     Scorer public scorer;
     Params public params;
-    IArenaNamer public namer;
+    IArenaRecords public records;
 
     address[] public seats;
     mapping(address => uint64) public openedAt;
@@ -125,7 +123,7 @@ contract Arena {
         IRegistrarGate _gate,
         Scorer _scorer,
         Params calldata _params,
-        IArenaNamer _namer
+        IArenaRecords _records
     ) external {
         if (address(gate) != address(0)) revert AlreadyInitialized();
         key = _key;
@@ -134,7 +132,7 @@ contract Arena {
         gate = _gate;
         scorer = _scorer;
         params = _params;
-        namer = _namer;
+        records = _records;
     }
 
     function seatSize() external view returns (uint256) {
@@ -177,7 +175,7 @@ contract Arena {
         agentOf[seat] = agentId;
         isAgentSeat[seat] = true;
         seatOfAgent[agentId] = seat;
-        namer.enter(agentId, label, wallet == address(0) ? msg.sender : wallet, seat);
+        records.enter(agentId, label, wallet == address(0) ? msg.sender : wallet, seat);
         emit AgentSeatOpened(seat, agentId);
     }
 
@@ -235,17 +233,14 @@ contract Arena {
     }
 
     function _mandateData(uint256 agentId) internal view returns (bytes memory) {
-        IArenaNamer n = namer;
-        bytes memory r = IExtendedResolver(n.resolverOf(agentId))
-            .resolve(n.nameOf(agentId), abi.encodeCall(IDataResolver.data, (n.nodeOf(agentId), MANDATE_KEY)));
-        return abi.decode(r, (bytes));
+        return records.data(agentId, MANDATE_KEY);
     }
 
     function closeSeat(address seat) external {
         _onlyCurator(seat);
         if (seat == leaderSeat) revert IsLeader();
         _remove(seat);
-        if (isAgentSeat[seat]) _notify(abi.encodeCall(IArenaNamer.left, (agentOf[seat], "closed")));
+        if (isAgentSeat[seat]) _notify(abi.encodeCall(IArenaRecords.left, (agentOf[seat], "closed")));
         emit SeatClosed(seat);
     }
 
@@ -289,7 +284,7 @@ contract Arena {
         _remove(victim);
         if (isAgentSeat[victim]) {
             uint256 agentId = agentOf[victim];
-            _notify(abi.encodeCall(IArenaNamer.left, (agentId, "evicted")));
+            _notify(abi.encodeCall(IArenaRecords.left, (agentId, "evicted")));
             _feedback(agentId, -1, "evicted");
         }
         emit SeatEvicted(victim);
@@ -313,7 +308,7 @@ contract Arena {
         if (s == address(0) || msg.sender != Seat(s).curator()) revert NotLeader();
         if (isAgentSeat[s]) {
             _endReign(agentOf[s]);
-            _notify(abi.encodeCall(IArenaNamer.abdicated, (agentOf[s])));
+            _notify(abi.encodeCall(IArenaRecords.abdicated, (agentOf[s])));
         }
         leaderSeat = address(0);
         reignStart = uint64(block.timestamp);
@@ -330,7 +325,7 @@ contract Arena {
         bool agent = isAgentSeat[seat];
         if (prev != address(0) && isAgentSeat[prev]) {
             _endReign(agentOf[prev]);
-            if (!agent) _notify(abi.encodeCall(IArenaNamer.abdicated, (agentOf[prev])));
+            if (!agent) _notify(abi.encodeCall(IArenaRecords.abdicated, (agentOf[prev])));
         }
         leaderSeat = seat;
         reignStart = uint64(block.timestamp);
@@ -340,7 +335,7 @@ contract Arena {
         if (agent) {
             uint256 agentId = agentOf[seat];
             tallyOf[agentId].reigns++;
-            _notify(abi.encodeCall(IArenaNamer.crowned, (agentId)));
+            _notify(abi.encodeCall(IArenaRecords.crowned, (agentId)));
             _feedback(agentId, 1, "crowned");
         }
         emit Crowned(seat, c);
@@ -356,7 +351,7 @@ contract Arena {
         Tally memory t = tallyOf[agentId];
         uint256 blocks = t.reignBlocks;
         if (seat == leaderSeat) blocks += block.number - reignBlock;
-        _notify(abi.encodeCall(IArenaNamer.snapshot, (agentId, sc / 1e14, t.reigns, blocks)));
+        _notify(abi.encodeCall(IArenaRecords.snapshot, (agentId, sc / 1e14, t.reigns, blocks)));
     }
 
     function _endReign(uint256 agentId) internal {
@@ -374,7 +369,7 @@ contract Arena {
     }
 
     function _notify(bytes memory data) internal {
-        _call(address(namer), NAMER_GAS, data);
+        _call(address(records), RECORDS_GAS, data);
     }
 
     function _call(address to, uint256 cap, bytes memory data) internal {

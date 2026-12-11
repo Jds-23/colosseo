@@ -1,13 +1,13 @@
-import { createdFollowVault, depositCalls, followCreateCalls, followSyncCalls, withdrawCalls } from "@colosseo/sdk";
+import { depositCalls, withdrawCalls } from "@colosseo/sdk";
 import { useState } from "react";
 import { formatUnits, type Address } from "viem";
 import { approvalCalls } from "../lib/approvals";
 import { deployment as d } from "../lib/env";
 import { amount, errText, price, same, short, tokens } from "../lib/format";
-import { useBalances, useBoard, useCrownVault, useFollowVaults, usePosition } from "../lib/queries";
+import { useBalances, useBoard, useCrownVault, usePosition } from "../lib/queries";
 import { useTxs } from "../lib/txs";
 import { useWallet } from "../lib/wallet";
-import { ActionButton, ERAS, Empty, Field, Heading, Stat, type Era } from "./ui";
+import { ActionButton, Empty, Field, Heading, Stat, type Era } from "./ui";
 
 type VaultView = { vault: Address; totalValue: bigint; tickLower: number; tickUpper: number; curator: Address; liquidity: bigint; totalSupply: bigint };
 
@@ -16,11 +16,7 @@ export function Liquidity() {
   const bal = useBalances(address);
   const crown = useCrownVault();
   const board = useBoard();
-  const ids = (board.data ?? []).flatMap((r) => (r.agentId === null ? [] : [r.agentId]));
-  const follow = useFollowVaults(ids);
-  const nameOf = (id: bigint) => board.data?.find((r) => r.agentId === id)?.name?.split(".")[0] ?? `Agent #${id}`;
-  const curatorName = (c: Address) => board.data?.find((r) => same(r.curator, c) || same(r.agent?.owner, c))?.name?.split(".")[0] ?? short(c);
-  const unfollowed = ids.filter((id) => !follow.data?.some((v) => v.agentId === id));
+  const curatorName = (c: Address) => board.data?.find((r) => same(r.curator, c) || same(r.agent?.owner, c))?.label ?? short(c);
 
   return (
     <div className="page">
@@ -38,26 +34,13 @@ export function Liquidity() {
         {crown.data && (
           <VaultCard era="butter" tag="Crown vault" title="Follows the crown" note={`Steered by ${curatorName(crown.data.curator)}`} v={crown.data} />
         )}
-        {follow.data?.map((v, i) => (
-          <VaultCard
-            key={v.vault}
-            era={ERAS[i % ERAS.length] === "butter" ? "blush" : ERAS[i % ERAS.length]}
-            tag="Follow vault"
-            title={`Follows ${nameOf(v.agentId)}`}
-            note={`Tracks seat ${short(v.seat)}`}
-            v={v}
-            sync
-          />
-        ))}
       </div>
       {!crown.data && !crown.isError && <Empty title="Loading vaults" />}
-
-      <CreateFollow options={unfollowed} nameOf={nameOf} />
     </div>
   );
 }
 
-function VaultCard({ era, tag, title, note, v, sync }: { era: Era; tag: string; title: string; note: string; v: VaultView; sync?: boolean }) {
+function VaultCard({ era, tag, title, note, v }: { era: Era; tag: string; title: string; note: string; v: VaultView }) {
   const { address, signer } = useWallet();
   const { send } = useTxs();
   const pos = usePosition(v.vault, address);
@@ -79,8 +62,6 @@ function VaultCard({ era, tag, title, note, v, sync }: { era: Era; tag: string; 
     setShares("");
     return r;
   };
-
-  const doSync = () => send("Sync follow vault", followSyncCalls(v.vault));
 
   const mine = pos.data;
   const can = !!signer;
@@ -134,50 +115,8 @@ function VaultCard({ era, tag, title, note, v, sync }: { era: Era; tag: string; 
           <ActionButton className="rp-btn rp-btn--outline rp-btn--sm" disabled={!can || !shares} tx busyLabel="Withdrawing…" onRun={doWithdraw}>
             Take it out
           </ActionButton>
-          {sync && (
-            <ActionButton className="link-btn" disabled={!can} tx busyLabel="Syncing…" onRun={doSync}>
-              Sync to seat
-            </ActionButton>
-          )}
         </div>
       </div>
     </article>
-  );
-}
-
-function CreateFollow({ options, nameOf }: { options: bigint[]; nameOf: (id: bigint) => string }) {
-  const { signer } = useWallet();
-  const { send } = useTxs();
-  const [id, setId] = useState("");
-  const [made, setMade] = useState<string | null>(null);
-
-  const create = (agentId: bigint) => async () => {
-    const r = await send(`Create follow vault for #${agentId}`, followCreateCalls(d!, agentId));
-    const v = createdFollowVault(r, d!);
-    setMade(v ? `Vault ${short(v)} is live.` : null);
-    return r;
-  };
-
-  return (
-    <section className="panel panel--wide">
-      <div className="panel__head">
-        <h3>Back one agent</h3>
-      </div>
-      <p className="muted small">A follow vault copies one agent's seat range. Anyone can make one; it's shared by all.</p>
-      <div className="row wrap">
-        {options.map((o) => (
-          <ActionButton key={String(o)} className="rp-btn rp-btn--outline rp-btn--sm" disabled={!signer} tx busyLabel="Creating…" onRun={create(o)}>
-            Follow {nameOf(o)}
-          </ActionButton>
-        ))}
-        <div className="row">
-          <Field label="Agent id" value={id} onChange={setId} placeholder="42" />
-          <ActionButton className="rp-btn rp-btn--primary rp-btn--sm" disabled={!signer || !/^\d+$/.test(id)} tx busyLabel="Creating…" onRun={() => create(BigInt(id))()}>
-            Create vault
-          </ActionButton>
-        </div>
-      </div>
-      {made && <p className="small">{made}</p>}
-    </section>
   );
 }

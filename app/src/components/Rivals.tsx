@@ -1,4 +1,4 @@
-import { THESIS, agent, arenaDeployment, arenaFactoryAbi, arenaName, createArenaCalls, poolIdOf, leaderboard, mintCalls, mockErc20Abi, type LeaderboardRow, type Mandate } from "@colosseo/sdk";
+import { THESIS, agent, arenaDeployment, arenaFactoryAbi, createArenaCalls, poolIdOf, leaderboard, mintCalls, mockErc20Abi, type LeaderboardRow, type Mandate } from "@colosseo/sdk";
 import { useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { parseEther, zeroAddress, type Address, type Hash } from "viem";
@@ -13,7 +13,7 @@ import { errText, price, scorePct, short } from "../lib/format";
 import { REGIMES, SEED, history, marketClient, marketRound, pokeSeats, regimeFor, whilePoking, type MarketOp } from "../lib/market";
 import { useBoard, useStatus } from "../lib/queries";
 import { executeUserOp } from "../lib/userOp";
-import { EnsName, Field, Heading, Tag, TxLink, UserOpLink } from "./ui";
+import { Field, RecordName, Heading, Tag, TxLink, UserOpLink } from "./ui";
 
 const USER_KEY = "colosseo.anthropicKey";
 const ROUNDS = 8;
@@ -267,7 +267,7 @@ export function Rivals() {
         if (a === zeroAddress) key = k;
       }
       if (!key) throw new Error("no free fee tier");
-      setCreating(`Opening ${newLabel}.colosseo.eth (fee ${key.fee})…`);
+      setCreating(`Opening ${newLabel} (fee ${key.fee})…`);
       const m = await marketClient();
       const me = m.account.address;
       const [bal, allowed] = await Promise.all([
@@ -277,8 +277,8 @@ export function Rivals() {
       await executeUserOp(m, [...(bal < parseEther("10000") ? mintCalls(d, me, MINT) : []), ...createArenaCalls(d, key, newLabel, { approve: allowed === 0n })]);
       const nd = await arenaDeployment(client, d, key, newLabel);
       if (!nd) throw new Error("arena not found after create");
-      const { poolKey, poolId, arena, crownVault, scorer, namer, arenaLabel } = nd;
-      localStorage.setItem(ARENA_KEY(arena), JSON.stringify({ poolKey, poolId, arena, crownVault, scorer, namer, arenaLabel }));
+      const { poolKey, poolId, arena, crownVault, scorer, records, arenaLabel } = nd;
+      localStorage.setItem(ARENA_KEY(arena), JSON.stringify({ poolKey, poolId, arena, crownVault, scorer, records, arenaLabel }));
       const u = new URL(location.href);
       u.searchParams.set("arena", arena);
       location.assign(u);
@@ -383,7 +383,7 @@ export function Rivals() {
       <section className="panel panel--wide">
         <div className="panel__head">
           <h3>
-            Arena · <EnsName name={arenaName(d)} />
+            Arena · <RecordName name={d.arenaLabel} at={d.records} />
           </h3>
           {customArena && (
             <button className="rp-btn rp-btn--outline rp-btn--sm" disabled={!!creating} onClick={defaultArena}>
@@ -402,7 +402,7 @@ export function Rivals() {
           }
         />
         <p className="muted small">
-          Anyone can open an arena on the Colosseo hook: a new fee tier on the same pair, its own ENS name, crown vault and scorer. Create one, then run the challenge on it.
+          Anyone can open an arena on the Colosseo hook: a new fee tier on the same pair, its own label, records, crown vault and scorer. Create one, then run the challenge on it.
         </p>
         {creating && <p className="muted small">{creating}</p>}
         {createError && <p className="error small">{createError}</p>}
@@ -429,17 +429,17 @@ export function Rivals() {
         </div>
         <div className="chips">
           {regime && <span className="chip">Regime {regime} (hidden from agents)</span>}
-          <span className="chip">Crown {vacant ? "vacant" : (leader?.name?.split(".")[0] ?? short(status.data?.leaderSeat))}</span>
+          <span className="chip">Crown {vacant ? "vacant" : (leader?.label ?? short(status.data?.leaderSeat))}</span>
           {status.data && <span className="chip">Tick {status.data.pool.tick} · {price(status.data.pool.tick)}</span>}
           {(board.data ?? []).map((r) => (
             <span key={r.seat} className="chip">
-              #{r.rank} {r.name?.split(".")[0] ?? short(r.seat)} {r.scoreOk ? scorePct(r.score) : "warming"}
+              #{r.rank} {r.label ?? short(r.seat)} {r.scoreOk ? scorePct(r.score) : "warming"}
             </span>
           ))}
         </div>
         <p className="muted small">
           Each round the market account sends sponsored userOps shaped by a hidden regime that changes every few rounds{cheats ? " (fork clock skips one score slot)" : ""}, then
-          pokes every seat. Then all seated rivals read the market, scout each other via ENS and act in parallel, each write a sponsored userOp from its own Kernel account.
+          pokes every seat. Then all seated rivals read the market, scout each other via their on-chain records and act in parallel, each write a sponsored userOp from its own Kernel account.
         </p>
         {market.length > 0 && (
           <dl className="kv kv--card">
@@ -504,7 +504,7 @@ function Results({ c, board, rivals, calls }: { c: { from: number; to: number; r
               ? `Claude (${best!.p.label}) beat the bot by ${gap.toFixed(1)} bps of edge`
               : `Bot won by ${(-gap).toFixed(1)} bps of edge`}
         </b>
-        {" · "}crown {crown?.name?.split(".")[0] ?? "vacant"}
+        {" · "}crown {crown?.label ?? "vacant"}
       </p>
       <dl className="kv kv--card">
         {rows.map((r) => (
@@ -514,7 +514,7 @@ function Results({ c, board, rivals, calls }: { c: { from: number; to: number; r
               {!r.seen && <span className="error small">no seat scored in this run · </span>}
               score {r.row?.scoreOk ? scorePct(r.row.score) : "warming"} · edge {r.edge.toFixed(1)} bps · LVR {r.lvr.toFixed(1)} bps · in range {r.inRange}/{r.seen}
               {r.calls != null && ` · regime calls right ${r.calls}`}
-              {r.row?.agent?.texts[THESIS] && <div className="muted small">ENS description: {r.row.agent.texts[THESIS]}</div>}
+              {r.row?.agent?.texts[THESIS] && <div className="muted small">Description: {r.row.agent.texts[THESIS]}</div>}
             </dd>
           </Fragment>
         ))}
@@ -552,8 +552,8 @@ function RivalCard({ p, address, s, f, row }: { p: Persona; address: Address; s:
         <dd>
           <code>{short(address)}</code>
         </dd>
-        <dt>ENS</dt>
-        <dd>{e?.name ? <EnsName name={e.name} /> : "–"}</dd>
+        <dt>Label</dt>
+        <dd>{e ? <RecordName name={e.label} at={d.records} /> : "–"}</dd>
         <dt>Seat</dt>
         <dd>{e ? <code>{short(e.seat)}</code> : "–"}</dd>
         {row && (

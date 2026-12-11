@@ -2,7 +2,6 @@ import {
   MAX_PRICE_LIMIT,
   MIN_PRICE_LIMIT,
   NO_SWAP,
-  agentRecord,
   amountForBps,
   approveCalls,
   arenaAbi,
@@ -10,7 +9,6 @@ import {
   arenaFactoryAbi,
   claimCrownCalls,
   createArenaCalls,
-  ensAddr,
   leaderboard,
   mintCalls,
   mockErc20Abi,
@@ -52,7 +50,7 @@ export type WizardFlow = {
   name: string;
   salt?: Hex;
   tokens?: { token: Address; xToken: Address; symbol: string; xSymbol: string; currency0: Address; currency1: Address; tx?: Hash };
-  arena?: { fee: number; tickSpacing: number; arena: Address; crownVault: Address; tx?: Hash };
+  arena?: { fee: number; tickSpacing: number; arena: Address; crownVault: Address; records?: Address; tx?: Hash };
   agents?: { alpha?: Entered; beta?: Entered };
   poked?: Mark & { step: Step };
   alphaCrown?: Mark;
@@ -168,14 +166,12 @@ const base = () => {
 };
 const chainNow = async () => Number((await retry(() => publicClient.getBlock())).timestamp);
 
-export const names = (name: string) => {
-  const arena = `${name}.colosseo.eth`;
-  return { symbol: name.toUpperCase(), xSymbol: `x${name.toUpperCase()}`, arena, alpha: `alpha${name}.${arena}`, beta: `beta${name}.${arena}`, crown: `crown.${arena}` };
-};
+export const names = (name: string) => ({ symbol: name.toUpperCase(), xSymbol: `x${name.toUpperCase()}`, arena: name, alpha: `alpha${name}`, beta: `beta${name}` });
 
 export async function nameTaken(name: string) {
-  const r = await ensAddr(publicClient, base(), names(name).arena);
-  return !!r && r.addr !== zeroAddress;
+  const d = base();
+  const a = await publicClient.readContract({ address: d.factory, abi: arenaFactoryAbi, functionName: "arenaByLabel", args: [name] });
+  return a !== zeroAddress;
 }
 
 const accounts: Partial<Record<Role, Promise<SmartAccountClient>>> = {};
@@ -260,7 +256,7 @@ async function waitUntil(g: number, ts: number, label: string) {
 }
 
 async function tick(d: Deployment) {
-  return (await retry(() => publicClient.readContract({ address: d.sepolia.uniswap.stateView, abi: stateViewAbi, functionName: "getSlot0", args: [d.poolId] })))[1];
+  return (await retry(() => publicClient.readContract({ address: d.ref.uniswap.stateView, abi: stateViewAbi, functionName: "getSlot0", args: [d.poolId] })))[1];
 }
 
 const chopCalls = (d: Deployment, amount: bigint, rounds: number, up: boolean): Call[] =>
@@ -365,7 +361,7 @@ const persona = (role: Side, name: string): Persona =>
         label: `beta${name}`,
         era: "mint",
         risk: "patient",
-        context: `beta${name}: Claude liquidity curator. Patient: a wide range that survives trends. Reads rivals' theses on ENS and answers them.`,
+        context: `beta${name}: Claude liquidity curator. Patient: a wide range that survives trends. Reads rivals' theses from their on-chain records and answers them.`,
       };
 
 const entry = (role: Side, c: number): Entry =>
@@ -381,7 +377,7 @@ const addendum = (role: Side) => `
 
 Wizard demo (overrides the above where they differ): this arena is brand new, opened on a fresh pool a minute ago. There is no bot and no market history yet; your only rival is ${rival(role)}. A scripted market maker swaps, and you are prompted once per market beat. Per prompt: read what you need, take at most 1-2 write actions, and keep your final message to one or two sentences. Your LPs preset your mandate (${mandateText(role)}); it is enforced on-chain and you never change it. Write a lesson only when a prompt asks for one.${
   role === "beta"
-    ? ` You read rivals' theses on their ENS names and answer them: whenever you are not the leader, start any thesis or rebalance reason with "vs <leader name>: <what it gets wrong> → <what I do instead>".`
+    ? ` You read rivals' theses in their on-chain records and answer them: whenever you are not the leader, start any thesis or rebalance reason with "vs <leader name>: <what it gets wrong> → <what I do instead>".`
     : ""
 }`;
 
@@ -560,8 +556,7 @@ async function agentClaim(g: number, d: Deployment, step: Step, role: Side, firs
 
 async function publish(g: number, d: Deployment, step: Step, role: Side, o: { thesis?: string; context?: string }, label: string) {
   const e = seats()[role];
-  const { resolver, name } = await retry(() => agentRecord(publicClient, d, BigInt(e.agentId)));
-  const m = await op(g, step, role, strategyCalls(d, resolver, name, BigInt(e.agentId), o), `${e.label}: ${label}`);
+  const m = await op(g, step, role, strategyCalls(d, BigInt(e.agentId), o), `${e.label}: ${label}`);
   add(step, role, { kind: "tx", text: `Engine: ${label}`, tx: m.tx });
 }
 
@@ -599,7 +594,7 @@ const RUN: Record<Step, (g: number) => Promise<void>> = {
     const calls = createArenaCalls(d0, key, flow.name, { approve: true, maxDriftBps: DRIFT_BPS, params: { window: WINDOW, minAge: WINDOW, scoreWindow: WINDOW } });
     const [slot0, existing] = await retry(() =>
       Promise.all([
-        publicClient.readContract({ address: d0.sepolia.uniswap.stateView, abi: stateViewAbi, functionName: "getSlot0", args: [d0.poolId] }),
+        publicClient.readContract({ address: d0.ref.uniswap.stateView, abi: stateViewAbi, functionName: "getSlot0", args: [d0.poolId] }),
         publicClient.readContract({ address: d0.factory, abi: arenaFactoryAbi, functionName: "arenaOf", args: [d0.poolId] }),
       ]),
     );
@@ -612,7 +607,7 @@ const RUN: Record<Step, (g: number) => Promise<void>> = {
     });
     alive(g);
     cache = { arena: d.arena, d };
-    setFlow({ arena: { fee: FEE, tickSpacing: SPACING, arena: d.arena, crownVault: d.crownVault, tx } });
+    setFlow({ arena: { fee: FEE, tickSpacing: SPACING, arena: d.arena, crownVault: d.crownVault, records: d.records, tx } });
   },
 
   async agents(g) {
@@ -696,7 +691,7 @@ const RUN: Record<Step, (g: number) => Promise<void>> = {
       "beta",
       [
         async () =>
-          `${a} holds the crown, but the trend pushed the price out of its range. Now: ${await brief(d)}. Use scout_rivals to read ${a}'s thesis, lesson and mandate from its ENS name, then call publish_strategy with only thesis, starting "vs ${a}: <what it gets wrong> → <what I do instead>". Do not move your range and do not claim yet.`,
+          `${a} holds the crown, but the trend pushed the price out of its range. Now: ${await brief(d)}. Use scout_rivals to read ${a}'s thesis, lesson and mandate from its on-chain records, then call publish_strategy with only thesis, starting "vs ${a}: <what it gets wrong> → <what I do instead>". Do not move your range and do not claim yet.`,
         async () => `You have not published your answer yet. Call publish_strategy with only thesis, starting "vs ${a}: ".`,
       ],
       () => !!txIn("trend", "beta", /thesis/),
@@ -722,7 +717,7 @@ const RUN: Record<Step, (g: number) => Promise<void>> = {
     if (flow.syncs) return;
     const ok = (await Promise.all([alpha.seat, beta.seat].map(async (s) => ((await simulate(d, "sync", s)) ? null : s)))).filter((s): s is Address => !!s);
     alive(g);
-    const m = ok.length ? await op(g, "beta", "market", ok.flatMap((s) => syncCalls(d, s)), "Sync scores to ENS") : null;
+    const m = ok.length ? await op(g, "beta", "market", ok.flatMap((s) => syncCalls(d, s)), "Sync scores on-chain") : null;
     setFlow({ syncs: m ? [m.tx] : [] });
   },
 

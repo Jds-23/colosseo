@@ -118,11 +118,6 @@
   min-width: 0;
 }
 
-.wizard__suffix {
-  font: 500 15px/1 var(--chat-mono);
-  color: var(--ink-muted);
-}
-
 .wizard__name .rp-btn {
   height: 52px;
   flex: none;
@@ -293,7 +288,7 @@
   font: 600 12px/1 var(--chat-mono);
 }
 
-.wizard__ens {
+.wizard__label {
   font-family: var(--chat-mono);
   overflow-wrap: anywhere;
 }

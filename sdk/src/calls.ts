@@ -1,21 +1,19 @@
-import { encodeAbiParameters, encodeFunctionData, keccak256, maxUint256, type Address, type Hex, type PublicClient, type TransactionReceipt } from "viem";
+import { encodeAbiParameters, encodeFunctionData, keccak256, maxUint256, type Address, type Hex, type TransactionReceipt } from "viem";
 import {
   arenaAbi,
   arenaFactoryAbi,
-  followVaultAbi,
+  arenaRecordsAbi,
   identityRegistryAbi,
-  lpNamerAbi,
   mockErc20Abi,
   modifyLiquidityTestAbi,
-  permissionedResolverAbi,
   poolManagerAbi,
   poolSwapTestAbi,
   scorerAbi,
   vaultAbi,
 } from "./abis";
 import type { Deployment, PoolKey } from "./deployment";
-import { APPETITE, CONTEXT, MANDATE, encodeAppetite, encodeMandate, type Appetite, type Mandate } from "./ens";
-import { NO_SWAP, agentRecord, openedSeat, registeredAgent, type SeatOpen } from "./write";
+import { CONTEXT, MANDATE, encodeMandate, type Mandate } from "./records";
+import { NO_SWAP, openedSeat, registeredAgent, type SeatOpen } from "./write";
 
 export type Call = { to: Address; value?: bigint; data: Hex };
 
@@ -33,7 +31,7 @@ export function approveCalls(d: Deployment, spender: Address): Call[] {
 }
 
 export function registerCalls(d: Deployment, uri: string): Call[] {
-  return [{ to: d.sepolia.erc8004.identity, data: encodeFunctionData({ abi: identityRegistryAbi, functionName: "register", args: [uri] }) }];
+  return [{ to: d.ref.erc8004.identity, data: encodeFunctionData({ abi: identityRegistryAbi, functionName: "register", args: [uri] }) }];
 }
 
 export function openSeatCalls(d: Deployment, o: SeatOpen): Call[] {
@@ -74,21 +72,12 @@ export function pokeCalls(d: Deployment, seats: Address[]): Call[] {
   return seats.map((s) => ({ to: d.scorer, data: encodeFunctionData({ abi: scorerAbi, functionName: "poke", args: [s] }) }));
 }
 
-export function textCalls(resolver: Address, name: Hex, key: string, value: string): Call[] {
-  return [{ to: resolver, data: encodeFunctionData({ abi: permissionedResolverAbi, functionName: "setText", args: [name, key, value] }) }];
+export function textCalls(d: Deployment, agentId: bigint, key: string, value: string): Call[] {
+  return [{ to: d.records, data: encodeFunctionData({ abi: arenaRecordsAbi, functionName: "setText", args: [agentId, key, value] }) }];
 }
 
-export function mandateCalls(resolver: Address, name: Hex, m: Mandate): Call[] {
-  return [{ to: resolver, data: encodeFunctionData({ abi: permissionedResolverAbi, functionName: "setData", args: [name, MANDATE, encodeMandate(m)] }) }];
-}
-
-export function appetiteCalls(resolver: Address, name: Hex, a: Appetite): Call[] {
-  return [{ to: resolver, data: encodeFunctionData({ abi: permissionedResolverAbi, functionName: "setData", args: [name, APPETITE, encodeAppetite(a)] }) }];
-}
-
-export function claimCalls(d: Deployment, label: string): Call[] {
-  if (!d.lpNamer) throw new Error("deployment has no lpNamer");
-  return [{ to: d.lpNamer, data: encodeFunctionData({ abi: lpNamerAbi, functionName: "claim", args: [label] }) }];
+export function mandateCalls(d: Deployment, agentId: bigint, m: Mandate): Call[] {
+  return [{ to: d.records, data: encodeFunctionData({ abi: arenaRecordsAbi, functionName: "setData", args: [agentId, MANDATE, encodeMandate(m)] }) }];
 }
 
 export function adoptMandateCalls(d: Deployment, agentId: bigint): Call[] {
@@ -122,10 +111,6 @@ export function migrateCalls(from: Address, shares: bigint, to: Address, minShar
   return [{ to: from, data: encodeFunctionData({ abi: vaultAbi, functionName: "migrate", args: [shares, to, minSharesOut] }) }];
 }
 
-export function followCreateCalls(d: Deployment, agentId: bigint): Call[] {
-  return [{ to: d.factory, data: encodeFunctionData({ abi: arenaFactoryAbi, functionName: "createFollowVault", args: [d.poolId, agentId] }) }];
-}
-
 export const SQRT_PRICE_1_1 = 79228162514264337593543950336n;
 
 export const poolIdOf = (k: PoolKey): Hex =>
@@ -141,7 +126,7 @@ export function createArenaCalls(d: Deployment, key: PoolKey, label: string, o: 
   const p = { ...d.params, ...o.params };
   return [
     ...(o.approve === false ? [] : approveCalls(d, d.modifyLiquidityTest)),
-    { to: d.sepolia.uniswap.poolManager, data: encodeFunctionData({ abi: poolManagerAbi, functionName: "initialize", args: [key, SQRT_PRICE_1_1] }) },
+    { to: d.ref.uniswap.poolManager, data: encodeFunctionData({ abi: poolManagerAbi, functionName: "initialize", args: [key, SQRT_PRICE_1_1] }) },
     {
       to: d.modifyLiquidityTest,
       data: encodeFunctionData({
@@ -177,10 +162,6 @@ export function createArenaCalls(d: Deployment, key: PoolKey, label: string, o: 
   ];
 }
 
-export function followSyncCalls(vault: Address): Call[] {
-  return [{ to: vault, data: encodeFunctionData({ abi: followVaultAbi, functionName: "sync", args: [NO_SWAP] }) }];
-}
-
 export type EnterBatched = {
   label: string;
   uri?: string;
@@ -193,7 +174,6 @@ export type EnterBatched = {
 
 export async function enterBatched(
   send: (calls: Call[]) => Promise<TransactionReceipt>,
-  client: Pick<PublicClient, "readContract">,
   d: Deployment,
   owner: Address,
   o: EnterBatched,
@@ -214,8 +194,7 @@ export async function enterBatched(
   );
   if (!seat) throw new Error("seat not found");
 
-  const { resolver, name } = await agentRecord(client, d, agentId);
-  if (o.context) await run(textCalls(resolver, name, CONTEXT, o.context));
+  if (o.context) await run(textCalls(d, agentId, CONTEXT, o.context));
 
-  return { agentId, seat, name, receipts };
+  return { agentId, seat, label: o.label, receipts };
 }

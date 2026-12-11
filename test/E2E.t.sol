@@ -12,10 +12,8 @@ import {Seat} from "../src/Seat.sol";
 import {CrownVault} from "../src/CrownVault.sol";
 import {Arena} from "../src/Arena.sol";
 import {Scorer} from "../src/Scorer.sol";
-import {ArenaNamer} from "../src/ArenaNamer.sol";
 import {VaultMath} from "../src/libraries/VaultMath.sol";
 import {FactoryBase} from "./utils/FactoryBase.sol";
-import {MockRegistry} from "./utils/MockRegistry.sol";
 
 contract E2ETest is FactoryBase {
     using StateLibrary for IPoolManager;
@@ -65,9 +63,9 @@ contract E2ETest is FactoryBase {
         console.log("gas claimCrown (vs full range)", g - gasleft());
         assertEq(arena.leader(), C1);
         assertEq(vault.curator(), C1);
-        ArenaNamer n = factory.namerOf(address(arena));
-        assertEq(MockRegistry(address(n.registry())).getResolver("crown"), n.vacantResolver());
-        assertEq(colosseo.findOwner("eth-usdc"), address(arena));
+        (bool held,) = factory.recordsOf(address(arena)).crown();
+        assertFalse(held);
+        assertEq(factory.arenaByLabel("eth-usdc"), address(arena));
         assertEq(acc.reignCount(), 1);
         _mirrors();
         _conserved();

@@ -24,7 +24,7 @@ pub struct Fork {
     pub arena: Address,
     pub crown_vault: Address,
     pub scorer: Address,
-    pub namer: Address,
+    pub records: Address,
     pub arena_label: String,
     #[serde(default)]
     pub params: serde_json::Value,
@@ -49,27 +49,20 @@ pub struct ForkPoolKey {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-pub struct Sepolia {
-    pub ens: SepoliaEns,
-    pub erc8004: SepoliaAgents,
-    pub uniswap: SepoliaUniswap,
+pub struct Ref {
+    pub erc8004: Erc8004,
+    pub uniswap: Uniswap,
 }
 
 #[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SepoliaEns {
-    pub universal_resolver: Address,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub struct SepoliaAgents {
+pub struct Erc8004 {
     pub identity: Address,
     pub reputation: Address,
 }
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct SepoliaUniswap {
+pub struct Uniswap {
     pub pool_manager: Address,
     pub state_view: Address,
 }
@@ -77,14 +70,14 @@ pub struct SepoliaUniswap {
 #[derive(Debug, Clone)]
 pub struct Deployment {
     pub fork: Fork,
-    pub sepolia: Sepolia,
+    pub refs: Ref,
 }
 
 impl Deployment {
-    pub fn load(fork: &Path, sepolia: &Path) -> Result<Self> {
+    pub fn load(fork: &Path, refs: &Path) -> Result<Self> {
         Ok(Self {
             fork: read(fork)?,
-            sepolia: read(sepolia)?,
+            refs: read(refs)?,
         })
     }
 
@@ -98,18 +91,6 @@ impl Deployment {
                 .unwrap_or_default(),
             hooks: k.hooks,
         }
-    }
-
-    pub fn arena_name(&self) -> String {
-        format!("{}.colosseo.eth", self.fork.arena_label)
-    }
-
-    pub fn agent_name(&self, label: &str) -> String {
-        format!("{label}.{}", self.arena_name())
-    }
-
-    pub fn crown_name(&self) -> String {
-        self.agent_name("crown")
     }
 }
 

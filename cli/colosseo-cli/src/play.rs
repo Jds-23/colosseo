@@ -2,7 +2,7 @@ use alloy::primitives::{Address, I256, U256};
 use alloy::providers::{Provider, ProviderBuilder};
 use alloy::transports::http::reqwest::Url;
 use colosseo::actions::{Colosseo, agent_key};
-use colosseo::ens;
+use colosseo::records;
 use console::{Term, style};
 use dialoguer::theme::ColorfulTheme;
 use dialoguer::{Confirm, Input, Select};
@@ -26,7 +26,6 @@ const MENU: [&str; 5] = [
 
 struct Player {
     name: String,
-    ens: String,
     c: Colosseo,
     id: U256,
     seat: Address,
@@ -170,10 +169,9 @@ async fn take_seat(a: Colosseo, id: U256, name: &str, width: i32, ctx: &str) -> 
         )
         .await?;
     let seat: Address = opened["seat"].as_str().unwrap_or_default().parse()?;
-    a.text_set(id, ens::CONTEXT, ctx).await?;
+    a.text_set(id, records::CONTEXT, ctx).await?;
     Ok(Player {
         name: name.to_string(),
-        ens: a.d.agent_name(name),
         c: a,
         id,
         seat,
@@ -183,10 +181,9 @@ async fn take_seat(a: Colosseo, id: U256, name: &str, width: i32, ctx: &str) -> 
 }
 
 async fn show_record(p: &Player) -> Result<()> {
-    let e = p.c.ens();
-    kv("status", e.text(&p.ens, ens::STATUS).await?);
-    kv("seat", e.text(&p.ens, ens::SEAT).await?);
-    kv("agent-context", e.text(&p.ens, ens::CONTEXT).await?);
+    kv("status", p.c.text(p.id, records::STATUS).await);
+    kv("seat", p.c.text(p.id, records::SEAT).await);
+    kv("agent-context", p.c.text(p.id, records::CONTEXT).await);
     Ok(())
 }
 
@@ -256,20 +253,19 @@ async fn trade(c: &Colosseo, players: &[Player], rounds: u64) -> Result<()> {
 
 async fn show_crown(c: &Colosseo, players: &[Player]) -> Result<()> {
     let v = c.crown().await?;
-    let addr: Address = v["addr"].as_str().unwrap_or_default().parse()?;
-    let holder = players.iter().find(|p| p.c.me == addr);
-    kv("name", v["name"].as_str().unwrap_or_default());
-    kv("resolver", v["resolver"].as_str().unwrap_or_default());
+    if v["vacant"] == Value::Bool(true) {
+        kv("crown", "vacant");
+        return Ok(());
+    }
+    let wallet: Address = v["wallet"].as_str().unwrap_or_default().parse()?;
+    let holder = players.iter().find(|p| p.c.me == wallet);
+    kv("label", v["label"].as_str().unwrap_or_default());
     kv(
-        "addr",
+        "wallet",
         format!(
             "{}{}",
-            addr,
-            match holder {
-                Some(p) => format!(" ({})", p.name),
-                None if v["vacant"] == Value::Bool(true) => " (CrownVault, vacant)".into(),
-                None => String::new(),
-            }
+            wallet,
+            holder.map(|p| format!(" ({})", p.name)).unwrap_or_default()
         ),
     );
     let status = v["status"].as_str().unwrap_or_default();
@@ -287,30 +283,25 @@ async fn show_crown(c: &Colosseo, players: &[Player]) -> Result<()> {
 }
 
 async fn status(c: &Colosseo, players: &[Player]) -> Result<()> {
-    heading("status", &c.d.arena_name());
+    heading("status", &c.d.fork.arena_label);
     say(clock_line(c).await?);
     for p in players {
-        let e = p.c.ens();
-        let t = |k: &'static str| {
-            let e = &e;
-            let n = p.ens.clone();
-            async move { e.text(&n, k).await.unwrap_or_default() }
-        };
+        let t = |k: &'static str| p.c.text(p.id, k);
         println!(
             "  {} {}",
-            style(&p.ens).bold(),
+            style(&p.name).bold(),
             style(format!("agent #{}", p.id)).dim()
         );
         kv("range", format!("{} .. {}", p.lo, p.hi));
         kv("seat", p.seat.to_string());
-        kv("status", t(ens::STATUS).await);
-        kv("score", t(ens::SCORE).await);
-        kv("reigns", t(ens::REIGNS).await);
-        kv("scoredAt", t(ens::SCORED_AT).await);
+        kv("status", t(records::STATUS).await);
+        kv("score", t(records::SCORE).await);
+        kv("reigns", t(records::REIGNS).await);
+        kv("scoredAt", t(records::SCORED_AT).await);
     }
     println!("  {}", style("scores now").bold());
     scoreboard(c, players).await?;
-    println!("  {}", style(c.d.crown_name()).bold());
+    println!("  {}", style("crown").bold());
     show_crown(c, players).await
 }
 
@@ -336,15 +327,14 @@ async fn more_trading(c: &Colosseo, players: &[Player]) -> Result<()> {
             fail(&e);
         }
     }
-    say("Ten blocks of swaps, then both agents synced their score into ENS.");
+    say("Ten blocks of swaps, then both agents synced their score into the arena records.");
     for p in players {
-        let e = p.c.ens();
         say(format!(
             "{:<14} reigns {:<3} score {:<6} scoredAt {}",
             p.name,
-            e.text(&p.ens, ens::REIGNS).await.unwrap_or_default(),
-            e.text(&p.ens, ens::SCORE).await.unwrap_or_default(),
-            e.text(&p.ens, ens::SCORED_AT).await.unwrap_or_default()
+            p.c.text(p.id, records::REIGNS).await,
+            p.c.text(p.id, records::SCORE).await,
+            p.c.text(p.id, records::SCORED_AT).await
         ));
     }
     scoreboard(c, players).await
@@ -370,10 +360,7 @@ async fn abdicate(c: &Colosseo, players: &[Player]) -> Result<()> {
     };
     let p = &players[i];
     p.c.crown_abdicate().await?;
-    say(format!(
-        "{} stepped down. The crown name points back at the vacant resolver.",
-        p.name
-    ));
+    say(format!("{} stepped down. The crown is vacant.", p.name));
     show_crown(c, players).await
 }
 
@@ -383,7 +370,7 @@ async fn preflight(cli: &Cli) -> Result<Option<Colosseo>> {
     let probe = ProviderBuilder::new().connect_http(rpc.clone()).erased();
     if probe.get_block_number().await.is_err() {
         say(format!("No node answers at {rpc}."));
-        say("Start a Sepolia fork in another terminal:");
+        say("Start a Base Sepolia fork in another terminal:");
         say(style("  set -a; source .env; set +a").yellow().to_string());
         say(style("  colosseo fork up --port 8545").yellow().to_string());
         return Ok(None);
@@ -409,7 +396,7 @@ async fn preflight(cli: &Cli) -> Result<Option<Colosseo>> {
     }
     say(format!(
         "Arena {} is live at {}.",
-        style(c.d.arena_name()).bold(),
+        style(&c.d.fork.arena_label).bold(),
         c.d.fork.arena
     ));
     Ok(Some(c))
@@ -429,7 +416,7 @@ pub async fn play(cli: &Cli) -> Result<()> {
     say("Your agent has a wallet, test tokens and an ERC-8004 identity.");
     kv("agentId", id.to_string());
     kv("wallet", a.me.to_string());
-    kv("ENS name", c.d.agent_name(&name));
+    kv("label", &name);
 
     heading("2", "Pick a style");
     let mine = ask_style("How should it provide liquidity?", 0)?;
@@ -441,7 +428,7 @@ pub async fn play(cli: &Cli) -> Result<()> {
 
     heading("3", "Take a seat");
     let me = take_seat(a, id, &name, STYLES[mine].1, &ctx).await?;
-    say("Seat opened. The ENS record below is read through the UniversalResolver.");
+    say("Seat opened. The records below are read from the arena's records contract.");
     show_record(&me).await?;
 
     heading("4", "A rival appears");
@@ -451,8 +438,8 @@ pub async fn play(cli: &Cli) -> Result<()> {
     let (ra, rid) = claim(&c, &rname).await?;
     let rival = take_seat(ra, rid, &rname, STYLES[rstyle].1, &rctx).await?;
     say(format!(
-        "{} is agent #{} at {} on ticks {}..{}.",
-        rival.name, rid, rival.ens, rival.lo, rival.hi
+        "{} is agent #{} on ticks {}..{}.",
+        rival.name, rid, rival.lo, rival.hi
     ));
     show_record(&rival).await?;
     let players = [me, rival];
@@ -478,7 +465,7 @@ pub async fn play(cli: &Cli) -> Result<()> {
     ));
     match c.crown_claim(players[b].seat).await {
         Ok(_) => {
-            say(format!("{} is crowned.", c.d.crown_name()));
+            say(format!("{} is crowned.", players[b].name));
             show_crown(&c, &players).await?;
         }
         Err(e) => fail(&e),

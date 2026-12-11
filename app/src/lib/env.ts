@@ -1,5 +1,5 @@
 import raw from "@deployment";
-import { chainOf, loadDeployment, forkChain, type Deployment } from "@colosseo/sdk";
+import { baseSepolia, chainOf, loadDeployment, forkChain, type Deployment } from "@colosseo/sdk";
 import { createPublicClient, http, type Hash, type PublicClient } from "viem";
 
 const arenaParam = new URLSearchParams(location.search).get("arena")?.toLowerCase();
@@ -10,9 +10,9 @@ export const deployment: Deployment | null = raw && raw.arena ? loadDeployment({
 export const chain = deployment ? chainOf(deployment) : forkChain;
 export const rpcUrl: string = import.meta.env.VITE_RPC_URL || chain.rpcUrls.default.http[0];
 export const publicClient = createPublicClient({ chain, transport: http(rpcUrl, { retryCount: 1 }), batch: { multicall: true } }) as PublicClient;
-export const explorer: string | null = (raw?.explorer as string | undefined) || import.meta.env.VITE_EXPLORER_URL || null;
+export const explorer: string | null = (raw?.explorer as string | undefined) || import.meta.env.VITE_EXPLORER_URL || (chain.id === baseSepolia.id ? baseSepolia.blockExplorers.default.url : null);
 export const adminUrl: string | null = import.meta.env.DEV ? import.meta.env.VITE_ADMIN_RPC || rpcUrl : null;
 
 export const txUrl = (hash: Hash) => (explorer ? `${explorer.replace(/\/$/, "")}/tx/${hash}` : null);
-export const ensUrl = (name: string) => `https://sepolia.app.ens.domains/${name}`;
-export const userOpUrl = (hash: Hash) => `https://eth-sepolia.blockscout.com/op/${hash}`;
+export const addressUrl = (a: string) => (explorer ? `${explorer.replace(/\/$/, "")}/address/${a}` : null);
+export const userOpUrl = (hash: Hash) => `https://base-sepolia.blockscout.com/op/${hash}`;

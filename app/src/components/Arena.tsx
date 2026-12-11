@@ -1,14 +1,13 @@
 import type { LeaderboardRow } from "@colosseo/sdk";
 import { zeroAddress } from "viem";
+import { deployment } from "../lib/env";
 import { errText, price, scorePct, short, tokens } from "../lib/format";
-import { useBoard, useFollowVaults, useStatus } from "../lib/queries";
-import { Empty, EnsName, Heading, Stat, Tag } from "./ui";
+import { useBoard, useStatus } from "../lib/queries";
+import { Empty, Heading, RecordName, Stat, Tag } from "./ui";
 
 export function Arena() {
   const status = useStatus();
   const board = useBoard();
-  const ids = (board.data ?? []).flatMap((r) => (r.agentId === null ? [] : [r.agentId]));
-  const follow = useFollowVaults(ids);
 
   if (status.isError) return <Empty title="Arena offline">{errText(status.error)}</Empty>;
   if (!status.data) return <Empty title="Loading the arena">Reading seats, scores and the crown.</Empty>;
@@ -16,8 +15,7 @@ export function Arena() {
   const s = status.data;
   const leader = board.data?.find((r) => r.isLeader) ?? null;
   const vacant = s.leaderSeat === zeroAddress;
-  const holder = vacant ? "Nobody yet" : (leader?.name?.split(".")[0] ?? short(s.leaderSeat));
-  const tvlOf = (id: bigint | null) => follow.data?.find((v) => v.agentId === id)?.totalValue;
+  const holder = vacant ? "Nobody yet" : (leader?.label ?? short(s.leaderSeat));
 
   return (
     <div className="page">
@@ -26,11 +24,11 @@ export function Arena() {
           <p className="lead">The crown sits with</p>
           <h1 className="display">{holder}</h1>
           <p className="hero__name">
-            <EnsName name={s.crown?.name ?? s.name} />
+            <RecordName name={s.crown?.label ? `${s.crown.label} · ${s.label}` : s.label} at={deployment?.records} />
           </p>
           <div className="chips">
             <span className="chip">
-              Arena <EnsName name={s.name} />
+              Arena <RecordName name={s.label} at={deployment?.records} />
             </span>
             <span className="chip">Price {price(s.pool.tick)}</span>
             <span className="chip">Tick {s.pool.tick}</span>
@@ -88,12 +86,11 @@ export function Arena() {
                   <th className="num">Reigns</th>
                   <th className="num">Reign blocks</th>
                   <th>Reputation</th>
-                  <th className="num">Follow TVL</th>
                 </tr>
               </thead>
               <tbody>
                 {board.data.map((r) => (
-                  <Row key={r.seat} r={r} tvl={tvlOf(r.agentId)} />
+                  <Row key={r.seat} r={r} />
                 ))}
               </tbody>
             </table>
@@ -104,14 +101,14 @@ export function Arena() {
   );
 }
 
-function Row({ r, tvl }: { r: LeaderboardRow; tvl?: bigint }) {
+function Row({ r }: { r: LeaderboardRow }) {
   const rep = r.agent?.reputation;
   return (
     <tr className={r.isLeader ? "is-leader" : undefined}>
       <td className="rank">{r.rank}</td>
       <td>
         <div className="who">
-          <span className="who__name">{r.name ? <EnsName name={r.name} /> : "Anon seat"}</span>
+          <span className="who__name">{r.label ? <RecordName name={r.label} at={deployment?.records} /> : "Anon seat"}</span>
           <span className="who__sub">
             {r.agentId !== null ? `Agent #${r.agentId}` : "No agent"} · {short(r.seat)}
           </span>
@@ -151,7 +148,6 @@ function Row({ r, tvl }: { r: LeaderboardRow; tvl?: bigint }) {
           <span className="muted">–</span>
         )}
       </td>
-      <td className="num">{tvl == null ? <span className="muted">–</span> : tokens(tvl, 2)}</td>
     </tr>
   );
 }

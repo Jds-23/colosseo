@@ -1,0 +1,50 @@
+{
+  "arena": "0x470A8a0bb8A54623bC59C9787c05B9A1b97c6389",
+  "arenaLabel": "eth-usdc",
+  "chainId": 84532,
+  "crownVault": "0x3b16D8Ab2732A98E994ea53f5606795df9E2439d",
+  "deployBlock": 70246011,
+  "deployer": "0xdd84167f325E7fd205FDAc5c6D4342b78303154d",
+  "erc8004": {
+    "identity": "0x8004A818BFB912233c491871b3d84c89A494BD9e",
+    "reputation": "0x8004B663056A597Dffe9eCcC1965A193B7388713",
+    "validation": "0x8004Cb1BF31DAf7788923b405b754f57acEB4272"
+  },
+  "factory": "0xb5D0a0ccBCe31add1A232456bFF559Fbb7b99141",
+  "hook": "0xDfCa0C0632724E1C0De7b14b8D62A2a615Ca90C0",
+  "modifyLiquidityTest": "0x788bC5b42cf0Fc577605e5EC4275161B66dbcCad",
+  "params": {
+    "marginBps": 10,
+    "maxSeats": 3,
+    "minAge": 180,
+    "minHalfWidth": 100,
+    "minReign": 12,
+    "perfBps": 2000,
+    "scoreWindow": 60,
+    "seatSize": 10000000000000000000,
+    "window": 180
+  },
+  "poolId": "0x7255ee2f00ac6a72064e16e2493e5635ecec2b4ef32802af1d1188732354a393",
+  "poolKey": {
+    "currency0": "0x1f5f9b2192450CD8B0c37DE95c920762b96597e7",
+    "currency1": "0x5B57C936a5eE3918613d4Cd2C7757F120c292CF1",
+    "fee": 500,
+    "hooks": "0xDfCa0C0632724E1C0De7b14b8D62A2a615Ca90C0",
+    "tickSpacing": 10
+  },
+  "poolSwapTest": "0xD7E29A57EA6968BC6e306fE7c8BFE12A5b64919B",
+  "records": "0x4FB1aF299091769e4aff491869d8394633eCB8d5",
+  "scorer": "0xc762395e34AD33C3d4fa4d851e8eA745311e27Bd",
+  "tokens": {
+    "currency0": "0x1f5f9b2192450CD8B0c37DE95c920762b96597e7",
+    "currency1": "0x5B57C936a5eE3918613d4Cd2C7757F120c292CF1"
+  },
+  "uniswap": {
+    "poolManager": "0x05E73354cFDd6745C338b50BcFDfA3Aa6fA03408",
+    "stateView": "0x571291b572ed32ce6751a2cb2486ebee8defb9b4",
+    "positionManager": "0x4b2c77d209d3405f41a037ec6c77f7f5b8e2ca80",
+    "poolSwapTest": "0x8b5bcc363dde2614281ad875bad385e0a785d3b9",
+    "permit2": "0x000000000022D473030F116dDEE9F6B43aC78BA3",
+    "create2Deployer": "0x4e59b44847b379578588920cA78FbF26c0B4956C"
+  }
+}

@@ -4,19 +4,14 @@ pragma solidity ^0.8.26;
 import {console} from "forge-std/Test.sol";
 import {LibClone} from "solady/utils/LibClone.sol";
 import {LibString} from "solady/utils/LibString.sol";
-import {TickMath} from "v4-core/src/libraries/TickMath.sol";
 
 import {Seat} from "../src/Seat.sol";
 import {Arena} from "../src/Arena.sol";
-import {ArenaNamer} from "../src/ArenaNamer.sol";
-import {FollowVault} from "../src/FollowVault.sol";
-import {IArenaNamer} from "../src/interfaces/IArenaNamer.sol";
+import {ArenaRecords} from "../src/ArenaRecords.sol";
+import {IArenaRecords} from "../src/interfaces/IArenaRecords.sol";
 import {MandateLib, Mandate} from "../src/libraries/MandateLib.sol";
 import {ArenaBase} from "./utils/ArenaBase.sol";
-import {NamerKit} from "./utils/NamerKit.sol";
-import {VaultClone} from "./utils/VaultClone.sol";
 import {MockIdentity} from "./utils/MockERC8004.sol";
-import {MockPermissionedResolver} from "./utils/MockPermissionedResolver.sol";
 
 contract GasBurner {
     fallback() external {
@@ -24,18 +19,21 @@ contract GasBurner {
     }
 }
 
-contract ArenaIdentityTest is ArenaBase, NamerKit {
+contract ArenaIdentityTest is ArenaBase {
     uint256 constant KID = 0;
     uint256 constant HID = 1;
     address constant WALLET = address(0xB0B);
     address constant STRANGER = address(0x5757);
 
-    ArenaNamer real;
+    ArenaRecords real;
 
     function setUp() public override {
         super.setUp();
-        real = _deployNamer(address(this), identity);
-        namer = real;
+        real = ArenaRecords(LibClone.clone(address(new ArenaRecords())));
+        address next = vm.computeCreateAddress(address(this), vm.getNonce(address(this)));
+        vm.prank(address(0xDE9));
+        real.initialize(next);
+        records = real;
         _deploy(K);
         assertEq(real.arena(), address(arena));
         identity.set(KID, A, address(0));
@@ -48,8 +46,19 @@ contract ArenaIdentityTest is ArenaBase, NamerKit {
         s = Seat(arena.openAgentSeat(agentId, label, lo, hi, 1e20, 1e20, 0));
     }
 
-    function _status(uint256 agentId, string memory label) internal view returns (string memory) {
-        return _ensText(real.resolverOf(agentId), label, "colosseo.status");
+    function _status(uint256 agentId, string memory) internal view returns (string memory) {
+        return real.text(agentId, "colosseo.status");
+    }
+
+    function _crowned(uint256 agentId) internal view {
+        (bool held, uint256 id) = real.crown();
+        assertTrue(held);
+        assertEq(id, agentId);
+    }
+
+    function _vacant() internal view {
+        (bool held,) = real.crown();
+        assertFalse(held);
     }
 
     function _summary(uint256 agentId, string memory tag) internal view returns (uint64 n, int128 v) {
@@ -90,9 +99,9 @@ contract ArenaIdentityTest is ArenaBase, NamerKit {
         assertTrue(arena.isAgentSeat(address(s)));
         assertEq(arena.seatOfAgent(KID), address(s));
         assertEq(real.walletOf(KID), A);
-        assertEq(ensRegistry.findOwner("kestrel"), A);
+        assertEq(real.agentOf("kestrel"), KID);
         assertEq(_status(KID, "kestrel"), "seated");
-        assertEq(_ensText(real.resolverOf(KID), "kestrel", "colosseo.seat"), LibString.toHexString(address(s)));
+        assertEq(real.text(KID, "colosseo.seat"), LibString.toHexString(address(s)));
     }
 
     function test_agentWallet_opens() public {
@@ -120,21 +129,10 @@ contract ArenaIdentityTest is ArenaBase, NamerKit {
         arena.openAgentSeat(99, "nobody", -1000, 1000, 1e20, 1e20, 0);
     }
 
-    function test_agentZero_mandate_and_follow() public {
-        FollowVault impl = new FollowVault(manager, hook, acc);
-        FollowVault fv = FollowVault(
-            LibClone.clone(address(impl), abi.encodePacked(VaultClone.args(key, address(arena), 2000, 50, 50), KID))
-        );
-        fv.initialize(TickMath.minUsableTick(key.tickSpacing), TickMath.maxUsableTick(key.tickSpacing));
-        gate.setRegistrar(address(fv), true);
-        _fund(ALICE, address(fv));
-        vm.prank(ALICE);
-        fv.deposit(1e20, 1e20, 0);
-
+    function test_agentZero_mandate() public {
         Seat s = _enter(A, KID, "kestrel", -1000, 1000);
-        MockPermissionedResolver r = MockPermissionedResolver(real.resolverOf(KID));
         vm.prank(A);
-        r.setData(_ensName("kestrel"), "colosseo.mandate", abi.encode(Mandate(2400, 0, 0, 0, 0, 0)));
+        real.setData(KID, "colosseo.mandate", abi.encode(Mandate(2400, 0, 0, 0, 0, 0)));
         arena.adoptMandate(KID);
         _step(N);
         vm.prank(A);
@@ -142,19 +140,15 @@ contract ArenaIdentityTest is ArenaBase, NamerKit {
         arena.rebalanceSeat(address(s), -1000, 1000, none, none);
         vm.prank(A);
         arena.rebalanceSeat(address(s), -1200, 1200, none, none);
-
-        assertEq(fv.seat(), address(s));
-        assertEq(fv.curator(), A);
-        fv.sync(none);
-        assertEq(fv.tickLower(), -1200);
-        assertEq(fv.tickUpper(), 1200);
+        assertEq(s.tickLower(), -1200);
+        assertEq(s.tickUpper(), 1200);
     }
 
     function test_crown_pointsAtAgent_feedback() public {
         Seat a = _crownable();
         arena.claimCrown(address(a), none);
         assertEq(arena.leaderSeat(), address(a));
-        assertEq(ensRegistry.getResolver("crown"), real.resolverOf(KID));
+        _crowned(KID);
         assertEq(_status(KID, "kestrel"), "crowned");
         (uint64 n, int128 v) = _summary(KID, "crowned");
         assertEq(n, 1);
@@ -169,7 +163,7 @@ contract ArenaIdentityTest is ArenaBase, NamerKit {
         vm.roll(block.number + 25);
         vm.prank(A);
         arena.abdicate(none);
-        assertEq(ensRegistry.getResolver("crown"), address(vacant));
+        _vacant();
         assertEq(_status(KID, "kestrel"), "seated");
         (uint64 n, int128 v) = _summary(KID, "reignBlocks");
         assertEq(n, 1);
@@ -182,10 +176,10 @@ contract ArenaIdentityTest is ArenaBase, NamerKit {
         Seat k = _enter(A, KID, "kestrel", -1000, 1000);
         Seat c = _open(C, -2000, 2000);
         arena.crown(address(k), none);
-        assertEq(ensRegistry.getResolver("crown"), real.resolverOf(KID));
+        _crowned(KID);
         vm.roll(block.number + 7);
         arena.crown(address(c), none);
-        assertEq(ensRegistry.getResolver("crown"), address(vacant));
+        _vacant();
         assertEq(_status(KID, "kestrel"), "seated");
         (uint64 n, int128 v) = _summary(KID, "reignBlocks");
         assertEq(n, 1);
@@ -197,7 +191,7 @@ contract ArenaIdentityTest is ArenaBase, NamerKit {
         Seat h = _enter(B, HID, "heron", -2000, 2000);
         arena.crown(address(k), none);
         arena.crown(address(h), none);
-        assertEq(ensRegistry.getResolver("crown"), real.resolverOf(HID));
+        _crowned(HID);
         assertEq(_status(KID, "kestrel"), "seated");
         assertEq(_status(HID, "heron"), "crowned");
     }
@@ -221,15 +215,15 @@ contract ArenaIdentityTest is ArenaBase, NamerKit {
         assertEq(_status(KID, "kestrel"), "closed");
     }
 
-    function test_broken_ens_and_reputation_doNotBlock() public {
+    function test_broken_records_and_reputation_doNotBlock() public {
         Seat k = _enter(A, KID, "kestrel", -1000, 1000);
-        ensRegistry.setBroken(true);
         reputation.setBroken(true);
-        vm.mockCallRevert(address(real), abi.encodeWithSelector(IArenaNamer.left.selector), "dead");
-        vm.mockCallRevert(address(real), abi.encodeWithSelector(IArenaNamer.abdicated.selector), "dead");
+        vm.mockCallRevert(address(real), abi.encodeWithSelector(IArenaRecords.crowned.selector), "dead");
+        vm.mockCallRevert(address(real), abi.encodeWithSelector(IArenaRecords.left.selector), "dead");
+        vm.mockCallRevert(address(real), abi.encodeWithSelector(IArenaRecords.abdicated.selector), "dead");
         arena.crown(address(k), none);
         assertEq(arena.leaderSeat(), address(k));
-        assertEq(ensRegistry.getResolver("crown"), address(vacant));
+        _vacant();
         vm.startPrank(A);
         arena.abdicate(none);
         arena.closeSeat(address(k));
@@ -238,16 +232,34 @@ contract ArenaIdentityTest is ArenaBase, NamerKit {
         assertEq(arena.seatOfAgent(KID), address(0));
         assertEq(_status(KID, "kestrel"), "seated");
 
-        ensRegistry.setBroken(false);
         Seat k2 = _enter(A, KID, "kestrel", -1000, 1000);
-        ensRegistry.setBroken(true);
         _open(C, -2000, 2000);
         _open(D, -3000, 3000);
         _empty(k2, A);
         _open(B, -1500, 1500);
         assertEq(arena.openedAt(address(k2)), 0);
+        assertEq(_status(KID, "kestrel"), "seated");
         (uint64 n,) = _summary(KID, "evicted");
         assertEq(n, 0);
+    }
+
+    function test_wallet_rotation_movesWriteAccess() public {
+        identity.set(KID, A, WALLET);
+        Seat k = _enter(A, KID, "kestrel", -1000, 1000);
+        vm.prank(WALLET);
+        real.setText(KID, "agent-context", "hawk");
+        vm.prank(A);
+        arena.closeSeat(address(k));
+        address hot = address(0x407);
+        identity.set(KID, A, hot);
+        _enter(A, KID, "kestrel", -1000, 1000);
+        assertEq(real.walletOf(KID), hot);
+        vm.prank(WALLET);
+        vm.expectRevert(ArenaRecords.NotWallet.selector);
+        real.setText(KID, "agent-context", "stale");
+        vm.prank(hot);
+        real.setText(KID, "agent-context", "fresh");
+        assertEq(real.text(KID, "agent-context"), "fresh");
     }
 
     function test_gasGriefingReputation_cannotBlockClaimCrown() public {
@@ -257,10 +269,10 @@ contract ArenaIdentityTest is ArenaBase, NamerKit {
         arena.claimCrown(address(a), none);
         console.log("gas claimCrown with gas-burning reputation", g - gasleft());
         assertEq(arena.leaderSeat(), address(a));
-        assertEq(ensRegistry.getResolver("crown"), real.resolverOf(KID));
+        _crowned(KID);
     }
 
-    function test_gasGriefingNamer_cannotBlockAbdicate() public {
+    function test_gasGriefingRecords_cannotBlockAbdicate() public {
         Seat k = _enter(A, KID, "kestrel", -1000, 1000);
         arena.crown(address(k), none);
         vm.etch(address(real), address(new GasBurner()).code);
@@ -284,16 +296,15 @@ contract ArenaIdentityTest is ArenaBase, NamerKit {
         arena.sync(address(k));
         (int256 sc,, bool ok) = scorer.scoreN(address(k), address(0));
         assertTrue(ok);
-        address r = real.resolverOf(KID);
-        assertEq(_ensText(r, "kestrel", "colosseo.score"), LibString.toString(sc / 1e14));
-        assertEq(_ensText(r, "kestrel", "colosseo.reigns"), "1");
-        assertEq(_ensText(r, "kestrel", "colosseo.reignBlocks"), "9");
-        assertEq(_ensText(r, "kestrel", "colosseo.scoredAt"), LibString.toString(block.number));
+        assertEq(real.text(KID, "colosseo.score"), LibString.toString(sc / 1e14));
+        assertEq(real.text(KID, "colosseo.reigns"), "1");
+        assertEq(real.text(KID, "colosseo.reignBlocks"), "9");
+        assertEq(real.text(KID, "colosseo.scoredAt"), LibString.toString(block.number));
     }
 
     function test_sync_anonymous_noop_unknown_reverts() public {
         Seat c = _open(C, -1000, 1000);
-        vm.expectCall(address(real), abi.encodeWithSelector(IArenaNamer.snapshot.selector), 0);
+        vm.expectCall(address(real), abi.encodeWithSelector(IArenaRecords.snapshot.selector), 0);
         arena.sync(address(c));
         vm.expectRevert(Arena.UnknownSeat.selector);
         arena.sync(address(0xdead));
@@ -301,28 +312,27 @@ contract ArenaIdentityTest is ArenaBase, NamerKit {
 
     function test_reentry_reusesLabel() public {
         Seat k = _enter(A, KID, "kestrel", -1000, 1000);
-        address r = real.resolverOf(KID);
         vm.prank(A);
         arena.closeSeat(address(k));
         _fund(A, address(arena));
         vm.prank(A);
-        vm.expectRevert(ArenaNamer.LabelMismatch.selector);
+        vm.expectRevert(ArenaRecords.LabelMismatch.selector);
         arena.openAgentSeat(KID, "falcon", -1000, 1000, 1e20, 1e20, 0);
         Seat k2 = _enter(A, KID, "kestrel", -2000, 2000);
-        assertEq(real.resolverOf(KID), r);
+        assertEq(real.labelOf(KID), "kestrel");
         assertEq(_status(KID, "kestrel"), "seated");
-        assertEq(_ensText(r, "kestrel", "colosseo.seat"), LibString.toHexString(address(k2)));
+        assertEq(real.text(KID, "colosseo.seat"), LibString.toHexString(address(k2)));
     }
 
     function test_secondAgent_ownLabel() public {
         _enter(A, KID, "kestrel", -1000, 1000);
         _fund(B, address(arena));
         vm.prank(B);
-        vm.expectRevert(ArenaNamer.LabelTaken.selector);
+        vm.expectRevert(ArenaRecords.LabelTaken.selector);
         arena.openAgentSeat(HID, "kestrel", -2000, 2000, 1e20, 1e20, 0);
         _enter(B, HID, "heron", -2000, 2000);
-        assertTrue(real.resolverOf(HID) != real.resolverOf(KID));
-        assertEq(ensRegistry.findOwner("heron"), B);
+        assertEq(real.agentOf("heron"), HID);
+        assertEq(real.agentCount(), 2);
         assertEq(_status(HID, "heron"), "seated");
     }
 }
