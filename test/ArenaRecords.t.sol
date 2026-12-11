@@ -86,7 +86,7 @@ contract ArenaRecordsTest is Test {
         vm.expectRevert(ArenaRecords.BadKey.selector);
         records.setText(K, "colosseo.status", "crowned");
         vm.expectRevert(ArenaRecords.BadKey.selector);
-        records.setData(K, "colosseo.appetite", hex"01");
+        records.setData(K, "colosseo.other", hex"01");
         vm.stopPrank();
         assertEq(records.text(K, "agent-context"), "hawk");
         assertEq(records.text(K, "agent-endpoint[mcp]"), "https://k");
