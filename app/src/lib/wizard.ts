@@ -33,6 +33,7 @@ import { makeCallTool, reason, rivalTools, strategyCalls, toMandate, type Entry,
 import { createSmartAccountClient, storedKey, type SmartAccountClient } from "./aa";
 import { deployment, publicClient } from "./env";
 import { errText, same, scorePct } from "./format";
+import { log, track } from "./posthog";
 import { MOCK_ERC20_BYTECODE } from "./mockErc20Bytecode";
 import { UserOpError, executeUserOp, revertReason, type UserOpState } from "./userOp";
 
@@ -134,6 +135,7 @@ const setLive = (p: Partial<WizardLive>) => {
 };
 
 export function resetWizard() {
+  track("wizard_restarted", { from_step: flow.step, from_step_index: STEPS.indexOf(flow.step) });
   gen++;
   flow = fresh();
   live = {};
@@ -733,8 +735,23 @@ export async function runStep(step: Step = flow.step) {
     alive(g);
     const next = STEPS[STEPS.indexOf(step) + 1];
     if (next && flow.step === step) setFlow({ step: next });
+    track("wizard_step_completed", { step, step_index: STEPS.indexOf(step) });
+    log("info", "wizard step completed", { step, step_index: STEPS.indexOf(step) });
+    if (step === "beta") {
+      const t = flow.timeline;
+      track("wizard_completed", {
+        crown_holder: flow.betaCrown ? "beta" : flow.alphaCrown ? "alpha" : "none",
+        onchain_steps: t.length,
+        duration_s: t.length ? t[t.length - 1].ts - t[0].ts : 0,
+      });
+    }
   } catch (e) {
-    if (!(e instanceof Stopped) && g === gen) setLive({ error: reason(e) });
+    if (!(e instanceof Stopped) && g === gen) {
+      const error = reason(e);
+      setLive({ error });
+      track("wizard_step_failed", { step, step_index: STEPS.indexOf(step), error: String(error).slice(0, 200) });
+      log("error", "wizard step failed", { step, step_index: STEPS.indexOf(step), error: String(error).slice(0, 200) });
+    }
   } finally {
     if (g === gen) setLive({ running: undefined, label: undefined, wait: undefined });
   }

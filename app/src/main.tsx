@@ -3,6 +3,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { WagmiProvider } from "wagmi";
 import { App } from "./App";
+import "./lib/posthog";
 import { queryClient } from "./lib/queries";
 import { TxProvider } from "./lib/txs";
 import { WalletProvider, wagmiConfig } from "./lib/wallet";

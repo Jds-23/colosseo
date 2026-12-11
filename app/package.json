@@ -16,6 +16,7 @@
     "@zerodev/ecdsa-validator": "5.4.9",
     "@zerodev/sdk": "5.5.12",
     "nanocode-ts": "https://github.com/nanocodexyz/nanocode-ts/releases/download/build-543b857/nanocode-ts-543b857.tgz",
+    "posthog-js": "^1.458.8",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tslib": "^2.9.1",

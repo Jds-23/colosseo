@@ -6,6 +6,7 @@ import { createConfig, useConnect, useConnection, useDisconnect, useWalletClient
 import { injected } from "wagmi/connectors";
 import { createSmartAccountClient, storedKey, type SmartAccountClient } from "./aa";
 import { chain, explorer, publicClient, rpcUrl } from "./env";
+import { posthog } from "./posthog";
 
 export const wagmiConfig = createConfig({
   chains: [chain],
@@ -80,6 +81,12 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       : injectedOn && !wrongChain && injectedClient
         ? { kind: "eoa", wallet: injectedClient as Wallet }
         : null;
+  useEffect(() => {
+    if (!address || !posthog.__loaded) return;
+    const id = address.toLowerCase();
+    if (posthog.get_distinct_id() === id) return;
+    posthog.identify(id, { wallet_address: id, wallet_mode: mode });
+  }, [address, mode]);
 
   const addChain = async () => {
     const eth = ethereum();
@@ -128,6 +135,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     disconnect: () => {
       if (mode === "injected") disconnectInjected.mutate();
       setMode(null);
+      if (posthog.__loaded) posthog.reset();
     },
     addChain,
     funder: conn.status === "connected" ? (conn.address ?? null) : null,
