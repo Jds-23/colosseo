@@ -10,7 +10,6 @@ const allowed = new Set([
 	"0x2229d0b4",
 	"0x00aeef8a",
 	"0x00f714ce",
-	"0x35e0a856",
 	"0xa5841194",
 	"0x544b8f79",
 	"0x423e045e",
@@ -20,9 +19,6 @@ const allowed = new Set([
 	"0xb1a997ac",
 	"0x3fb24782",
 	"0xc45930d9",
-	"0x6c67bdfa",
-	"0x7c1d6f97",
-	"0xf3fe12c9",
 	"0x4ef88bea",
 ]);
 
