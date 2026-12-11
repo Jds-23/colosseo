@@ -82,8 +82,6 @@ enum Cmd {
     Sync {
         seat: Address,
     },
-    #[command(subcommand)]
-    Follow(FollowCmd),
     Status,
     Demo,
     Play,
@@ -188,17 +186,6 @@ enum TimeCmd {
 enum CrownCmd {
     Claim { seat: Address },
     Abdicate,
-}
-
-#[derive(Subcommand)]
-enum FollowCmd {
-    Create {
-        #[arg(long)]
-        agent: String,
-    },
-    Sync {
-        vault: Address,
-    },
 }
 
 fn signer(cli: &Cli) -> Result<PrivateKeySigner> {
@@ -427,10 +414,6 @@ async fn dispatch(cli: Cli) -> Result<()> {
         Cmd::Crown(CrownCmd::Claim { seat }) => client(&cli)?.crown_claim(*seat).await?,
         Cmd::Crown(CrownCmd::Abdicate) => client(&cli)?.crown_abdicate().await?,
         Cmd::Sync { seat } => client(&cli)?.sync(*seat).await?,
-        Cmd::Follow(FollowCmd::Create { agent }) => {
-            client(&cli)?.follow_create(parse_u256(agent)?).await?
-        }
-        Cmd::Follow(FollowCmd::Sync { vault }) => client(&cli)?.follow_sync(*vault).await?,
         Cmd::Status => client(&cli)?.status().await?,
         Cmd::Play => return play::play(&cli).await,
         Cmd::Demo => {

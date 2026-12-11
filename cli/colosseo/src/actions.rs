@@ -12,8 +12,8 @@ use serde_json::{Value, json};
 
 use crate::anvil;
 use crate::bindings::{
-    Arena, ArenaFactory, ArenaRecords, ColosseoHook, Errors, FollowVault, Identity, Mandate,
-    MockERC20, PoolSwapTest, Reputation, Scorer, Seat, StateView, SwapParams, TestSettings,
+    Arena, ArenaRecords, ColosseoHook, Errors, Identity, Mandate, MockERC20, PoolSwapTest,
+    Reputation, Scorer, Seat, StateView, SwapParams, TestSettings,
 };
 use crate::deployment::Deployment;
 use crate::records;
@@ -350,25 +350,6 @@ impl Colosseo {
     pub async fn sync(&self, seat: Address) -> Result<Value> {
         let r = send(self.arena().sync(seat)).await?;
         Ok(json!({ "seat": seat.to_string(), "synced": true, "receipt": tx(&r) }))
-    }
-
-    pub async fn follow_create(&self, agent: U256) -> Result<Value> {
-        let f = ArenaFactory::new(self.d.fork.factory, self.provider.clone());
-        let r = send(f.createFollowVault(self.d.fork.pool_id, agent)).await?;
-        let vault = f.followVaultOf(self.d.fork.pool_id, agent).call().await?;
-        Ok(json!({ "agentId": agent.to_string(), "vault": vault.to_string(), "receipt": tx(&r) }))
-    }
-
-    pub async fn follow_sync(&self, vault: Address) -> Result<Value> {
-        let v = FollowVault::new(vault, self.provider.clone());
-        let r = send(v.sync(none())).await?;
-        Ok(json!({
-            "vault": vault.to_string(),
-            "curator": v.curator().call().await?.to_string(),
-            "tickLower": v.tickLower().call().await?.as_i32(),
-            "tickUpper": v.tickUpper().call().await?.as_i32(),
-            "receipt": tx(&r),
-        }))
     }
 
     pub async fn crown(&self) -> Result<Value> {

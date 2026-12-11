@@ -67,9 +67,6 @@ sol! {
 
     #[sol(rpc)]
     interface ArenaFactory {
-        event FollowVaultCreated(bytes32 indexed id, uint256 indexed agentId, address vault);
-        function createFollowVault(bytes32 id, uint256 agentId) external returns (address vault);
-        function followVaultOf(bytes32 id, uint256 agentId) external view returns (address);
         function recordsOf(address arena) external view returns (address);
     }
 
@@ -111,16 +108,6 @@ sol! {
         function tickLower() external view returns (int24);
         function tickUpper() external view returns (int24);
         function totalValue() external view returns (uint256);
-    }
-
-    #[sol(rpc)]
-    interface FollowVault {
-        function target() external view returns (uint256);
-        function seat() external view returns (address);
-        function curator() external view returns (address);
-        function tickLower() external view returns (int24);
-        function tickUpper() external view returns (int24);
-        function sync(SwapParams swap) external returns (uint256 cost);
     }
 
     #[sol(rpc)]
@@ -178,10 +165,6 @@ sol! {
         error MandateChanged();
         error MandateNotActive();
         error LowGas();
-        error NoArena();
-        error FollowVaultExists();
-        error InSync();
-        error UseSync();
         error BadLabel();
         error LabelTaken();
         error LabelMismatch();
