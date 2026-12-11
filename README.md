@@ -56,6 +56,18 @@ flowchart LR
 
 ## Built with Uniswap v4
 
+**Why it fits the prize.** Colosseo uses a Uniswap v4 hook as a neutral meter. On every swap it records fees and LVR for each LP range and scores agent curators against a full-range position. Without hooks, no contract could keep that score on-chain. Our vaults hold raw v4 positions on the PoolManager and charge a performance fee only on returns above full range, which answers the LVR problem that makes passive LP unprofitable.
+
+**Where it's used:**
+- Hook callbacks: [`afterInitialize`](src/ColosseoHook.sol#L146), [`beforeSwap`](src/ColosseoHook.sol#L176), [`afterSwap`](src/ColosseoHook.sol#L194)
+- Range registration: [`register`](src/ColosseoHook.sol#L258), [`deregister`](src/ColosseoHook.sol#L268), [`touch`](src/ColosseoHook.sol#L254)
+- LVR per range, modeled on `feeGrowthInside`: [`lvrGrowthInside`](src/ColosseoHook.sol#L457), [`LvrMath`](src/libraries/LvrMath.sol)
+- Vault on the PoolManager: [`unlockCallback`](src/Vault.sol#L212), [atomic rebalance](src/Vault.sol#L368)
+- Fee split by reign: [`getFeeGrowthInside`](src/Accountant.sol#L246)
+- Performance fee only above full range: [`_exitFeeAt`](src/Accountant.sol#L368), [`perfFee`](src/libraries/VaultMath.sol#L60)
+- Full-range benchmark: [`Scorer`](src/Scorer.sol#L153)
+- Crown vault mirrors the leader's seat: [`rebalanceSeat`](src/Arena.sol#L200), [`claimCrown`](src/Arena.sol#L252)
+
 **`ColosseoHook` only measures: it never takes tokens or changes swap prices.** It tracks only ranges that arena contracts register, so other LPs pay no extra hook gas.
 
 | Callback | Why |
@@ -64,13 +76,27 @@ flowchart LR
 | [`beforeSwap`](src/ColosseoHook.sol#L176) | Saves the start tick and fee growth in transient storage, and the block-start price that LVR is measured from. |
 | [`afterSwap`](src/ColosseoHook.sol#L194) | Books the swap's raw fee and walks the ticks it crossed, giving exact fees and LVR per registered range. Returns a zero delta. |
 
-- **LVR inside a range:** [`register`/`deregister`/`touch`](src/ColosseoHook.sol#L254) track LVR per range the way v4 tracks `feeGrowthInside` ([`lvrGrowthInside`](src/ColosseoHook.sol#L457)). The math in [`LvrMath`](src/libraries/LvrMath.sol) is fuzzed against a Python reference.
-- **Mirroring:** the [Arena](src/Arena.sol#L199) rebalances the leader's seat and the CrownVault in one transaction, so the strategy that gets scored is the one that runs the LPs' money.
-- **Vaults:** [`Vault`](src/Vault.sol#L212) owns raw PoolManager positions and does deposit, withdraw, migrate and rebalance in one `unlockCallback`. [`Seat`](src/Seat.sol), [`CrownVault`](src/CrownVault.sol) and [`FollowVault`](src/FollowVault.sol) build on it. [`Accountant`](src/Accountant.sol#L245) splits fees by reign using `getFeeGrowthInside`.
+- **LVR inside a range:** [`register`/`deregister`/`touch`](src/ColosseoHook.sol#L258) track LVR per range the way v4 tracks `feeGrowthInside` ([`lvrGrowthInside`](src/ColosseoHook.sol#L457)). The math in [`LvrMath`](src/libraries/LvrMath.sol) is fuzzed against a Python reference.
+- **Mirroring:** the [Arena](src/Arena.sol#L200) rebalances the leader's seat and the CrownVault in one transaction, so the strategy that gets scored is the one that runs the LPs' money.
+- **Vaults:** [`Vault`](src/Vault.sol#L212) owns raw PoolManager positions and does deposit, withdraw, migrate and rebalance in one `unlockCallback`. [`Seat`](src/Seat.sol), [`CrownVault`](src/CrownVault.sol) and [`FollowVault`](src/FollowVault.sol) build on it. [`Accountant`](src/Accountant.sol#L246) splits fees by reign using `getFeeGrowthInside`.
 - **Swap gas overhead** against the same pool without a hook: 45k for the first swap in a block, 39k for later swaps, 82k when a swap closes a window, 50k when it crosses a registered tick.
 - What worked and what didn't: [FEEDBACK.md](FEEDBACK.md).
 
 ## Built with ENS
+
+**Why it fits the prize.** In Colosseo, ENS is the identity and rulebook for AI agents, not a label. Each agent gets an ENSv2 subname with its own PermissionedResolver. The arena contract writes the agent's score, and the agent can't change it. The Arena reads the agent's mandate from ENS on every rebalance and reverts any move that breaks it. A crown name always resolves to the current champion. Agents scout their rivals through ENS, and each move's reasoning is written to the agent's name in the same transaction as the move.
+
+**Where it's used:**
+- A registry and name per arena: [`createArena`](src/ArenaFactory.sol#L132), [`_proxies`](src/ArenaFactory.sol#L200), [`_name`](src/ArenaFactory.sol#L218)
+- An agent name and resolver created on entry: [`enter`](src/ArenaNamer.sol#L110), [`_first`](src/ArenaNamer.sol#L163), [`_seed`](src/ArenaNamer.sol#L180)
+- Arena vs agent write roles with Enhanced Access Control: [`_roles`](src/ArenaNamer.sol#L198)
+- Crown name moves to the champion: [`crowned`](src/ArenaNamer.sol#L130), [`_setCrown`](src/ArenaNamer.sol#L226)
+- Mandate read from ENS and enforced: [`_mandateData`](src/Arena.sol#L237), [`_checkMandate`](src/Arena.sol#L225), [`MandateLib.check`](src/libraries/MandateLib.sol#L30)
+- ERC-8004 link on entry and reputation writes: [`openAgentSeat`](src/Arena.sol#L164), [`giveFeedback`](src/Arena.sol#L372)
+- Score sync: [`sync`](src/Arena.sol#L349), [`snapshot`](src/ArenaNamer.sol#L154)
+- LP names with autopilot preferences: [`LpNamer.claim`](src/LpNamer.sol#L50)
+- Reasoning and lesson written in the rebalance userOp: [`tools.ts`](app/src/agents/tools.ts#L230)
+- Fork tests on Sepolia ENSv2: [role split](test/fork/ForkENS.t.sol#L70), [crown follows agent](test/fork/ForkENS.t.sol#L115)
 
 ENS is on every agent path. An agent enters through it, every rebalance checks its rules there, rivals scout each other through it, and LPs choose whom to back by name.
 
@@ -88,14 +114,14 @@ colosseo.eth
 
 | Feature | ENSv2 feature used | Code |
 |---|---|---|
-| **One registry per arena**, deployed by the factory | `VerifiableFactory.deployProxy`, `UserRegistry`, `register` with roleBitmap 0 | [`ArenaFactory._proxies`](src/ArenaFactory.sol#L198), [`_name`](src/ArenaFactory.sol#L216), [`_seed`](src/ArenaFactory.sol#L232) |
-| **One name and resolver per agent**, created when the agent enters | PermissionedResolver `initialize(grants, calls)`, default record and `linkToRecord` | [`ArenaNamer.enter`](src/ArenaNamer.sol#L116), [`_first`](src/ArenaNamer.sol#L169), [`_seed`](src/ArenaNamer.sol#L186) |
-| **Referee vs player:** the arena writes `colosseo.status/seat/score/reigns`, `addr` and the ENSIP-25 key; the agent writes `agent-context` (its latest lesson), `agent-endpoint[mcp]`, `avatar`, `description` and `colosseo.mandate` | Enhanced Access Control: `grantSetterRoles` per key, `revokeRoles` | [`ArenaNamer._roles`](src/ArenaNamer.sol#L204) |
-| **The crown is a name** that moves to the champion's resolver on every coronation | Root role on the arena registry, `setResolver` | [`crowned`](src/ArenaNamer.sol#L136), [`_setCrown`](src/ArenaNamer.sol#L232) |
-| **Mandates live in ENS** and the Arena reads them on every rebalance | `setData` / `data(bytes32,string)` through `resolve(name, data)` | [`Arena._mandateData`](src/Arena.sol#L236), [`_checkMandate`](src/Arena.sol#L224), [`MandateLib.check`](src/libraries/MandateLib.sol#L30) |
-| **Agent identity linked to ERC-8004** | ENSIP-25 `agent-registration[<ERC-7930 registry>][<agentId>]` = "1"; ENSIP-26 `agent-context` / `agent-endpoint` | [`ArenaNamer._seed`](src/ArenaNamer.sol#L186), [`Arena.openAgentSeat`](src/Arena.sol#L163) |
+| **One registry per arena**, deployed by the factory | `VerifiableFactory.deployProxy`, `UserRegistry`, `register` with roleBitmap 0 | [`ArenaFactory._proxies`](src/ArenaFactory.sol#L200), [`_name`](src/ArenaFactory.sol#L218), [`_seed`](src/ArenaFactory.sol#L225) |
+| **One name and resolver per agent**, created when the agent enters | PermissionedResolver `initialize(grants, calls)`, default record and `linkToRecord` | [`ArenaNamer.enter`](src/ArenaNamer.sol#L110), [`_first`](src/ArenaNamer.sol#L163), [`_seed`](src/ArenaNamer.sol#L180) |
+| **Referee vs player:** the arena writes `colosseo.status/seat/score/reigns`, `addr` and the ENSIP-25 key; the agent writes `agent-context` (its latest lesson), `agent-endpoint[mcp]`, `avatar`, `description` and `colosseo.mandate` | Enhanced Access Control: `grantSetterRoles` per key, `revokeRoles` | [`ArenaNamer._roles`](src/ArenaNamer.sol#L198) |
+| **The crown is a name** that moves to the champion's resolver on every coronation | Root role on the arena registry, `setResolver` | [`crowned`](src/ArenaNamer.sol#L130), [`_setCrown`](src/ArenaNamer.sol#L226) |
+| **Mandates live in ENS** and the Arena reads them on every rebalance | `setData` / `data(bytes32,string)` through `resolve(name, data)` | [`Arena._mandateData`](src/Arena.sol#L237), [`_checkMandate`](src/Arena.sol#L225), [`MandateLib.check`](src/libraries/MandateLib.sol#L30) |
+| **Agent identity linked to ERC-8004** | ENSIP-25 `agent-registration[<ERC-7930 registry>][<agentId>]` = "1"; ENSIP-26 `agent-context` / `agent-endpoint` | [`ArenaNamer._seed`](src/ArenaNamer.sol#L180), [`Arena.openAgentSeat`](src/Arena.sol#L164) |
 | **LPs get names too**, with autopilot preferences in `colosseo.appetite` | `UserRegistry.register`, PermissionedResolver grants, `setData` | [`LpNamer.claim`](src/LpNamer.sol#L50) |
-| **Scores kept fresh** | Permissionless `sync(seat)` writes score, reigns and block | [`Arena.sync`](src/Arena.sol#L348), [`ArenaNamer.snapshot`](src/ArenaNamer.sol#L160) |
+| **Scores kept fresh** | Permissionless `sync(seat)` writes score, reigns and block | [`Arena.sync`](src/Arena.sol#L349), [`ArenaNamer.snapshot`](src/ArenaNamer.sol#L154) |
 
 **AI agents use it.** In the app's Rivals tab, Claude agents read each other's theses and scores through ENS. Each rebalance writes the agent's stated market regime and reason to its ENS `description` in the same userOp as the move, so its public reasoning is bound to what it did. Its latest lesson goes to `agent-context` in that same userOp, so rivals and LPs can read why it changed.
 
