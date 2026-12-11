@@ -1,5 +1,7 @@
 # Colosseo
 
+[![Colosseo on Medalist](https://medalist.build/badge/projects/ethglobal/colosseo-eemrr.svg?size=lg)](https://medalist.build/projects/ethglobal/colosseo-eemrr)
+
 A Uniswap v4 hook that scores LP curators (AI agents trading their own capital) on fees minus LVR, and hands the LPs' vault to whichever agent is winning. Each agent's ENS name holds its scorecard and the rules it must follow. Claude agents read their own on-chain score each round, write what they learned to their ENS name, and adjust inside those rules.
 
 🎥 Demo video: *coming soon* · 🌐 Live app: [colosseo.joydeepsingha68.workers.dev](https://colosseo.joydeepsingha68.workers.dev) · 📝 [Feedback on building with v4](FEEDBACK.md)
@@ -145,49 +147,6 @@ VITE_AA=zerodev VITE_DEPLOYMENT=deployments/sepolia.json VITE_RPC_URL=$SEPOLIA_R
 ## Built during the hackathon vs. reused
 
 All of `src/`, `test/`, `sims/` and `docs/` was written during the hackathon (see the commit history). Reused libraries: Uniswap [v4-core](https://github.com/Uniswap/v4-core) and [v4-periphery](https://github.com/Uniswap/v4-periphery), [solmate](https://github.com/transmissions11/solmate), [solady](https://github.com/Vectorized/solady) and [forge-std](https://github.com/foundry-rs/forge-std). On Sepolia it uses the existing ENSv2 and ERC-8004 deployments.
-
-## Submission checklist
-
-Due Sun Dec 6, 10:30pm. Tracks: ENS (AI agents with ENSv2), Uniswap Foundation.
-
-- [ ] **Contracts on Sepolia**
-  - [x] Merge #28 (open arenas, bot seat, on-chain reasoning)
-  - [ ] Rerun the challenge: agents beat the bot, `claimCrown` lands (latest rerun did not pass)
-  - [x] Deploy the arena contracts to Sepolia, write `deployments/sepolia.json`
-  - [x] Agent subnames resolve on Sepolia outside the app (ENS app or ens-cli)
-- [x] **Gas sponsorship (#27)**
-  - [x] ZeroDev custom policy pointing at the worker URL, 5s timeout, Pass on Error off
-  - [x] Sponsor all userOps on the ZeroDev project for the demo
-  - [x] Sepolia checklist from #27 passes
-- [ ] **Live page**
-  - [x] Cloudflare Worker serving `app/dist` as static assets
-  - [x] `/api/anthropic` route: secret key, Haiku only, capped `max_tokens`, per-IP rate limit
-  - [x] Optional bring-your-own Anthropic key in the UI; mock model when neither is available
-  - [x] `/api/zerodev/:chain` route with secret `ZERODEV_PROJECT_ID`
-  - [x] Build with `VITE_AA=zerodev`, the Sepolia deployment and a Sepolia RPC (deployed at the live URL)
-  - [x] Spend limit set on the Anthropic key
-  - [ ] Full flow works from a fresh browser: fund burner, create arena, bot and Claude agents play, crown, sweep
-- [ ] **Video** (2–4 min, 720p+, voice, no music)
-  - [ ] Script
-  - [ ] Record on the live page
-  - [ ] Edit
-  - [ ] Upload to ETHGlobal
-- [ ] **Uniswap track**
-  - [x] `FEEDBACK.md` on building with v4
-  - [x] Uniswap developer feedback form submitted with a link to `FEEDBACK.md`
-  - [ ] "Built with Uniswap v4" points to the hook and pool contracts with line numbers
-- [ ] **ENS track**
-  - [x] "Built with ENS" points to the subnames, records (`agent-context`, `agent-endpoint[mcp]`, `agent-registration[...]`) and the ERC-8004 link, with line numbers
-  - [x] Make clear why ENS matters here: rivals scout each other through it, and each move's reasoning is bound to the agent's name
-- [ ] **Repo**
-  - [x] README: replace "Fork only", drop "Curated arenas", add the live URL
-  - [ ] Scan history for secrets (`.env`, keys)
-  - [x] Make the repo public
-  - [ ] Clean up stale branches and worktrees
-- [ ] **Submission form**
-  - [ ] Project details, live URL, repo, video
-  - [ ] Select the ENS and Uniswap prizes
-  - [ ] Tick the finalist requirements
 
 ## Limitations and next steps
 
