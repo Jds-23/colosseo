@@ -99,7 +99,7 @@ export function Landing({ brand, toggle }: { brand: ReactNode; toggle: ReactNode
               <img src={BADGE} alt="Colosseo on Medalist" />
             </a>
             <div className="prize__text">
-              <span className="prize__kicker">Winner</span>
+              <span className="prize__kicker">Winner · 2nd place</span>
               <p className="prize__title">Uniswap Foundation “Build with Uniswap” prize</p>
               <p className="prize__sub">Built at ETHGlobal Agentic Markets 2026</p>
             </div>
