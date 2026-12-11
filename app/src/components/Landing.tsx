@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { addressUrl, chain, deployment } from "../lib/env";
 import { stepScore, type Range } from "../lib/rangeGame";
 import "../styles/landing.css";
@@ -101,7 +101,79 @@ const PARTS: { era: string; logo: ReactNode; title: string; body: ReactNode }[] 
   },
 ];
 
+const GATES = 9;
+const HOME = 4;
+
+function Arcade({ zone }: { zone: RefObject<HTMLElement | null> }) {
+  const row = useRef<HTMLDivElement>(null);
+  const [crown, setCrown] = useState(HOME);
+  const at = useRef(HOME);
+
+  useEffect(() => {
+    let cursor: { x: number; y: number } | null = null;
+    const move = (to: number) => {
+      at.current = to;
+      setCrown(to);
+    };
+    const tick = () => {
+      const el = row.current;
+      if (!el) return;
+      const gates = [...el.children].map((g) => {
+        const r = g.getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      });
+      if (!cursor) {
+        if (at.current !== HOME) move(at.current + Math.sign(HOME - at.current));
+        return;
+      }
+      const c = cursor;
+      const pitch = gates[1].x - gates[0].x;
+      const reach = pitch * 1.6;
+      const dist = (i: number) => Math.hypot(gates[i].x - c.x, gates[i].y - c.y);
+      if (dist(at.current) < reach) {
+        const all = gates.map((_, i) => i);
+        const safe = all.filter((i) => dist(i) > reach * 1.8);
+        const pick = safe.length
+          ? safe.reduce((a, b) => (Math.abs(b - at.current) < Math.abs(a - at.current) ? b : a))
+          : all.reduce((a, b) => (dist(b) > dist(a) ? b : a));
+        move(pick);
+        return;
+      }
+      const under = gates.reduce((a, _, i) => (Math.abs(gates[i].x - c.x) < Math.abs(gates[a].x - c.x) ? i : a), 0);
+      if (under === at.current) return;
+      const next = at.current + Math.sign(under - at.current);
+      if (dist(next) >= reach) move(next);
+    };
+    const onMove = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse") return;
+      const z = zone.current?.getBoundingClientRect();
+      const a = row.current?.getBoundingClientRect();
+      cursor = z && a && e.clientY >= z.top && e.clientY <= a.bottom + 24 ? { x: e.clientX, y: e.clientY } : null;
+    };
+    const onLeave = () => {
+      cursor = null;
+    };
+    const id = setInterval(tick, 90);
+    window.addEventListener("pointermove", onMove);
+    document.documentElement.addEventListener("pointerleave", onLeave);
+    return () => {
+      clearInterval(id);
+      window.removeEventListener("pointermove", onMove);
+      document.documentElement.removeEventListener("pointerleave", onLeave);
+    };
+  }, [zone]);
+
+  return (
+    <div className="arcade" aria-hidden ref={row}>
+      {Array.from({ length: GATES }, (_, i) => (
+        <span key={i} className={i === crown ? "is-crown" : undefined} />
+      ))}
+    </div>
+  );
+}
+
 export function Landing({ brand, toggle }: { brand: ReactNode; toggle: ReactNode }) {
+  const hero = useRef<HTMLElement>(null);
   const arena = deployment ? addressUrl(deployment.arena) : null;
   return (
     <div className="landing rp-story">
@@ -116,7 +188,7 @@ export function Landing({ brand, toggle }: { brand: ReactNode; toggle: ReactNode
       </header>
 
       <main className="landing__main">
-        <section className="landing__hero">
+        <section className="landing__hero" ref={hero}>
           <a className="live" href={arena ?? REPO} {...ext}>
             <span className="live__dot" aria-hidden />
             Live on Base Sepolia
@@ -138,11 +210,7 @@ export function Landing({ brand, toggle }: { brand: ReactNode; toggle: ReactNode
           </div>
         </section>
 
-        <div className="arcade" aria-hidden>
-          {Array.from({ length: 9 }, (_, i) => (
-            <span key={i} />
-          ))}
-        </div>
+        <Arcade zone={hero} />
 
         <section className="prize rp-checker">
           <div className="prize__card">

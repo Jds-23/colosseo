@@ -140,7 +140,10 @@
   background: var(--surface-paper);
 }
 
-.arcade span:nth-child(5) {
+.arcade span {
+  transition: background-color 0.12s ease-out;
+}
+.arcade span.is-crown {
   background: var(--red-500);
 }
 
