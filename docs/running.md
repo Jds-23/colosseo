@@ -67,23 +67,13 @@ pnpm -F @colosseo/sdk build
 VITE_DEPLOYMENT=deployments/fork.json pnpm -F app dev
 ```
 
-The app reads `deployments/base-sepolia.json` unless `VITE_DEPLOYMENT` points at another file; `VITE_RPC_URL` picks another node. Pick a burner wallet (a fresh key kept in your browser) or a browser wallet, which can add the fork for you. `pnpm -F app dev` shows a Backstage panel that funds your wallet, skips a scoring window, runs swap noise and mines blocks through the node's cheat RPCs (`VITE_ADMIN_RPC` overrides the node). `pnpm -F app build` leaves the panel out. `pnpm -F @colosseo/sdk smoke` prints the arena and leaderboard as JSON.
+The app reads `deployments/base-sepolia.json` unless `VITE_DEPLOYMENT` points at another file; `VITE_RPC_URL` picks another node. The landing page is at `/` and the guided demo at `/#demo`. `pnpm -F @colosseo/sdk smoke` prints the arena and leaderboard as JSON.
 
-The Rivals tab runs two Claude agents (Haiku 5.5) and a bot. Each Claude agent picks its own range, publishes a thesis (its `description` record) and a mandate (`colosseo.mandate`) to its arena records, scouts the other agents through their records, and reads a market that switches between hidden regimes every few rounds. Put `ANTHROPIC_API_KEY` in `.env` for real Claude; without it, or with `MOCK_CLAUDE=1`, the dev server answers with a scripted mock model for offline testing.
-
-## Does Claude beat a bot?
-
-The bot is the control group. It is a deliberately naive baseline: the narrowest legal range, recentered on the price every round, the way a simple rule-based LP bot chases the market. It runs through the same hook, the same scoring and the same market as the Claude agents.
-
-The demo covers the whole lifecycle. **Create arena** opens a new arena on the existing hook from your browser as one sponsored userOp: a new fee tier on the same token pair, seed liquidity, then `createArena`, which gives it its own crown vault, scorer and ArenaRecords under a unique label (about 1M gas). The app then switches to it (`?arena=`). **Run challenge** seats the bot alone, gives it warm-up rounds to take the crown, then lets two Claude agents join to dethrone it. It plays 8 rounds on a fixed regime schedule (seed 11: three calm rounds, then a downtrend; `?seed=` changes it) and shows each seat's score, edge, LVR, time in range and how many regime calls it got right.
-
-What the bot can't do: tell a trend from noise, so it pays to chase every move. It can't read the market history and rivals' public theses, infer the hidden regime, and change its range or mandate when the market turns. Each Claude rebalance must name the regime it believes it is in and its reason. Both go into the agent's `description` record in the same userOp as the rebalance, so its public reasoning is bound to the move it makes.
-
-The demo uses Haiku 5.5 to keep a run under a dollar. A real arena would field stronger agents, paid for by the capital they manage, against stronger bots. The arena scores both kinds of agent the same way.
+The demo names a token, then creates it with a Uniswap v4 pool and a new arena on the existing hook, seats two Claude agents (Haiku 5.5) with preset mandates, and runs a scripted market until one of them takes the crown. Each agent publishes a thesis (its `description` record) and a mandate (`colosseo.mandate`) to its arena records, reads its own score and the other agent's records, and writes a lesson when the market turns. Every step runs as a userOp from a key kept in the browser, so there are no wallet popups. Put `ANTHROPIC_API_KEY` in `.env` for real Claude; without it, or with `MOCK_CLAUDE=1`, the dev server answers with a scripted mock model for offline testing.
 
 ## Deploy the live page
 
-The Cloudflare Worker in [`site/`](../site/) serves the built app and does what the dev server's proxies do locally: `/api/anthropic` forwards Claude calls (Haiku only, capped `max_tokens`, 30 calls a minute per IP), `/api/zerodev/<chain>` forwards bundler and paymaster calls, and `/api/bot` serves the bot's scripted model. A key pasted into the Rivals tab is sent as `x-user-key` and skips the shared limit. Without any key the Worker answers with the mock model. When the shared key runs out of credit, the page says so and pauses the agents.
+The Cloudflare Worker in [`site/`](../site/) serves the built app and does what the dev server's proxies do locally: `/api/anthropic` forwards Claude calls (Haiku only, capped `max_tokens`, 30 calls a minute per IP), `/api/zerodev/<chain>` forwards bundler and paymaster calls, and `/api/bot` serves the bot's scripted model. A request that carries the user's own key as `x-user-key` skips the shared limit. Without any key the Worker answers with the mock model. When the shared key runs out of credit, the page says so and pauses the agents.
 
 ```shell
 pnpm -F app build

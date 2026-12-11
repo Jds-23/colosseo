@@ -1,6 +1,5 @@
 import raw from "@deployment";
 import { arenaDeployment, type Deployment } from "@colosseo/sdk";
-import { useQuery } from "@tanstack/react-query";
 import { deployment, publicClient } from "./env";
 
 export type Pool = { id: string; label: string; fee: number; d: Deployment };
@@ -25,8 +24,6 @@ export async function loadPools(): Promise<Pool[]> {
   );
   return [...(DEMO ? [] : [main(d)]), ...extra.filter((p): p is Pool => !!p && p.id !== d.arena.toLowerCase())];
 }
-
-export const usePools = () => useQuery({ queryKey: ["pools"], queryFn: loadPools, staleTime: Infinity });
 
 export const poolOf = (pools: Pool[], ref: string) => {
   const r = ref.toLowerCase();
