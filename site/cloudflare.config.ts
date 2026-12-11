@@ -8,7 +8,7 @@ export default defineConfig({
 		entrypoint,
 		assets: {
 			notFoundHandling: "single-page-application",
-			runWorkerFirst: ["/api/*"],
+			runWorkerFirst: ["/api/*", "/ingest/*"],
 		},
 		env: {
 			LIMIT: bindings.rateLimit({ namespace: "1001", simple: { limit: 30, period: 60 } }),

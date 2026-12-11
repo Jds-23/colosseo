@@ -20,6 +20,7 @@ import {
   type Range,
   type Who,
 } from "../lib/rangeGame";
+import { log, track } from "../lib/posthog";
 import "../styles/game.css";
 
 const START: Range = { lo: 96, hi: 104 };
@@ -103,6 +104,18 @@ export function RangeGame() {
       }
       if (g.i >= STEPS) {
         cancelAnimationFrame(raf);
+        track("range_game_completed", {
+          edge_vs_full_range_pct: Number((edge(g, "you") * UNIT).toFixed(2)),
+          crown_holder: g.crown,
+          fees_pct: Number((g.fees * UNIT).toFixed(2)),
+          lvr_pct: Number((g.lvr * UNIT).toFixed(2)),
+          steps_in_range_ratio: Number((g.inside / STEPS).toFixed(2)),
+          beat_full_range: edge(g, "you") > 0.05,
+        });
+        log("info", "range game completed", {
+          crown_holder: g.crown,
+          steps_in_range_ratio: Number((g.inside / STEPS).toFixed(2)),
+        });
         setPhase("done");
       }
       if (moved && (!calm || g.i % 5 === 0)) redraw();
@@ -113,6 +126,7 @@ export function RangeGame() {
 
   const start = (you: Range = START) => {
     game.current = newGame((Date.now() % 100000) + 1, you);
+    track("range_game_started", { replay: phase === "done" });
     setPhase("play");
   };
 

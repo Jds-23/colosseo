@@ -3,6 +3,7 @@ import { Landing } from "./components/Landing";
 import { Empty, Toasts } from "./components/ui";
 import { Wizard } from "./components/Wizard";
 import { chain, deployment } from "./lib/env";
+import { track } from "./lib/posthog";
 
 const isDemo = () => location.hash === "#demo";
 
@@ -25,8 +26,10 @@ export function App() {
   }, [theme]);
 
   useEffect(() => {
+    if (isDemo()) track("demo_opened");
     const on = () => {
       setDemo(isDemo());
+      if (isDemo()) track("demo_opened");
       window.scrollTo(0, 0);
     };
     window.addEventListener("hashchange", on);

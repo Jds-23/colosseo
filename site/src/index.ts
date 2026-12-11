@@ -63,11 +63,22 @@ function zerodev(req: Request, env: Env, chain: string) {
 	return fetch(url, { method: req.method, headers: { "content-type": req.headers.get("content-type") ?? "application/json", origin: new URL(req.url).origin }, body: req.body });
 }
 
+function ingest(req: Request) {
+	const url = new URL(req.url);
+	const host = url.pathname.startsWith("/ingest/static/") ? "us-assets.i.posthog.com" : "us.i.posthog.com";
+	const target = `https://${host}${url.pathname.replace(/^\/ingest/, "")}${url.search}`;
+	const headers = new Headers(req.headers);
+	headers.delete("cookie");
+	headers.set("host", host);
+	return fetch(target, { method: req.method, headers, body: req.body });
+}
+
 export default {
 	async fetch(req, env) {
 		const { pathname } = new URL(req.url);
 		if (req.method === "POST" && pathname === "/api/anthropic/v1/messages") return messages(req, env);
 		if (req.method === "POST" && pathname === "/api/bot/v1/messages") return mock(req, true);
+		if (pathname.startsWith("/ingest/")) return ingest(req);
 		const chain = pathname.match(/^\/api\/zerodev\/(\d+)/)?.[1];
 		if (chain) return zerodev(req, env, chain);
 		return new Response("not found", { status: 404 });
