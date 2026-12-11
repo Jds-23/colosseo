@@ -6,7 +6,6 @@ import {SwapParams} from "v4-core/src/types/PoolOperation.sol";
 
 import {Seat} from "../src/Seat.sol";
 import {CrownVault} from "../src/CrownVault.sol";
-import {FollowVault} from "../src/FollowVault.sol";
 import {Arena} from "../src/Arena.sol";
 import {Scorer} from "../src/Scorer.sol";
 import {MandateLib, Mandate} from "../src/libraries/MandateLib.sol";
@@ -42,10 +41,9 @@ contract E2EAgentsTest is FactoryBase {
     }
 
     function test_e2e_agents() public {
-        FollowVault fv = factory.createFollowVault(id, K_ID);
-        _fund(ALICE, address(fv));
+        _fund(ALICE, address(vault));
         vm.prank(ALICE);
-        fv.deposit(1e19, 1e19, 0);
+        vault.deposit(1e19, 1e19, 0);
 
         Seat k = _openAgent(KESTREL, K_ID, "kestrel", -1000, 1000);
         Seat h = _openAgent(HERON, H_ID, "heron", -2000, 2000);
@@ -59,10 +57,6 @@ contract E2EAgentsTest is FactoryBase {
         _mandate(Mandate(400, 4000, 1500, 0, 0, 0));
         arena.adoptMandate(K_ID);
 
-        fv.sync(none);
-        assertEq(fv.curator(), KESTREL);
-        _assertRange(fv, -1000, 1000);
-
         for (uint256 i; i < 4; i++) {
             _noise(10, AMT);
             scorer.poke(address(k));
@@ -74,6 +68,8 @@ contract E2EAgentsTest is FactoryBase {
         assertEq(arena.leaderSeat(), address(k));
         _assertCrown(K_ID);
         assertEq(_status(K_ID, "kestrel"), "crowned");
+        assertEq(vault.curator(), KESTREL);
+        _assertRange(-1000, 1000);
 
         _windows(3);
         vm.prank(KESTREL);
@@ -82,8 +78,7 @@ contract E2EAgentsTest is FactoryBase {
 
         vm.prank(KESTREL);
         arena.rebalanceSeat(address(k), -800, 1200, none, none);
-        fv.sync(none);
-        _assertRange(fv, -800, 1200);
+        _assertRange(-800, 1200);
 
         vm.prank(HERON);
         arena.rebalanceSeat(address(h), -9000, 9000, none, none);
@@ -102,8 +97,7 @@ contract E2EAgentsTest is FactoryBase {
         _windows(3);
         vm.prank(KESTREL);
         arena.rebalanceSeat(address(k), -6000, 6000, none, none);
-        fv.sync(none);
-        _assertRange(fv, -6000, 6000);
+        _assertRange(-6000, 6000);
 
         uint256 hs = h.balanceOf(HERON);
         vm.prank(HERON);
@@ -122,17 +116,14 @@ contract E2EAgentsTest is FactoryBase {
         arena.closeSeat(address(k));
         vm.stopPrank();
         assertEq(arena.seatOfAgent(K_ID), address(0));
-        assertEq(fv.curator(), address(0));
+        assertEq(vault.curator(), address(0));
         assertEq(_status(K_ID, "kestrel"), "closed");
-        fv.sync(none);
-        _assertRange(fv, TickMath.minUsableTick(key.tickSpacing), TickMath.maxUsableTick(key.tickSpacing));
 
-        uint256 v = fv.totalValue();
-        uint256 sh = fv.balanceOf(ALICE);
+        uint256 v = vault.totalValue();
+        uint256 sh = vault.balanceOf(ALICE);
         vm.prank(ALICE);
-        (uint256 o0, uint256 o1) = fv.withdraw(sh, ALICE);
+        (uint256 o0, uint256 o1) = vault.withdraw(sh, ALICE);
         assertApproxEqRel(o0 + o1, v, 2e16);
-        assertEq(fv.totalSupply(), 0);
     }
 
     function _openAgent(address who, uint256 agentId, string memory label, int24 lo, int24 hi)
@@ -177,8 +168,8 @@ contract E2EAgentsTest is FactoryBase {
         _align();
     }
 
-    function _assertRange(FollowVault fv, int24 lo, int24 hi) internal view {
-        assertEq(fv.tickLower(), lo);
-        assertEq(fv.tickUpper(), hi);
+    function _assertRange(int24 lo, int24 hi) internal view {
+        assertEq(vault.tickLower(), lo);
+        assertEq(vault.tickUpper(), hi);
     }
 }

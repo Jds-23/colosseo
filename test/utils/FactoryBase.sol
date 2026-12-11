@@ -17,7 +17,6 @@ import {ColosseoHook} from "../../src/ColosseoHook.sol";
 import {Accountant} from "../../src/Accountant.sol";
 import {Seat} from "../../src/Seat.sol";
 import {CrownVault} from "../../src/CrownVault.sol";
-import {FollowVault} from "../../src/FollowVault.sol";
 import {Arena} from "../../src/Arena.sol";
 import {Scorer} from "../../src/Scorer.sol";
 import {ArenaFactory} from "../../src/ArenaFactory.sol";
@@ -36,7 +35,6 @@ abstract contract FactoryBase is Test, Deployers {
     MockReputation reputation;
     Arena arenaImpl;
     CrownVault cvImpl;
-    FollowVault fvImpl;
     Scorer scorerImpl;
     ArenaRecords recordsImpl;
     PoolId id;
@@ -59,7 +57,7 @@ abstract contract FactoryBase is Test, Deployers {
     }
 
     function _deployFactory(IIdentityRegistry ident, IReputationRegistry rep) internal {
-        address predicted = vm.computeCreateAddress(address(this), vm.getNonce(address(this)) + 8);
+        address predicted = vm.computeCreateAddress(address(this), vm.getNonce(address(this)) + 7);
         address target = address(HookParams.FLAGS ^ (0x4444 << 144));
         deployCodeTo("ColosseoHook.sol:ColosseoHook", HookParams.args(manager, predicted), target);
         hook = ColosseoHook(target);
@@ -67,10 +65,9 @@ abstract contract FactoryBase is Test, Deployers {
         Seat seatImpl = new Seat(manager, hook, acc);
         arenaImpl = new Arena(manager, hook, seatImpl, ident, rep);
         cvImpl = new CrownVault(manager, hook, acc);
-        fvImpl = new FollowVault(manager, hook, acc);
         scorerImpl = new Scorer(hook);
         recordsImpl = new ArenaRecords();
-        factory = new ArenaFactory(arenaImpl, cvImpl, fvImpl, scorerImpl, recordsImpl, ident, rep);
+        factory = new ArenaFactory(arenaImpl, cvImpl, scorerImpl, recordsImpl, ident, rep);
         assertEq(address(factory), predicted);
     }
 

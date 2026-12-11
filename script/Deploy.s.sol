@@ -18,7 +18,6 @@ import {ColosseoHook} from "../src/ColosseoHook.sol";
 import {Accountant} from "../src/Accountant.sol";
 import {Seat} from "../src/Seat.sol";
 import {CrownVault} from "../src/CrownVault.sol";
-import {FollowVault} from "../src/FollowVault.sol";
 import {Arena} from "../src/Arena.sol";
 import {Scorer} from "../src/Scorer.sol";
 import {ArenaFactory} from "../src/ArenaFactory.sol";
@@ -92,7 +91,7 @@ contract Deploy is Script {
 
     function _deploy() internal {
         ArenaRecords recordsImpl = new ArenaRecords();
-        address predicted = vm.computeCreateAddress(deployer, vm.getNonce(deployer) + 7);
+        address predicted = vm.computeCreateAddress(deployer, vm.getNonce(deployer) + 6);
         bytes memory args = abi.encode(manager, W, HookParams.WINDOW_HIGH, HookParams.MIN_HOLD_FLOOR, predicted);
         (address target, bytes32 salt) = HookMiner.find(
             j.readAddress(".uniswap.create2Deployer"), HookParams.FLAGS, type(ColosseoHook).creationCode, args
@@ -103,9 +102,8 @@ contract Deploy is Script {
         Seat seatImpl = new Seat(manager, hook, acc);
         Arena arenaImpl = new Arena(manager, hook, seatImpl, identity, reputation);
         CrownVault cvImpl = new CrownVault(manager, hook, acc);
-        FollowVault fvImpl = new FollowVault(manager, hook, acc);
         Scorer scorerImpl = new Scorer(hook);
-        factory = new ArenaFactory(arenaImpl, cvImpl, fvImpl, scorerImpl, recordsImpl, identity, reputation);
+        factory = new ArenaFactory(arenaImpl, cvImpl, scorerImpl, recordsImpl, identity, reputation);
         require(address(factory) == predicted, "factory");
     }
 

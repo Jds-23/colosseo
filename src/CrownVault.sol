@@ -32,11 +32,11 @@ contract CrownVault is Vault {
         return CloneArgs.addr(ARG_CURATOR);
     }
 
-    function curator() public view virtual override returns (address) {
+    function curator() public view override returns (address) {
         return IArena(arena()).leader();
     }
 
-    function checkpoint(address leader) external virtual {
+    function checkpoint(address leader) external {
         if (msg.sender != arena()) revert NotArena();
         poolManager.unlock(abi.encode(CHECKPOINT, abi.encode(leader)));
     }

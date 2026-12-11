@@ -4,16 +4,13 @@ pragma solidity ^0.8.26;
 import {console} from "forge-std/Test.sol";
 import {LibClone} from "solady/utils/LibClone.sol";
 import {LibString} from "solady/utils/LibString.sol";
-import {TickMath} from "v4-core/src/libraries/TickMath.sol";
 
 import {Seat} from "../src/Seat.sol";
 import {Arena} from "../src/Arena.sol";
 import {ArenaRecords} from "../src/ArenaRecords.sol";
-import {FollowVault} from "../src/FollowVault.sol";
 import {IArenaRecords} from "../src/interfaces/IArenaRecords.sol";
 import {MandateLib, Mandate} from "../src/libraries/MandateLib.sol";
 import {ArenaBase} from "./utils/ArenaBase.sol";
-import {VaultClone} from "./utils/VaultClone.sol";
 import {MockIdentity} from "./utils/MockERC8004.sol";
 
 contract GasBurner {
@@ -132,17 +129,7 @@ contract ArenaIdentityTest is ArenaBase {
         arena.openAgentSeat(99, "nobody", -1000, 1000, 1e20, 1e20, 0);
     }
 
-    function test_agentZero_mandate_and_follow() public {
-        FollowVault impl = new FollowVault(manager, hook, acc);
-        FollowVault fv = FollowVault(
-            LibClone.clone(address(impl), abi.encodePacked(VaultClone.args(key, address(arena), 2000, 50, 50), KID))
-        );
-        fv.initialize(TickMath.minUsableTick(key.tickSpacing), TickMath.maxUsableTick(key.tickSpacing));
-        gate.setRegistrar(address(fv), true);
-        _fund(ALICE, address(fv));
-        vm.prank(ALICE);
-        fv.deposit(1e20, 1e20, 0);
-
+    function test_agentZero_mandate() public {
         Seat s = _enter(A, KID, "kestrel", -1000, 1000);
         vm.prank(A);
         real.setData(KID, "colosseo.mandate", abi.encode(Mandate(2400, 0, 0, 0, 0, 0)));
@@ -153,12 +140,8 @@ contract ArenaIdentityTest is ArenaBase {
         arena.rebalanceSeat(address(s), -1000, 1000, none, none);
         vm.prank(A);
         arena.rebalanceSeat(address(s), -1200, 1200, none, none);
-
-        assertEq(fv.seat(), address(s));
-        assertEq(fv.curator(), A);
-        fv.sync(none);
-        assertEq(fv.tickLower(), -1200);
-        assertEq(fv.tickUpper(), 1200);
+        assertEq(s.tickLower(), -1200);
+        assertEq(s.tickUpper(), 1200);
     }
 
     function test_crown_pointsAtAgent_feedback() public {

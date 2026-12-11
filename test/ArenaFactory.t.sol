@@ -28,7 +28,7 @@ contract ArenaFactoryTest is FactoryBase {
 
     function test_constructor_wrongAdmin_reverts() public {
         vm.expectRevert(ArenaFactory.BadImpl.selector);
-        new ArenaFactory(arenaImpl, cvImpl, fvImpl, scorerImpl, recordsImpl, identity, reputation);
+        new ArenaFactory(arenaImpl, cvImpl, scorerImpl, recordsImpl, identity, reputation);
     }
 
     function test_createArena() public {
