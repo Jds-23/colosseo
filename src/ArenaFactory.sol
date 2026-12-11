@@ -8,24 +8,15 @@ import {PoolKey} from "v4-core/src/types/PoolKey.sol";
 import {PoolId, PoolIdLibrary} from "v4-core/src/types/PoolId.sol";
 import {Currency} from "v4-core/src/types/Currency.sol";
 import {LibClone} from "solady/utils/LibClone.sol";
-import {LibString} from "solady/utils/LibString.sol";
 
 import {ColosseoHook} from "./ColosseoHook.sol";
 import {Arena, IRegistrarGate} from "./Arena.sol";
 import {CrownVault} from "./CrownVault.sol";
 import {FollowVault} from "./FollowVault.sol";
 import {Scorer, IValued} from "./Scorer.sol";
-import {ArenaNamer} from "./ArenaNamer.sol";
+import {ArenaRecords} from "./ArenaRecords.sol";
 import {IIdentityRegistry, IReputationRegistry} from "./interfaces/IERC8004.sol";
-import {
-    IPermissionedRegistry,
-    IUserRegistry,
-    IPermissionedResolver,
-    IVerifiableFactory,
-    RoleGrant,
-    EACRoles
-} from "./interfaces/IENSv2.sol";
-import {DnsName} from "./libraries/DnsName.sol";
+import {Label} from "./libraries/Label.sol";
 
 contract ArenaFactory is IRegistrarGate {
     using PoolIdLibrary for PoolKey;
@@ -40,25 +31,14 @@ contract ArenaFactory is IRegistrarGate {
     error BadParams();
     error NoArena();
     error FollowVaultExists();
-
-    struct Ens {
-        IPermissionedRegistry parent;
-        IVerifiableFactory proxyFactory;
-        address registryImpl;
-        address resolverImpl;
-        ArenaNamer namerImpl;
-        bytes parentName;
-        uint64 expiry;
-        IIdentityRegistry identity;
-        IReputationRegistry reputation;
-    }
+    error LabelTaken();
 
     event ArenaCreated(
         PoolId indexed id,
         address indexed arena,
         address crownVault,
         address scorer,
-        address namer,
+        address records,
         string label,
         Arena.Params params
     );
@@ -73,33 +53,29 @@ contract ArenaFactory is IRegistrarGate {
     address public immutable owner;
     IIdentityRegistry public immutable identity;
     IReputationRegistry public immutable reputation;
-    IPermissionedRegistry public immutable parentRegistry;
-    IVerifiableFactory public immutable proxyFactory;
-    address public immutable registryImpl;
-    address public immutable resolverImpl;
-    ArenaNamer public immutable namerImpl;
-    uint64 public immutable expiry;
-    bytes public parentName;
+    ArenaRecords public immutable recordsImpl;
 
     mapping(PoolId => address) public arenaOf;
     mapping(address => bool) public isArena;
     mapping(PoolId => mapping(uint256 => address)) public followVaultOf;
-    mapping(address => ArenaNamer) public namerOf;
+    mapping(address => ArenaRecords) public recordsOf;
+    mapping(address => string) public labelOf;
+    mapping(string => address) public arenaByLabel;
 
     constructor(
         Arena _arenaImpl,
         CrownVault _crownVaultImpl,
         FollowVault _followVaultImpl,
         Scorer _scorerImpl,
-        Ens memory ens
+        ArenaRecords _recordsImpl,
+        IIdentityRegistry _identity,
+        IReputationRegistry _reputation
     ) {
         ColosseoHook h = _arenaImpl.hook();
         if (
             h.admin() != address(this) || _crownVaultImpl.hook() != h || _followVaultImpl.hook() != h
-                || _scorerImpl.hook() != h || _arenaImpl.identity() != ens.identity
-                || _arenaImpl.reputation() != ens.reputation || ens.namerImpl.identity() != ens.identity
-                || ens.namerImpl.factory() != ens.proxyFactory || ens.namerImpl.resolverImpl() != ens.resolverImpl
-                || ens.namerImpl.expiry() != ens.expiry
+                || _scorerImpl.hook() != h || _arenaImpl.identity() != _identity
+                || _arenaImpl.reputation() != _reputation || _recordsImpl.arena() != address(_recordsImpl)
         ) revert BadImpl();
         poolManager = _arenaImpl.poolManager();
         hook = h;
@@ -108,15 +84,9 @@ contract ArenaFactory is IRegistrarGate {
         followVaultImpl = _followVaultImpl;
         scorerImpl = _scorerImpl;
         owner = msg.sender;
-        identity = ens.identity;
-        reputation = ens.reputation;
-        parentRegistry = ens.parent;
-        proxyFactory = ens.proxyFactory;
-        registryImpl = ens.registryImpl;
-        resolverImpl = ens.resolverImpl;
-        namerImpl = ens.namerImpl;
-        parentName = ens.parentName;
-        expiry = ens.expiry;
+        identity = _identity;
+        reputation = _reputation;
+        recordsImpl = _recordsImpl;
     }
 
     function setFeeWindow(uint24 fee, uint16 window) external {
@@ -138,7 +108,8 @@ contract ArenaFactory is IRegistrarGate {
         string calldata label
     ) external returns (Arena arena, CrownVault crownVault, Scorer scorer) {
         _check(key, params, slot);
-        DnsName.check(label);
+        Label.check(label);
+        if (arenaByLabel[label] != address(0)) revert LabelTaken();
         (arena, crownVault, scorer) = _deploy(key, params, slot, maxRebalCostBps, maxDriftBps);
         _wire(key, params, label, arena, crownVault, scorer);
     }
@@ -184,58 +155,15 @@ contract ArenaFactory is IRegistrarGate {
         Scorer scorer
     ) internal {
         PoolId id = key.toId();
-        ArenaNamer namer = ArenaNamer(LibClone.clone(address(namerImpl)));
-        {
-            (address registry, address resolver) =
-                _proxies(PoolId.unwrap(id), address(namer), address(arena), address(crownVault), address(scorer));
-            _name(label, address(arena), namer, registry, resolver);
-        }
-        arena.initialize(key, crownVault, this, scorer, params, namer);
+        ArenaRecords records = ArenaRecords(LibClone.clone(address(recordsImpl)));
+        records.initialize(address(arena));
+        arena.initialize(key, crownVault, this, scorer, params, records);
         arenaOf[id] = address(arena);
         isArena[address(arena)] = true;
-        namerOf[address(arena)] = namer;
-        emit ArenaCreated(id, address(arena), address(crownVault), address(scorer), address(namer), label, params);
-    }
-
-    function _proxies(bytes32 salt, address namer, address arena, address crownVault, address scorer)
-        internal
-        returns (address registry, address resolver)
-    {
-        RoleGrant[] memory g = new RoleGrant[](1);
-        g[0] = RoleGrant(namer, EACRoles.ALL);
-        registry = proxyFactory.deployProxy(
-            registryImpl,
-            uint256(keccak256(abi.encode(salt, "registry"))),
-            abi.encodeCall(IUserRegistry.initialize, (g))
-        );
-        resolver = proxyFactory.deployProxy(
-            resolverImpl,
-            uint256(keccak256(abi.encode(salt, "resolver"))),
-            abi.encodeCall(IPermissionedResolver.initialize, (g, _seed(salt, arena, crownVault, scorer)))
-        );
-    }
-
-    function _name(string calldata label, address arena, ArenaNamer namer, address registry, address resolver)
-        internal
-    {
-        parentRegistry.register(label, arena, registry, resolver, 0, expiry);
-        namer.initialize(arena, IUserRegistry(registry), resolver, DnsName.prepend(label, parentName));
-    }
-
-    function _seed(bytes32 pool, address arena, address crownVault, address scorer)
-        internal
-        pure
-        returns (bytes[] memory calls)
-    {
-        calls = new bytes[](4);
-        calls[0] =
-            abi.encodeCall(IPermissionedResolver.setText, (hex"00", "colosseo.arena", LibString.toHexString(arena)));
-        calls[1] = abi.encodeCall(
-            IPermissionedResolver.setText, (hex"00", "colosseo.pool", LibString.toHexString(uint256(pool), 32))
-        );
-        calls[2] =
-            abi.encodeCall(IPermissionedResolver.setText, (hex"00", "colosseo.scorer", LibString.toHexString(scorer)));
-        calls[3] = abi.encodeCall(IPermissionedResolver.setAddress, (hex"00", 60, abi.encodePacked(crownVault)));
+        recordsOf[address(arena)] = records;
+        labelOf[address(arena)] = label;
+        arenaByLabel[label] = address(arena);
+        emit ArenaCreated(id, address(arena), address(crownVault), address(scorer), address(records), label, params);
     }
 
     function _check(PoolKey calldata key, Arena.Params calldata params, uint32 slot) internal view returns (PoolId id) {

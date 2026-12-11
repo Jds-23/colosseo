@@ -22,17 +22,12 @@ import {FollowVault} from "../src/FollowVault.sol";
 import {Arena} from "../src/Arena.sol";
 import {Scorer} from "../src/Scorer.sol";
 import {ArenaFactory} from "../src/ArenaFactory.sol";
-import {ArenaNamer} from "../src/ArenaNamer.sol";
-import {IPermissionedRegistry, IVerifiableFactory, RegistryRoles} from "../src/interfaces/IENSv2.sol";
+import {ArenaRecords} from "../src/ArenaRecords.sol";
+import {LpRecords} from "../src/LpRecords.sol";
 import {IIdentityRegistry, IReputationRegistry} from "../src/interfaces/IERC8004.sol";
-import {DnsName} from "../src/libraries/DnsName.sol";
 import {HookParams} from "../test/utils/HookParams.sol";
 
-interface IEthRegistry {
-    function findExpiry(string calldata label) external view returns (uint64);
-}
-
-contract DeployFork is Script {
+contract Deploy is Script {
     using stdJson for string;
     using PoolIdLibrary for PoolKey;
 
@@ -44,10 +39,13 @@ contract DeployFork is Script {
     string j;
     address deployer;
     IPoolManager manager;
+    IIdentityRegistry identity;
+    IReputationRegistry reputation;
     Currency currency0;
     Currency currency1;
     ColosseoHook hook;
     ArenaFactory factory;
+    LpRecords lpRecords;
     PoolSwapTest swapRouter;
     PoolModifyLiquidityTest modifyLiquidityRouter;
     PoolKey key;
@@ -61,8 +59,10 @@ contract DeployFork is Script {
     uint256 deployBlock;
 
     function run() external {
-        j = vm.readFile(string.concat(vm.projectRoot(), "/deployments/sepolia.json"));
+        j = vm.readFile(string.concat(vm.projectRoot(), "/", vm.envOr("REF", string("deployments/base-sepolia.json"))));
         manager = IPoolManager(j.readAddress(".uniswap.poolManager"));
+        identity = IIdentityRegistry(j.readAddress(".erc8004.identity"));
+        reputation = IReputationRegistry(j.readAddress(".erc8004.reputation"));
         label = vm.envOr("ARENA_LABEL", string("eth-usdc"));
         W = uint32(vm.envOr("DEMO_WINDOW", uint256(HookParams.WINDOW_LOW)));
         N = 3 * W;
@@ -73,8 +73,7 @@ contract DeployFork is Script {
         vm.startBroadcast(pk);
         _tokens();
         _deploy();
-        IPermissionedRegistry(j.readAddress(".ens.colosseoRegistry"))
-            .grantRootRoles(RegistryRoles.REGISTRAR, address(factory));
+        lpRecords = new LpRecords();
         _pool();
         (arena, crownVault, scorer) = factory.createArena(key, _params(), W, 50, 50, label);
         vm.stopBroadcast();
@@ -92,12 +91,7 @@ contract DeployFork is Script {
     }
 
     function _deploy() internal {
-        ArenaNamer namerImpl = new ArenaNamer(
-            IVerifiableFactory(j.readAddress(".ens.verifiableFactory")),
-            j.readAddress(".ens.permissionedResolverImpl"),
-            IIdentityRegistry(j.readAddress(".erc8004.identity")),
-            IEthRegistry(j.readAddress(".ens.ethRegistry")).findExpiry("colosseo")
-        );
+        ArenaRecords recordsImpl = new ArenaRecords();
         address predicted = vm.computeCreateAddress(deployer, vm.getNonce(deployer) + 7);
         bytes memory args = abi.encode(manager, W, HookParams.WINDOW_HIGH, HookParams.MIN_HOLD_FLOOR, predicted);
         (address target, bytes32 salt) = HookMiner.find(
@@ -107,32 +101,12 @@ contract DeployFork is Script {
         require(address(hook) == target, "hook");
         Accountant acc = new Accountant(manager, hook);
         Seat seatImpl = new Seat(manager, hook, acc);
-        Arena arenaImpl = new Arena(
-            manager,
-            hook,
-            seatImpl,
-            IIdentityRegistry(j.readAddress(".erc8004.identity")),
-            IReputationRegistry(j.readAddress(".erc8004.reputation"))
-        );
+        Arena arenaImpl = new Arena(manager, hook, seatImpl, identity, reputation);
         CrownVault cvImpl = new CrownVault(manager, hook, acc);
         FollowVault fvImpl = new FollowVault(manager, hook, acc);
         Scorer scorerImpl = new Scorer(hook);
-        factory = new ArenaFactory(arenaImpl, cvImpl, fvImpl, scorerImpl, _ens(namerImpl));
+        factory = new ArenaFactory(arenaImpl, cvImpl, fvImpl, scorerImpl, recordsImpl, identity, reputation);
         require(address(factory) == predicted, "factory");
-    }
-
-    function _ens(ArenaNamer namerImpl) internal view returns (ArenaFactory.Ens memory) {
-        return ArenaFactory.Ens({
-            parent: IPermissionedRegistry(j.readAddress(".ens.colosseoRegistry")),
-            proxyFactory: IVerifiableFactory(j.readAddress(".ens.verifiableFactory")),
-            registryImpl: j.readAddress(".ens.userRegistryImpl"),
-            resolverImpl: j.readAddress(".ens.permissionedResolverImpl"),
-            namerImpl: namerImpl,
-            parentName: DnsName.prepend("colosseo", DnsName.prepend("eth", hex"00")),
-            expiry: IEthRegistry(j.readAddress(".ens.ethRegistry")).findExpiry("colosseo"),
-            identity: IIdentityRegistry(j.readAddress(".erc8004.identity")),
-            reputation: IReputationRegistry(j.readAddress(".erc8004.reputation"))
-        });
     }
 
     function _pool() internal {
@@ -201,9 +175,12 @@ contract DeployFork is Script {
         vm.serializeAddress(o, "arena", address(arena));
         vm.serializeAddress(o, "crownVault", address(crownVault));
         vm.serializeAddress(o, "scorer", address(scorer));
-        vm.serializeAddress(o, "namer", address(factory.namerOf(address(arena))));
+        vm.serializeAddress(o, "records", address(factory.recordsOf(address(arena))));
+        vm.serializeAddress(o, "lpRecords", address(lpRecords));
         vm.serializeString(o, "arenaLabel", label);
         string memory out = vm.serializeString(o, "params", params);
-        vm.writeJson(out, string.concat(vm.projectRoot(), "/", vm.envOr("DEPLOY_OUT", string("deployments/fork.json"))));
+        vm.writeJson(
+            out, string.concat(vm.projectRoot(), "/", vm.envOr("DEPLOY_OUT", string("deployments/base-sepolia.json")))
+        );
     }
 }

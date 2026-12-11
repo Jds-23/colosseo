@@ -3,25 +3,13 @@ pragma solidity ^0.8.26;
 
 import {Seat} from "../src/Seat.sol";
 import {Arena} from "../src/Arena.sol";
-import {IDataResolver} from "../src/interfaces/IDataResolver.sol";
-import {IExtendedResolver} from "../src/interfaces/IExtendedResolver.sol";
+import {IArenaRecords} from "../src/interfaces/IArenaRecords.sol";
 import {MandateLib, Mandate} from "../src/libraries/MandateLib.sol";
 import {ArenaBase} from "./utils/ArenaBase.sol";
-import {MockDataResolver} from "./utils/MockDataResolver.sol";
 
 contract MandateTest is ArenaBase {
     uint256 constant AG = 7;
-    bytes constant NAME = "agent7.colosseo.eth";
-    bytes32 constant NODE = keccak256(NAME);
     string constant KEY = "colosseo.mandate";
-
-    MockDataResolver res;
-
-    function setUp() public override {
-        super.setUp();
-        res = new MockDataResolver();
-        directory.set(AG, A, address(res), NAME);
-    }
 
     function _m(int24 minW, int24 maxW, int24 shift, uint8 maxN, uint32 interval, uint32 epoch)
         internal
@@ -32,7 +20,7 @@ contract MandateTest is ArenaBase {
     }
 
     function _publish(Mandate memory m) internal {
-        res.setData(NODE, KEY, abi.encode(m));
+        mockRecords.setData(AG, KEY, abi.encode(m));
     }
 
     function _adopt() internal {
@@ -169,21 +157,9 @@ contract MandateTest is ArenaBase {
         _reb(s, -2000, 2000);
     }
 
-    function test_nonWriter_cannotEdit() public {
-        vm.prank(A);
-        res.setWriter(NODE, KEY, A);
-        vm.prank(B);
-        vm.expectRevert(MockDataResolver.NotWriter.selector);
-        res.setData(NODE, KEY, abi.encode(_m(0, 0, 0, 0, 0, 0)));
-        vm.prank(A);
-        res.setData(NODE, KEY, abi.encode(_m(400, 0, 0, 0, 0, 0)));
-        assertEq(res.data(NODE, KEY), abi.encode(_m(400, 0, 0, 0, 0, 0)));
-    }
-
-    function test_readsMandate_throughResolve() public {
+    function test_readsMandate_fromRecords() public {
         Seat s = _seat(_m(400, 0, 0, 0, 0, 0));
-        bytes memory call = abi.encodeCall(IDataResolver.data, (NODE, KEY));
-        vm.expectCall(address(res), abi.encodeCall(IExtendedResolver.resolve, (NAME, call)), 1);
+        vm.expectCall(address(records), abi.encodeCall(IArenaRecords.data, (AG, KEY)), 1);
         _reb(s, -800, 1200);
     }
 
@@ -191,7 +167,7 @@ contract MandateTest is ArenaBase {
         _publish(_m(5000, 0, 0, 0, 0, 0));
         Seat s = _openAgent(A, AG, -1000, 1000);
         _step(W);
-        vm.expectCall(address(res), abi.encodeWithSelector(IExtendedResolver.resolve.selector), 0);
+        vm.expectCall(address(records), abi.encodeWithSelector(IArenaRecords.data.selector), 0);
         _reb(s, -800, 1200);
         assertEq(s.tickLower(), -800);
     }
@@ -214,7 +190,7 @@ contract MandateTest is ArenaBase {
         _seat(_m(5000, 6000, 10, 1, 10 * W, 0));
         Seat s = _open(A, -1000, 1000);
         _step(W);
-        vm.expectCall(address(res), abi.encodeWithSelector(IExtendedResolver.resolve.selector), 0);
+        vm.expectCall(address(records), abi.encodeWithSelector(IArenaRecords.data.selector), 0);
         _reb(s, 3000, 3300);
         assertEq(s.tickLower(), 3000);
     }
@@ -239,10 +215,10 @@ contract MandateTest is ArenaBase {
         arena.rebalanceSeat(address(s), -1000, 1000, none, none);
     }
 
-    function test_crownCloseWithdraw_ignoreResolver() public {
+    function test_crownCloseWithdraw_ignoreRecords() public {
         Seat s = _seat(_m(400, 0, 0, 0, 0, 0));
         _publish(_m(3000, 0, 0, 0, 0, 0));
-        vm.expectCall(address(res), abi.encodeWithSelector(IExtendedResolver.resolve.selector), 0);
+        vm.expectCall(address(records), abi.encodeWithSelector(IArenaRecords.data.selector), 0);
         arena.crown(address(s), none);
         vm.startPrank(A);
         arena.abdicate(none);

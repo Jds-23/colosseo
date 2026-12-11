@@ -10,10 +10,8 @@ import {FollowVault} from "../src/FollowVault.sol";
 import {Arena} from "../src/Arena.sol";
 import {Scorer} from "../src/Scorer.sol";
 import {MandateLib, Mandate} from "../src/libraries/MandateLib.sol";
-import {ArenaNamer} from "../src/ArenaNamer.sol";
+import {ArenaRecords} from "../src/ArenaRecords.sol";
 import {FactoryBase} from "./utils/FactoryBase.sol";
-import {MockPermissionedResolver} from "./utils/MockPermissionedResolver.sol";
-import {MockRegistry} from "./utils/MockRegistry.sol";
 
 contract E2EAgentsTest is FactoryBase {
     address constant KESTREL = address(0xC1);
@@ -29,8 +27,7 @@ contract E2EAgentsTest is FactoryBase {
     Arena arena;
     CrownVault vault;
     Scorer scorer;
-    ArenaNamer namer;
-    MockRegistry reg;
+    ArenaRecords records;
     SwapParams none;
 
     function setUp() public override {
@@ -38,13 +35,10 @@ contract E2EAgentsTest is FactoryBase {
         identity.set(K_ID, KESTREL, address(0));
         identity.set(H_ID, HERON, address(0));
         (arena, vault, scorer) = _create();
-        namer = factory.namerOf(address(arena));
-        reg = MockRegistry(address(namer.registry()));
-        assertEq(address(arena.namer()), address(namer));
-        assertEq(namer.arena(), address(arena));
-        assertEq(colosseo.getSubregistry("eth-usdc"), address(reg));
-        assertEq(reg.getResolver("crown"), namer.vacantResolver());
-        assertEq(_crownStatus(), "");
+        records = factory.recordsOf(address(arena));
+        assertEq(address(arena.records()), address(records));
+        assertEq(records.arena(), address(arena));
+        _assertVacant();
     }
 
     function test_e2e_agents() public {
@@ -59,8 +53,8 @@ contract E2EAgentsTest is FactoryBase {
         assertEq(arena.seatOfAgent(H_ID), address(h));
         assertEq(_status(K_ID, "kestrel"), "seated");
         assertEq(_status(H_ID, "heron"), "seated");
-        assertEq(reg.findOwner("kestrel"), KESTREL);
-        assertEq(reg.findOwner("heron"), HERON);
+        assertEq(records.walletOf(K_ID), KESTREL);
+        assertEq(records.walletOf(H_ID), HERON);
 
         _mandate(Mandate(400, 4000, 1500, 0, 0, 0));
         arena.adoptMandate(K_ID);
@@ -78,9 +72,8 @@ contract E2EAgentsTest is FactoryBase {
         _align();
         arena.claimCrown(address(k), none);
         assertEq(arena.leaderSeat(), address(k));
-        assertEq(reg.getResolver("crown"), namer.resolverOf(K_ID));
-        assertEq(_crownStatus(), "crowned");
-        assertEq(_addr(reg.getResolver("crown"), _name("crown", "eth-usdc")), KESTREL);
+        _assertCrown(K_ID);
+        assertEq(_status(K_ID, "kestrel"), "crowned");
 
         _windows(3);
         vm.prank(KESTREL);
@@ -120,13 +113,11 @@ contract E2EAgentsTest is FactoryBase {
         assertEq(arena.openedAt(address(h)), 0);
         assertEq(arena.seatOfAgent(H_ID), address(0));
         assertEq(_status(H_ID, "heron"), "evicted");
-        assertEq(reg.getResolver("crown"), namer.resolverOf(K_ID));
+        _assertCrown(K_ID);
 
         vm.startPrank(KESTREL);
         arena.abdicate(none);
-        assertEq(reg.getResolver("crown"), namer.vacantResolver());
-        assertEq(_crownStatus(), "");
-        assertEq(_addr(reg.getResolver("crown"), _name("crown", "eth-usdc")), address(vault));
+        _assertVacant();
         assertEq(_status(K_ID, "kestrel"), "seated");
         arena.closeSeat(address(k));
         vm.stopPrank();
@@ -154,9 +145,8 @@ contract E2EAgentsTest is FactoryBase {
     }
 
     function _mandate(Mandate memory m) internal {
-        MockPermissionedResolver r = MockPermissionedResolver(namer.resolverOf(K_ID));
         vm.prank(KESTREL);
-        r.setData(_name("kestrel", "eth-usdc"), KEY, abi.encode(m));
+        records.setData(K_ID, KEY, abi.encode(m));
     }
 
     function _openAnon(address who, int24 lo, int24 hi) internal {
@@ -165,12 +155,19 @@ contract E2EAgentsTest is FactoryBase {
         arena.openSeat(lo, hi, 1e19, 1e19, 0);
     }
 
-    function _status(uint256 agentId, string memory label) internal view returns (string memory) {
-        return _text(namer.resolverOf(agentId), _name(label, "eth-usdc"), "colosseo.status");
+    function _status(uint256 agentId, string memory) internal view returns (string memory) {
+        return records.text(agentId, "colosseo.status");
     }
 
-    function _crownStatus() internal view returns (string memory) {
-        return _text(reg.getResolver("crown"), _name("crown", "eth-usdc"), "colosseo.status");
+    function _assertCrown(uint256 agentId) internal view {
+        (bool held, uint256 a) = records.crown();
+        assertTrue(held);
+        assertEq(a, agentId);
+    }
+
+    function _assertVacant() internal view {
+        (bool held,) = records.crown();
+        assertFalse(held);
     }
 
     function _windows(uint256 n) internal {
