@@ -1,0 +1,16 @@
+{
+  "chainId": 84532,
+  "erc8004": {
+    "identity": "0x8004A818BFB912233c491871b3d84c89A494BD9e",
+    "reputation": "0x8004B663056A597Dffe9eCcC1965A193B7388713",
+    "validation": "0x8004Cb1BF31DAf7788923b405b754f57acEB4272"
+  },
+  "uniswap": {
+    "poolManager": "0x05E73354cFDd6745C338b50BcFDfA3Aa6fA03408",
+    "stateView": "0x571291b572ed32ce6751a2cb2486ebee8defb9b4",
+    "positionManager": "0x4b2c77d209d3405f41a037ec6c77f7f5b8e2ca80",
+    "poolSwapTest": "0x8b5bcc363dde2614281ad875bad385e0a785d3b9",
+    "permit2": "0x000000000022D473030F116dDEE9F6B43aC78BA3",
+    "create2Deployer": "0x4e59b44847b379578588920cA78FbF26c0B4956C"
+  }
+}
