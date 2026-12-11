@@ -70,18 +70,19 @@ sol! {
         event FollowVaultCreated(bytes32 indexed id, uint256 indexed agentId, address vault);
         function createFollowVault(bytes32 id, uint256 agentId) external returns (address vault);
         function followVaultOf(bytes32 id, uint256 agentId) external view returns (address);
-        function namerOf(address arena) external view returns (address);
+        function recordsOf(address arena) external view returns (address);
     }
 
     #[sol(rpc)]
-    interface ArenaNamer {
-        function resolverOf(uint256 agentId) external view returns (address);
-        function nodeOf(uint256 agentId) external view returns (bytes32);
-        function nameOf(uint256 agentId) external view returns (bytes);
+    interface ArenaRecords {
+        function text(uint256 agentId, string key) external view returns (string);
+        function data(uint256 agentId, string key) external view returns (bytes);
+        function labelOf(uint256 agentId) external view returns (string);
         function walletOf(uint256 agentId) external view returns (address);
-        function crownResolver() external view returns (address);
-        function vacantResolver() external view returns (address);
-        function labelTaken(bytes32 labelHash) external view returns (bool);
+        function agentOf(string label) external view returns (uint256);
+        function crown() external view returns (bool crowned, uint256 agentId);
+        function setText(uint256 agentId, string key, string value) external;
+        function setData(uint256 agentId, string key, bytes value) external;
     }
 
     #[sol(rpc)]
@@ -160,23 +161,6 @@ sol! {
         function getSummary(uint256 agentId, address[] clients, string tag1, string tag2) external view returns (uint64 count, int128 summaryValue, uint8 summaryValueDecimals);
     }
 
-    #[sol(rpc)]
-    interface UniversalResolver {
-        function resolve(bytes name, bytes data) external view returns (bytes, address);
-    }
-
-    #[sol(rpc)]
-    interface PermissionedResolver {
-        function setText(bytes name, string key, string value) external;
-        function setData(bytes name, string key, bytes value) external;
-    }
-
-    interface Records {
-        function text(bytes32 node, string key) external view returns (string);
-        function addr(bytes32 node) external view returns (address);
-        function data(bytes32 node, string key) external view returns (bytes);
-    }
-
     #[derive(Debug)]
     interface Errors {
         error AlreadyInitialized();
@@ -206,7 +190,10 @@ sol! {
         error ShiftTooFar();
         error TooManyRebalances();
         error MandateTooSoon();
-        error EACUnauthorizedAccountRoles(uint256 resource, uint256 roleBitmap, address account);
+        error NotWallet();
+        error NotEntered();
+        error UnknownLabel();
+        error BadKey();
         error AlreadyFunded();
         error Drift();
         error InsufficientShares();

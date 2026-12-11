@@ -12,11 +12,11 @@ use serde_json::{Value, json};
 
 use crate::anvil;
 use crate::bindings::{
-    Arena, ArenaFactory, ArenaNamer, ColosseoHook, Errors, FollowVault, Identity, Mandate,
+    Arena, ArenaFactory, ArenaRecords, ColosseoHook, Errors, FollowVault, Identity, Mandate,
     MockERC20, PoolSwapTest, Reputation, Scorer, Seat, StateView, SwapParams, TestSettings,
 };
 use crate::deployment::Deployment;
-use crate::ens::{self, Ens};
+use crate::records;
 
 const MIN_PRICE_LIMIT: u128 = 4295128739 + 1;
 const MAX_PRICE_LIMIT: &str = "1461446703485210103287273052203988822378723970341";
@@ -103,16 +103,12 @@ impl Colosseo {
         Arena::new(self.d.fork.arena, self.provider.clone())
     }
 
-    fn namer(&self) -> ArenaNamer::ArenaNamerInstance<DynProvider> {
-        ArenaNamer::new(self.d.fork.namer, self.provider.clone())
+    pub fn records(&self) -> ArenaRecords::ArenaRecordsInstance<DynProvider> {
+        ArenaRecords::new(self.d.fork.records, self.provider.clone())
     }
 
     fn scorer(&self) -> Scorer::ScorerInstance<DynProvider> {
         Scorer::new(self.d.fork.scorer, self.provider.clone())
-    }
-
-    pub fn ens(&self) -> Ens {
-        Ens::new(self.d.sepolia.ens.universal_resolver, self.provider.clone())
     }
 
     fn token(&self, i: usize) -> MockERC20::MockERC20Instance<DynProvider> {
@@ -148,7 +144,7 @@ impl Colosseo {
     }
 
     pub async fn agent_register(&self, uri: &str) -> Result<Value> {
-        let id = self.d.sepolia.erc8004.identity;
+        let id = self.d.refs.erc8004.identity;
         let r = send(Identity::new(id, self.provider.clone()).register(uri.to_string())).await?;
         let agent = logs::<Identity::Transfer>(&r, id)
             .into_iter()
@@ -192,7 +188,7 @@ impl Colosseo {
         let mut out = json!({ "seat": seat.to_string(), "curator": self.me.to_string(), "tickLower": lo, "tickUpper": hi, "receipt": tx(&r) });
         if let Some((id, label)) = agent {
             out["agentId"] = json!(id.to_string());
-            out["name"] = json!(self.d.agent_name(&label));
+            out["label"] = json!(label);
         }
         Ok(out)
     }
@@ -211,25 +207,24 @@ impl Colosseo {
         Ok(json!({ "seat": seat.to_string(), "closed": true, "receipt": tx(&r) }))
     }
 
-    async fn agent_record(&self, agent: U256) -> Result<(Address, Bytes)> {
-        let n = self.namer();
-        let r = n.resolverOf(agent).call().await?;
-        if r == Address::ZERO {
-            return Err(eyre!("agent {agent} has not entered this arena"));
-        }
-        Ok((r, n.nameOf(agent).call().await?))
+    pub async fn text(&self, agent: U256, key: &str) -> String {
+        self.records()
+            .text(agent, key.to_string())
+            .call()
+            .await
+            .unwrap_or_default()
     }
 
     pub async fn mandate_set(&self, agent: U256, m: Mandate) -> Result<Value> {
-        let (r, name) = self.agent_record(agent).await?;
         let data = m.abi_encode();
-        let res = crate::bindings::PermissionedResolver::new(r, self.provider.clone());
-        let rc =
-            send(res.setData(name.clone(), ens::MANDATE.to_string(), data.clone().into())).await?;
+        let rc = send(self.records().setData(
+            agent,
+            records::MANDATE.to_string(),
+            data.clone().into(),
+        ))
+        .await?;
         Ok(json!({
             "agentId": agent.to_string(),
-            "name": ens::dns_decode(&name),
-            "resolver": r.to_string(),
             "mandate": mandate_json(&m),
             "hash": keccak256(&data).to_string(),
             "receipt": tx(&rc),
@@ -245,12 +240,12 @@ impl Colosseo {
     }
 
     pub async fn text_set(&self, agent: U256, key: &str, value: &str) -> Result<Value> {
-        let (r, name) = self.agent_record(agent).await?;
-        let res = crate::bindings::PermissionedResolver::new(r, self.provider.clone());
-        let rc = send(res.setText(name.clone(), key.to_string(), value.to_string())).await?;
-        Ok(
-            json!({ "agentId": agent.to_string(), "name": ens::dns_decode(&name), "key": key, "value": value, "receipt": tx(&rc) }),
+        let rc = send(
+            self.records()
+                .setText(agent, key.to_string(), value.to_string()),
         )
+        .await?;
+        Ok(json!({ "agentId": agent.to_string(), "key": key, "value": value, "receipt": tx(&rc) }))
     }
 
     async fn swap(&self, zero_for_one: bool, amount: I256, limit: U160) -> Result<()> {
@@ -295,7 +290,7 @@ impl Colosseo {
             .call()
             .await?
             .lastMeanSqrtPX96;
-        let sv = StateView::new(self.d.sepolia.uniswap.state_view, self.provider.clone());
+        let sv = StateView::new(self.d.refs.uniswap.state_view, self.provider.clone());
         let s = sv.getSlot0(self.d.fork.pool_id).call().await?.sqrtPriceX96;
         if s != h {
             self.approve(self.d.fork.pool_swap_test).await?;
@@ -377,23 +372,25 @@ impl Colosseo {
     }
 
     pub async fn crown(&self) -> Result<Value> {
-        let name = self.d.crown_name();
-        let e = self.ens();
-        let vacant = self.namer().vacantResolver().call().await?;
-        let (addr, resolver) = e.addr(&name).await?;
+        let r = self.records();
+        let c = r.crown().call().await?;
+        if !c.crowned {
+            return Ok(json!({ "vacant": true }));
+        }
+        let id = c.agentId;
         Ok(json!({
-            "name": name,
-            "resolver": resolver.to_string(),
-            "vacant": resolver == vacant,
-            "addr": addr.to_string(),
-            "status": e.text(&name, ens::STATUS).await.unwrap_or_default(),
-            "agentContext": e.text(&name, ens::CONTEXT).await.unwrap_or_default(),
-            "reigns": e.text(&name, ens::REIGNS).await.unwrap_or_default(),
+            "vacant": false,
+            "agentId": id.to_string(),
+            "label": r.labelOf(id).call().await?,
+            "wallet": r.walletOf(id).call().await?.to_string(),
+            "status": self.text(id, records::STATUS).await,
+            "agentContext": self.text(id, records::CONTEXT).await,
+            "reigns": self.text(id, records::REIGNS).await,
         }))
     }
 
     pub async fn reputation(&self, agent: U256) -> Value {
-        let rep = Reputation::new(self.d.sepolia.erc8004.reputation, self.provider.clone());
+        let rep = Reputation::new(self.d.refs.erc8004.reputation, self.provider.clone());
         let mut out = json!({});
         for tag in ["crowned", "reignBlocks", "evicted"] {
             let r = rep
@@ -430,20 +427,18 @@ impl Colosseo {
         });
         if a.isAgentSeat(seat).call().await? {
             let id = a.agentOf(seat).call().await?;
-            let name = ens::dns_decode(&self.namer().nameOf(id).call().await?);
-            let e = self.ens();
+            let r = self.records();
             let mut texts = json!({});
-            for k in ens::AGENT_KEYS {
-                texts[k] = json!(e.text(&name, k).await.ok());
+            for k in records::AGENT_KEYS {
+                texts[k] = json!(self.text(id, k).await);
             }
             let tally = a.tallyOf(id).call().await?;
             let pin = a.mandateOf(id).call().await?;
             out["agentId"] = json!(id.to_string());
-            out["name"] = json!(name);
-            out["resolver"] = json!(self.namer().resolverOf(id).call().await?.to_string());
-            out["addr"] = json!(e.addr(&name).await.ok().map(|x| x.0.to_string()));
+            out["label"] = json!(r.labelOf(id).call().await?);
+            out["wallet"] = json!(r.walletOf(id).call().await?.to_string());
             out["texts"] = texts;
-            out["mandate"] = match e.data(&name, ens::MANDATE).await {
+            out["mandate"] = match r.data(id, records::MANDATE.to_string()).call().await {
                 Ok(d) if !d.is_empty() => Mandate::abi_decode(&d)
                     .map(|m| mandate_json(&m))
                     .unwrap_or(Value::Null),
@@ -465,12 +460,9 @@ impl Colosseo {
             seats.push(self.seat_status(s).await?);
         }
         let p = a.params().call().await?;
-        let e = self.ens();
-        let arena_name = self.d.arena_name();
         Ok(json!({
             "arena": self.d.fork.arena.to_string(),
-            "name": arena_name,
-            "nameArena": e.text(&arena_name, "colosseo.arena").await.ok(),
+            "label": self.d.fork.arena_label,
             "clock": self.clock().await?,
             "leader": a.leader().call().await?.to_string(),
             "leaderSeat": a.leaderSeat().call().await?.to_string(),
@@ -492,7 +484,11 @@ impl Colosseo {
     }
 
     pub async fn label_taken(&self, label: &str) -> Result<bool> {
-        Ok(self.namer().labelTaken(keccak256(label)).call().await?)
+        match self.records().agentOf(label.to_string()).call().await {
+            Ok(_) => Ok(true),
+            Err(e) if e.as_revert_data().is_some() => Ok(false),
+            Err(e) => Err(e.into()),
+        }
     }
 
     pub async fn leader_seat(&self) -> Result<Address> {
@@ -567,10 +563,10 @@ pub async fn demo(c: &Colosseo, mut emit: impl FnMut(&str, Value)) -> Result<()>
             .seat_open(Some((id, label.clone())), lo, hi, size, size)
             .await?;
         let seat: Address = opened["seat"].as_str().unwrap_or_default().parse()?;
-        a.text_set(id, ens::CONTEXT, ctx).await?;
+        a.text_set(id, records::CONTEXT, ctx).await?;
         emit(
             "agent",
-            json!({ "label": label, "address": a.me.to_string(), "agentId": id.to_string(), "seat": seat.to_string(), "name": opened["name"] }),
+            json!({ "label": label, "address": a.me.to_string(), "agentId": id.to_string(), "seat": seat.to_string() }),
         );
         agents.push((label, a, id, seat));
     }
