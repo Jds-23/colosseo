@@ -1,7 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Agents } from "./components/Agents";
 import { Arena } from "./components/Arena";
-import { Autopilot } from "./components/Autopilot";
 import { DemoPanel } from "./components/DemoPanel";
 import { Liquidity } from "./components/Liquidity";
 import { Pitch } from "./components/Pitch";
@@ -11,6 +10,7 @@ import { Rivals } from "./components/Rivals";
 import { TxLog } from "./components/TxLog";
 import { Empty, Toasts } from "./components/ui";
 import { WalletCard } from "./components/WalletCard";
+import { Wizard } from "./components/Wizard";
 import { chain, deployment } from "./lib/env";
 import { useWallet } from "./lib/wallet";
 
@@ -81,7 +81,7 @@ function Home({ toggle, pools }: { toggle: ReactNode; pools: boolean }) {
         <Brand />
         <nav className="tabs">
           <button className={`tab${pools ? "" : " is-on"}`} onClick={() => (location.hash = "")}>
-            Autopilot
+            Demo
           </button>
           <button className={`tab${pools ? " is-on" : ""}`} onClick={() => (location.hash = "pools")}>
             Pools
@@ -91,26 +91,25 @@ function Home({ toggle, pools }: { toggle: ReactNode; pools: boolean }) {
           <a className="link-btn" href="#advanced">
             Advanced
           </a>
-          <button className="rp-btn rp-btn--outline rp-btn--sm" aria-pressed={open} onClick={() => setOpen(!open)}>
-            {open ? "Hide panel" : "Show panel"}
-          </button>
+          {pools && (
+            <button className="rp-btn rp-btn--outline rp-btn--sm" aria-pressed={open} onClick={() => setOpen(!open)}>
+              {open ? "Hide panel" : "Show panel"}
+            </button>
+          )}
           {toggle}
         </div>
       </header>
-      <div className={`home__body${open ? "" : " is-closed"}`}>
+      <div className={`home__body${open && pools ? "" : " is-closed"}`}>
         <main className="home__chat">
           {!deployment ? (
             noArena
+          ) : pools ? (
+            <Pools />
           ) : (
-            <>
-              <div className="home__view" hidden={pools}>
-                <Autopilot />
-              </div>
-              {pools && <Pools />}
-            </>
+            <Wizard />
           )}
         </main>
-        {open && (
+        {open && pools && (
           <aside className="home__rail">
             {mode && <WalletCard />}
             {deployment && <Portfolio />}
