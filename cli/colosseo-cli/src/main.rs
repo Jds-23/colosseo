@@ -329,7 +329,14 @@ async fn dispatch(cli: Cli) -> Result<()> {
             fork_block,
         }) => {
             let mut c = Command::new("anvil");
-            c.args(["--fork-url", fork_url, "--port", &port.to_string()]);
+            c.args([
+                "--fork-url",
+                fork_url,
+                "--port",
+                &port.to_string(),
+                "--chain-id",
+                "9984532",
+            ]);
             if let Some(h) = hardfork {
                 c.args(["--hardfork", h]);
             }
