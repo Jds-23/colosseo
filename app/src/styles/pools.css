@@ -345,11 +345,62 @@
 @media (max-width: 1080px) {
   .pools {
     grid-template-columns: 1fr;
-    height: auto;
+    grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr);
   }
 
   .pools__feed {
     border-left: 0;
-    height: 80vh;
+    border-top: var(--stroke-hair) solid var(--chat-line);
   }
+
+  .milestone__text {
+    white-space: normal;
+  }
+
+  .lane__reason {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+}
+
+.feed-event--crown {
+  padding: var(--space-3) var(--space-4);
+  border-left-width: 6px;
+  font: 800 16px/1.35 var(--font-display);
+  color: var(--ink);
+}
+
+.pool__winner {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-left: 4px solid var(--amber-400);
+  background: var(--butter-200);
+  font: 400 13px/1.45 var(--font-sans);
+}
+
+.pool__winner.is-open {
+  border-left-color: var(--chrome-300);
+  background: var(--chrome-100);
+}
+
+.thread__reads summary {
+  cursor: pointer;
+  font: 400 12px/1.5 var(--chat-mono);
+  color: var(--ink-muted);
+}
+
+.thread__reads .thread__line {
+  display: block;
+}
+
+.round__sum .is-crown {
+  font-weight: 800;
+  color: var(--amber-800);
+}
+
+.round__head {
+  flex-wrap: wrap;
+  text-align: left;
 }

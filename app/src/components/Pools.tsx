@@ -13,6 +13,14 @@ import "../styles/pools.css";
 
 const REGIME = /^(calm|choppy|trend up|trend down):\s*([\s\S]*)$/;
 
+const did = (a: Extract<FeedItem, { kind: "agent" }>) => {
+  const txs = a.items.flatMap((i) => (i.kind === "tx" ? [i.text] : []));
+  if (txs.includes("Claim crown")) return "claimed the crown";
+  if (txs.some((t) => t.startsWith("Rebalance"))) return "moved its range";
+  if (a.items.some((i) => i.kind === "error")) return "blocked";
+  return a.done ? "held" : "thinking…";
+};
+
 const personaOf = (name: string) => PERSONAS.find((p) => name === p.label || name.startsWith(`${p.label}-`));
 
 export function Pools() {
@@ -116,6 +124,7 @@ function PoolCard({ pool, feed }: { pool: Pool; feed: FeedItem[] }) {
   const hi = Math.max(tick, ...rows.map((r) => r.tickUpper));
   const pad = Math.max(60, (hi - lo) * 0.1);
   const at = (t: number) => ((t - lo + pad) / (hi - lo + 2 * pad)) * 100;
+  const leader = rows.find((r) => r.isLeader);
   const regimeOf = (agent: string) => {
     const x = [...feed].reverse().find((x) => x.kind === "agent" && x.pool === pool.label && x.agent === agent && x.regime);
     return x?.kind === "agent" ? x.regime : undefined;
@@ -131,6 +140,19 @@ function PoolCard({ pool, feed }: { pool: Pool; feed: FeedItem[] }) {
       {board.isLoading && <p className="chat__thinking">Reading the arena…</p>}
       {board.error && <p className="msg--error">{errText(board.error)}</p>}
       {board.data && !rows.length && <p className="chat__hint">No strategies seated yet. Step a round to seat them.</p>}
+      {rows.length > 0 && (
+        <p className={`pool__winner${leader ? "" : " is-open"}`}>
+          {leader ? (
+            <>
+              <strong>{nameOf(leader)} is winning</strong> · score {leader.scoreOk ? scorePct(leader.score) : "warming"} · the LPs' crown vault copies its range
+            </>
+          ) : (
+            <>
+              <strong>Crown is open</strong> · no winner yet
+            </>
+          )}
+        </p>
+      )}
       <ul className="lanes">
         {rows.map((r, i) => {
           const name = nameOf(r);
@@ -228,7 +250,12 @@ function Feed() {
                     Round {g.head.round} · {g.head.pool}
                   </span>
                   <span className="round__sum">
-                    {g.agents.length} strategies{g.agents.some((a) => !a.done) ? " · running" : ""}
+                    {g.agents.map((a, i) => (
+                      <span key={a.id} className={did(a) === "claimed the crown" ? "is-crown" : undefined}>
+                        {i ? " · " : ""}
+                        {a.agent} {did(a)}
+                      </span>
+                    ))}
                   </span>
                 </button>
                 {!(shut[g.id] ?? !recent.has(g.id)) && (
@@ -240,7 +267,7 @@ function Feed() {
                 )}
               </div>
             ) : g.item.kind === "event" ? (
-              <p key={g.id} className="feed-event">
+              <p key={g.id} className={`feed-event${/took the crown/.test(g.item.text) ? " feed-event--crown" : ""}`}>
                 {g.item.text}
               </p>
             ) : g.item.kind === "ask" ? (
@@ -293,6 +320,8 @@ function Feed() {
 
 function Thread({ title, sub, items, done }: { title: string; sub?: string; items: ThreadItem[]; done: boolean }) {
   const p = personaOf(title.split(" ")[0]);
+  const reads = items.filter((it) => it.kind === "tool");
+  const shown = items.filter((it) => it.kind !== "tool");
   return (
     <div className="thread">
       <div className="thread__head">
@@ -302,7 +331,19 @@ function Thread({ title, sub, items, done }: { title: string; sub?: string; item
         {!done && <span className="chat__thinking">thinking…</span>}
       </div>
       <div className="thread__body">
-        {items.map((it, i) =>
+        {reads.length > 0 && (
+          <details className="thread__reads">
+            <summary>
+              read {reads.length} {reads.length === 1 ? "thing" : "things"}
+            </summary>
+            {reads.map((it, i) => (
+              <code key={i} className="thread__line">
+                → {it.text}
+              </code>
+            ))}
+          </details>
+        )}
+        {shown.map((it, i) =>
           it.kind === "text" ? (
             <p key={i} className="thread__text">
               {it.text}
