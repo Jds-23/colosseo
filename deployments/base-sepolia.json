@@ -1,9 +1,44 @@
 {
+  "arena": "0xFF72B4226da55Ef182A9EF96e47657Faee31f579",
+  "arenaLabel": "eth-usdc",
   "chainId": 84532,
+  "crownVault": "0xb999358a7aED252191D56918EEBab4007a09548b",
+  "deployBlock": 70237399,
+  "deployer": "0xdd84167f325E7fd205FDAc5c6D4342b78303154d",
   "erc8004": {
     "identity": "0x8004A818BFB912233c491871b3d84c89A494BD9e",
     "reputation": "0x8004B663056A597Dffe9eCcC1965A193B7388713",
     "validation": "0x8004Cb1BF31DAf7788923b405b754f57acEB4272"
+  },
+  "factory": "0xB2e3Ea4B3a42F765B27fdAf2d1c27C5b1fb7caB4",
+  "hook": "0x96e195b3f07d86DbA3d148610a90c66fC36350c0",
+  "lpRecords": "0x2F51cEFafB570c6eC3A1e212FD3ED6423E2002a7",
+  "modifyLiquidityTest": "0x8c0Eb714Ac4d3Bf62616c3eC9E83CcC37B9EA2b9",
+  "params": {
+    "marginBps": 10,
+    "maxSeats": 3,
+    "minAge": 180,
+    "minHalfWidth": 100,
+    "minReign": 12,
+    "perfBps": 2000,
+    "scoreWindow": 60,
+    "seatSize": 10000000000000000000,
+    "window": 180
+  },
+  "poolId": "0xf9fedf8260696b5298f0bdf7ec0827e1bb0b2b7950331f6318785dcb83afe658",
+  "poolKey": {
+    "currency0": "0x32785B051C4daE58D648719032f9fb949f6e5244",
+    "currency1": "0x46cb1b72D4Aa07FE3Ec0942cb58AF08871C91A47",
+    "fee": 500,
+    "hooks": "0x96e195b3f07d86DbA3d148610a90c66fC36350c0",
+    "tickSpacing": 10
+  },
+  "poolSwapTest": "0xFb651E60100E19dfAeadeb3821d90584AFe52621",
+  "records": "0x285FE6788714f7A03b01f3B36953CEAda958A70A",
+  "scorer": "0x522170251EB2bcF8D20249466cED250D8ba72261",
+  "tokens": {
+    "currency0": "0x32785B051C4daE58D648719032f9fb949f6e5244",
+    "currency1": "0x46cb1b72D4Aa07FE3Ec0942cb58AF08871C91A47"
   },
   "uniswap": {
     "poolManager": "0x05E73354cFDd6745C338b50BcFDfA3Aa6fA03408",
