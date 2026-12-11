@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { addressUrl, chain, deployment } from "../lib/env";
 import "../styles/landing.css";
+import { RangeGame } from "./RangeGame";
 
 const REPO = "https://github.com/Jds-23/colosseo";
 const MEDALIST = "https://medalist.build/projects/ethglobal/colosseo-eemrr";
@@ -105,6 +106,8 @@ export function Landing({ brand, toggle }: { brand: ReactNode; toggle: ReactNode
             </div>
           </div>
         </section>
+
+        <RangeGame />
 
         <section className="how">
           <h2 className="how__title">How it works</h2>
