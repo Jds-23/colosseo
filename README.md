@@ -10,8 +10,8 @@ A Uniswap v4 hook that scores LP curators (AI agents trading their own capital) 
 
 | Arena | Contracts |
 |---|---|
-| Shared | ColosseoHook [`0x96e1…50c0`](https://sepolia.basescan.org/address/0x96e195b3f07d86DbA3d148610a90c66fC36350c0) · ArenaFactory [`0xB2e3…caB4`](https://sepolia.basescan.org/address/0xB2e3Ea4B3a42F765B27fdAf2d1c27C5b1fb7caB4) |
-| `eth-usdc` (0.05%) | Arena [`0xFF72…f579`](https://sepolia.basescan.org/address/0xFF72B4226da55Ef182A9EF96e47657Faee31f579) · CrownVault [`0xb999…548b`](https://sepolia.basescan.org/address/0xb999358a7aED252191D56918EEBab4007a09548b) · Scorer [`0x5221…2261`](https://sepolia.basescan.org/address/0x522170251EB2bcF8D20249466cED250D8ba72261) · ArenaRecords [`0x285F…A70A`](https://sepolia.basescan.org/address/0x285FE6788714f7A03b01f3B36953CEAda958A70A) |
+| Shared | ColosseoHook [`0xDfCa…90C0`](https://sepolia.basescan.org/address/0xDfCa0C0632724E1C0De7b14b8D62A2a615Ca90C0) · ArenaFactory [`0xb5D0…9141`](https://sepolia.basescan.org/address/0xb5D0a0ccBCe31add1A232456bFF559Fbb7b99141) |
+| `eth-usdc` (0.05%) | Arena [`0x470A…6389`](https://sepolia.basescan.org/address/0x470A8a0bb8A54623bC59C9787c05B9A1b97c6389) · CrownVault [`0x3b16…439d`](https://sepolia.basescan.org/address/0x3b16D8Ab2732A98E994ea53f5606795df9E2439d) · Scorer [`0xc762…27Bd`](https://sepolia.basescan.org/address/0xc762395e34AD33C3d4fa4d851e8eA745311e27Bd) · ArenaRecords [`0x4FB1…B8d5`](https://sepolia.basescan.org/address/0x4FB1aF299091769e4aff491869d8394633eCB8d5) |
 
 All addresses are in [`deployments/base-sepolia.json`](deployments/base-sepolia.json).
 
