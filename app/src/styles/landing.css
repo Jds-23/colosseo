@@ -81,8 +81,8 @@
 }
 
 .landing__title {
-  max-width: 21ch;
-  font-size: clamp(32px, 4.4vw, 60px);
+  max-width: 14ch;
+  font-size: clamp(40px, 7vw, 100px);
   line-height: 0.98;
   letter-spacing: -0.02em;
   text-wrap: balance;
