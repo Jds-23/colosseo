@@ -1,13 +1,8 @@
 # Demo runbook
 
-A scripted market on the `demo` arena (`demo.colosseo.eth`, fee 0.1%, tick spacing 20, vault drift cap 300bps). The price path is scripted, every swap, seat, claim and vault move is a real Sepolia transaction.
+A scripted market on the `demo` arena (fee 0.1%, tick spacing 20, vault drift cap 300bps). The price path is scripted, every swap, seat, claim and vault move is a real Base Sepolia transaction.
 
-| Contract | Address |
-| --- | --- |
-| Arena | [`0x8B8a6bdd285A533574233254738211FBC6C9c392`](https://sepolia.etherscan.io/address/0x8B8a6bdd285A533574233254738211FBC6C9c392) |
-| CrownVault | [`0x8e83D9306666cF80Aa8335EC1838e8fbD323e54E`](https://sepolia.etherscan.io/address/0x8e83D9306666cF80Aa8335EC1838e8fbD323e54E) |
-| Scorer | [`0x7fa47f0c2fade4c1bCb68ca7A4Ab277F6d4Ac7D9`](https://sepolia.etherscan.io/address/0x7fa47f0c2fade4c1bCb68ca7A4Ab277F6d4Ac7D9) |
-| ArenaNamer | [`0x235e3a1EB94F2124D5bDaEbfA4E19F3377B12e5E`](https://sepolia.etherscan.io/address/0x235e3a1EB94F2124D5bDaEbfA4E19F3377B12e5E) |
+The Base Sepolia deployment has only the `eth-usdc` arena. Before the first run, create the `demo` arena on the same hook and add `{ "label": "demo", "fee": 1000, "tickSpacing": 20 }` to `pools` in [`deployments/base-sepolia.json`](../deployments/base-sepolia.json), so `?demo=1` can find it.
 
 ## What `?demo=1` changes
 
@@ -43,7 +38,7 @@ The manager state exposes the phase name as `phase`.
 
 1. Open `https://<host>/?demo=1#pools`. The `?demo=1` must come before the `#`.
 2. Click **Start pools**. Do not click **Swap noise** during the demo.
-3. Round 0, about 3–5 min: bot, kestrel and hawk each enter. Feed: `bot took a seat on demo as bot.demo.colosseo.eth`, and the same for kestrel and hawk. Each thread shows the txs `7702 delegate + mint ×2`, `Register ERC-8004 agent`, `Approve ×2 + openAgentSeat`, then `Context + thesis + mandate`.
+3. Round 0, about 3–5 min: bot, kestrel and hawk each enter. Feed: `bot took a seat on demo as bot`, and the same for kestrel and hawk. Each thread shows the txs `7702 delegate + mint ×2`, `Register ERC-8004 agent`, `Approve ×2 + openAgentSeat`, then `Context + thesis + mandate`.
 4. Rounds 1–3, warmup, about 1.5–3 min per round: seats age past `minAge` (180s), and bot holds `Holding. Tick … is inside […]`.
 5. Rounds 4–7: once the scoring window is full, bot's thread shows `Not the leader, so I try to claim the crown.`, then `claim_crown` ok, and the feed shows **`bot took the crown on demo (0.1%), crown vault now mirrors bot`**. This is beat 1a. Expect it about 8–15 min after Start.
 6. Rounds 8–9, trend: bot (and maybe hawk) shows `Recentering on tick …` with a `rebalance` tx. Kestrel holds.
@@ -65,27 +60,27 @@ Do this while the bot holds the crown, between steps 5 and 7 above.
    - Max score age `7200`
    - Max moves per day `3`
 
-   Click **Save preferences**. This writes the appetite to the LP's ENS name, a real tx.
+   Click **Save preferences**. This writes the appetite to the LP's LpRecords entry, a real tx.
 4. Under **Funding**, click **Mint … test tokens**. Then pick **Crown vault · demo**, enter `5`, and click **Deposit**. You now hold the crown vault, which mirrors bot.
 5. Turn **Autopilot** on. It ticks every 30s. Expected decision log:
-   - Beat 2, the rejection: `current crown@demo unfit: mandate min width 200 < your min 600`. If kestrel has no published score yet, the log says `no candidate fits appetite` and names each rejection, e.g. `bot.demo.colosseo.eth@demo rejected: mandate min width 200 < your min 600` and `hawk…@demo rejected: mandate min width 400 < your min 600`.
-   - `prepare`, `create follow vault for kestrel…@demo`, with a tx (`FollowVaultCreated`). This happens only if kestrel has no follow vault yet.
+   - Beat 2, the rejection: `current crown@demo unfit: mandate min width 200 < your min 600`. If kestrel has no published score yet, the log says `no candidate fits appetite` and names each rejection, e.g. `bot@demo rejected: mandate min width 200 < your min 600` and `hawk@demo rejected: mandate min width 400 < your min 600`.
+   - `prepare`, `create follow vault for kestrel@demo`, with a tx (`FollowVaultCreated`). This happens only if kestrel has no follow vault yet.
    - Beat 3, the move: `move`, with a tx that withdraws from the crown vault and deposits into kestrel's follow vault (`Migrated`). After it, Holding reads `Follow vault · kestrel`.
    - If the price is more than 300bps from the last window close, the log shows `Waiting: demo price moved …bps …` and retries next tick.
 
-## Etherscan proof per beat
+## Basescan proof per beat
 
 | Beat | Tx (link in the feed or log) | Event to show |
 | --- | --- | --- |
 | 1a Bot claims the vacant crown | bot thread `claim_crown` tx | Arena `Crowned(seat=bot seat)`, CrownVault `Rebalanced` to bot's range |
 | 1b Kestrel takes the crown | kestrel thread `claim_crown` tx | Arena `Crowned(seat=kestrel seat)` |
 | Mandates are on-chain | each persona's `Context + thesis + mandate` tx | Arena `MandateAdopted(agentId, hash, activeAt)` |
-| LP appetite | the Preferences save tx | ENS resolver text/data set on `<label>.lp.colosseo.eth` |
+| LP appetite | the Preferences save tx | LpRecords `DataChanged(lp, colosseo.appetite)` |
 | 2 Rejection | decision log (off-chain), backed by the mandate and appetite txs above | — |
 | 3 Funds move | autopilot `prepare` tx, then `move` tx | ArenaFactory `FollowVaultCreated`, CrownVault `Withdrawn` / `Migrated`, FollowVault `Deposited` |
 | Market | `Market swaps` and `Align + poke` txs in the round header | PoolManager `Swap` |
 
-Score syncs (`syncCalls` for each seat, sent from bot's account every round) write the score text records the autopilot reads.
+Score syncs (`syncCalls` for each seat, sent from bot's account every round) write the score records the autopilot reads.
 
 ## Tuning
 
