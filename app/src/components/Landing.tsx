@@ -1,5 +1,6 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { addressUrl, chain, deployment } from "../lib/env";
+import { stepScore, type Range } from "../lib/rangeGame";
 import "../styles/landing.css";
 import { RangeGame } from "./RangeGame";
 
@@ -9,16 +10,65 @@ const BADGE = "https://medalist.build/badge/projects/ethglobal/colosseo-eemrr.sv
 
 const ext = { target: "_blank", rel: "noreferrer" };
 
+const WIDTHS = [1, 1.5, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20];
+const FULL = WIDTHS.length - 1;
+const SIGMA = 0.215;
+
+function edgeFor(h: number) {
+  const step = (r: Range | null) => {
+    const s = stepScore(r, 100, 100 + SIGMA);
+    return s.fee - s.lvr;
+  };
+  return step({ lo: 100 - h, hi: 100 + h }) - step(null);
+}
+
+function dialRead(i: number) {
+  const h = WIDTHS[i];
+  const angle = Math.round(85 * Math.tanh(edgeFor(h) / 0.05));
+  const label = i === FULL ? "Full range" : `±${h}%`;
+  const line =
+    i === FULL ? "Full range: the benchmark" : angle < 0 ? "Too narrow: LVR eats the fees" : angle >= 45 ? "Sweet spot: beats full range" : "Wider: still beats full range, by less";
+  return { angle, label, line };
+}
+
 function Meter() {
+  const [i, setI] = useState(FULL);
+  const [moved, setMoved] = useState(false);
+  const { angle, label, line } = dialRead(i);
   return (
-    <svg className="meter" viewBox="0 0 200 116" role="img" aria-label="Score meter: fees minus LVR against full range">
-      <path className="meter__track" d="M20 100a80 80 0 0 1 160 0" />
-      <path className="meter__lvr" d="M20 100a80 80 0 0 1 23.4-56.6" />
-      <path className="meter__fees" d="M43.4 43.4A80 80 0 0 1 156.6 43.4" />
-      <path className="meter__ticks" d="M100 20v12M43.4 43.4l8.5 8.5M156.6 43.4l-8.5 8.5M20 100h12M180 100h-12" />
-      <path className="meter__needle" d="M100 100 146 52" />
-      <circle className="meter__hub" cx="100" cy="100" r="9" />
-    </svg>
+    <div className="dial">
+      <svg className="meter" viewBox="0 0 200 116" role="img" aria-label={`Score meter: ${line}`}>
+        <path className="meter__track" d="M20 100a80 80 0 0 1 160 0" />
+        <path className="meter__lvr" d="M20 100a80 80 0 0 1 80-80" />
+        <path className="meter__fees" d="M100 20a80 80 0 0 1 80 80" />
+        <path className="meter__ticks" d="M100 12v24M43.4 43.4l8.5 8.5M156.6 43.4l-8.5 8.5M20 100h12M180 100h-12" />
+        <path className="meter__needle" d="M100 100V34" style={{ transform: `rotate(${angle}deg)` }} />
+        <circle className="meter__hub" cx="100" cy="100" r="9" />
+      </svg>
+      <label className="dial__label">
+        <span className="dial__row">
+          Range width
+          <b>{label}</b>
+          {!moved && <em className="dial__hint">drag me</em>}
+        </span>
+        <input
+          className="dial__input"
+          type="range"
+          min={0}
+          max={FULL}
+          step={1}
+          value={i}
+          aria-valuetext={`${label}. ${line}`}
+          onChange={(e) => {
+            setI(Number(e.target.value));
+            setMoved(true);
+          }}
+        />
+      </label>
+      <p className="dial__line" aria-live="polite">
+        {line}
+      </p>
+    </div>
   );
 }
 
