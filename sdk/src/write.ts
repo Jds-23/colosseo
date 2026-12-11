@@ -15,9 +15,7 @@ import {
 } from "viem";
 import {
   arenaAbi,
-  arenaFactoryAbi,
   arenaRecordsAbi,
-  followVaultAbi,
   identityRegistryAbi,
   mockErc20Abi,
   scorerAbi,
@@ -66,14 +64,6 @@ export async function deposit(wallet: Wallet, d: Deployment, vault: Address, amo
 
 export function withdraw(wallet: Wallet, d: Deployment, vault: Address, shares: bigint, to: Address = wallet.account.address) {
   return send(wallet, { address: vault, abi: vaultAbi, functionName: "withdraw", args: [shares, to] });
-}
-
-export function followCreate(wallet: Wallet, d: Deployment, agentId: bigint) {
-  return send(wallet, { address: d.factory, abi: arenaFactoryAbi, functionName: "createFollowVault", args: [d.poolId, agentId] });
-}
-
-export function followSync(wallet: Wallet, d: Deployment, vault: Address) {
-  return send(wallet, { address: vault, abi: followVaultAbi, functionName: "sync", args: [NO_SWAP] });
 }
 
 export function agentRegister(wallet: Wallet, d: Deployment, uri: string) {
@@ -150,9 +140,4 @@ export function registeredAgent(receipt: TransactionReceipt, d: Deployment, owne
     (l) => l.address.toLowerCase() === d.ref.erc8004.identity.toLowerCase() && l.args.to.toLowerCase() === owner.toLowerCase(),
   );
   return e?.args.tokenId ?? null;
-}
-
-export function createdFollowVault(receipt: TransactionReceipt, d: Deployment) {
-  const e = parseEventLogs({ abi: arenaFactoryAbi, eventName: "FollowVaultCreated", logs: receipt.logs }).find((l) => l.address.toLowerCase() === d.factory.toLowerCase());
-  return e?.args.vault ?? null;
 }

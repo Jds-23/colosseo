@@ -2,10 +2,8 @@ import { encodeAbiParameters, encodeFunctionData, keccak256, maxUint256, type Ad
 import {
   arenaAbi,
   arenaFactoryAbi,
-  followVaultAbi,
   arenaRecordsAbi,
   identityRegistryAbi,
-  lpRecordsAbi,
   mockErc20Abi,
   modifyLiquidityTestAbi,
   poolManagerAbi,
@@ -14,7 +12,7 @@ import {
   vaultAbi,
 } from "./abis";
 import type { Deployment, PoolKey } from "./deployment";
-import { APPETITE, CONTEXT, MANDATE, encodeAppetite, encodeMandate, type Appetite, type Mandate } from "./records";
+import { CONTEXT, MANDATE, encodeMandate, type Mandate } from "./records";
 import { NO_SWAP, openedSeat, registeredAgent, type SeatOpen } from "./write";
 
 export type Call = { to: Address; value?: bigint; data: Hex };
@@ -82,19 +80,6 @@ export function mandateCalls(d: Deployment, agentId: bigint, m: Mandate): Call[]
   return [{ to: d.records, data: encodeFunctionData({ abi: arenaRecordsAbi, functionName: "setData", args: [agentId, MANDATE, encodeMandate(m)] }) }];
 }
 
-const lpRecordsOf = (d: Deployment) => {
-  if (!d.lpRecords) throw new Error("deployment has no lpRecords");
-  return d.lpRecords;
-};
-
-export function appetiteCalls(d: Deployment, a: Appetite): Call[] {
-  return [{ to: lpRecordsOf(d), data: encodeFunctionData({ abi: lpRecordsAbi, functionName: "setData", args: [APPETITE, encodeAppetite(a)] }) }];
-}
-
-export function claimCalls(d: Deployment, label: string): Call[] {
-  return [{ to: lpRecordsOf(d), data: encodeFunctionData({ abi: lpRecordsAbi, functionName: "claim", args: [label] }) }];
-}
-
 export function adoptMandateCalls(d: Deployment, agentId: bigint): Call[] {
   return [{ to: d.arena, data: encodeFunctionData({ abi: arenaAbi, functionName: "adoptMandate", args: [agentId] }) }];
 }
@@ -124,10 +109,6 @@ export function withdrawCalls(vault: Address, shares: bigint, to: Address): Call
 
 export function migrateCalls(from: Address, shares: bigint, to: Address, minSharesOut = 0n): Call[] {
   return [{ to: from, data: encodeFunctionData({ abi: vaultAbi, functionName: "migrate", args: [shares, to, minSharesOut] }) }];
-}
-
-export function followCreateCalls(d: Deployment, agentId: bigint): Call[] {
-  return [{ to: d.factory, data: encodeFunctionData({ abi: arenaFactoryAbi, functionName: "createFollowVault", args: [d.poolId, agentId] }) }];
 }
 
 export const SQRT_PRICE_1_1 = 79228162514264337593543950336n;
@@ -179,10 +160,6 @@ export function createArenaCalls(d: Deployment, key: PoolKey, label: string, o: 
       }),
     },
   ];
-}
-
-export function followSyncCalls(vault: Address): Call[] {
-  return [{ to: vault, data: encodeFunctionData({ abi: followVaultAbi, functionName: "sync", args: [NO_SWAP] }) }];
 }
 
 export type EnterBatched = {

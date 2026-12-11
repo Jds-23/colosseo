@@ -1,10 +1,9 @@
-import { zeroAddress, type Address, type BlockNumber, type BlockTag, type PublicClient } from "viem";
+import { zeroAddress, type Address, type PublicClient } from "viem";
 import {
   arenaAbi,
   arenaFactoryAbi,
   arenaRecordsAbi,
   colosseoHookAbi,
-  followVaultAbi,
   identityRegistryAbi,
   reputationRegistryAbi,
   scorerAbi,
@@ -258,32 +257,6 @@ export async function agent(client: PublicClient, d: Deployment, agentId: bigint
 }
 
 export type AgentInfo = Awaited<ReturnType<typeof agent>>;
-
-export async function followVaultOf(client: PublicClient, d: Deployment, agentId: bigint) {
-  const v = await client.readContract({ address: d.factory, abi: arenaFactoryAbi, functionName: "followVaultOf", args: [d.poolId, agentId] });
-  return v === zeroAddress ? null : v;
-}
-
-export async function followVaults(client: PublicClient, d: Deployment, fromBlock: BlockNumber | BlockTag = d.deployBlock ?? "earliest") {
-  const logs = await client.getContractEvents({
-    address: d.factory,
-    abi: arenaFactoryAbi,
-    eventName: "FollowVaultCreated",
-    args: { id: d.poolId },
-    fromBlock,
-  });
-  return Promise.all(
-    logs.map(async (l) => {
-      const v = l.args.vault!;
-      const [info, target, followed] = await Promise.all([
-        vaultInfo(client, v),
-        client.readContract({ address: v, abi: followVaultAbi, functionName: "target" }),
-        client.readContract({ address: v, abi: followVaultAbi, functionName: "seat" }),
-      ]);
-      return { ...info, agentId: l.args.agentId!, target, seat: followed, block: l.blockNumber };
-    }),
-  );
-}
 
 export async function leaderboard(client: PublicClient, d: Deployment) {
   const [all, leaderSeat, p] = await Promise.all([

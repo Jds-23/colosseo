@@ -39,7 +39,6 @@ export type Deployment = {
   hook: Address;
   modifyLiquidityTest?: Address;
   records: Address;
-  lpRecords?: Address;
   params: ArenaParams;
   poolId: Hex;
   poolKey: PoolKey;

@@ -1,5 +1,5 @@
-import { decodeAbiParameters, encodeAbiParameters, zeroAddress, type Address, type Hex, type PublicClient } from "viem";
-import { arenaRecordsAbi, lpRecordsAbi } from "./abis";
+import { decodeAbiParameters, encodeAbiParameters, type Hex, type PublicClient } from "viem";
+import { arenaRecordsAbi } from "./abis";
 import type { Deployment } from "./deployment";
 
 export const STATUS = "colosseo.status";
@@ -40,48 +40,9 @@ export const encodeMandate = (m: Mandate): Hex => encodeAbiParameters(mandatePar
 
 export const decodeMandate = (data: Hex): Mandate => ({ ...decodeAbiParameters(mandateParams, data)[0] });
 
-export const APPETITE = "colosseo.appetite";
-
-export type Appetite = {
-  minWidth: number;
-  maxWidth: number;
-  maxRebalancesPerEpoch: number;
-  minReigns: number;
-  minMarginBps: number;
-  maxStaleBlocks: number;
-  maxMovesPerDay: number;
-};
-
-const appetiteParams = [
-  {
-    type: "tuple",
-    components: [
-      { name: "minWidth", type: "int24" },
-      { name: "maxWidth", type: "int24" },
-      { name: "maxRebalancesPerEpoch", type: "uint8" },
-      { name: "minReigns", type: "uint16" },
-      { name: "minMarginBps", type: "uint16" },
-      { name: "maxStaleBlocks", type: "uint32" },
-      { name: "maxMovesPerDay", type: "uint8" },
-    ],
-  },
-] as const;
-
-export const encodeAppetite = (a: Appetite): Hex => encodeAbiParameters(appetiteParams, [a]);
-
-export const decodeAppetite = (data: Hex): Appetite => ({ ...decodeAbiParameters(appetiteParams, data)[0] });
-
-export const fitsAppetite = (m: Mandate, a: Appetite) =>
-  m.minWidth >= a.minWidth && m.maxWidth <= a.maxWidth && m.maxRebalancesPerEpoch <= a.maxRebalancesPerEpoch;
-
 type Reader = Pick<PublicClient, "readContract">;
 
 const records = (d: Deployment) => ({ address: d.records, abi: arenaRecordsAbi }) as const;
-
-const lpRecords = (d: Deployment) => {
-  if (!d.lpRecords) throw new Error("deployment has no lpRecords");
-  return { address: d.lpRecords, abi: lpRecordsAbi } as const;
-};
 
 const decodeOr = <T>(data: Hex | null, decode: (data: Hex) => T) => {
   if (!data || data === "0x") return null;
@@ -117,21 +78,4 @@ export async function agentIdByLabel(client: Reader, d: Deployment, label: strin
 export async function crownedAgent(client: Reader, d: Deployment) {
   const [crowned, agentId] = await client.readContract({ ...records(d), functionName: "crown" });
   return crowned ? agentId : null;
-}
-
-export async function lpLabel(client: Reader, d: Deployment, lp: Address) {
-  if (!d.lpRecords) return null;
-  const v = await client.readContract({ ...lpRecords(d), functionName: "labelOf", args: [lp] });
-  return v || null;
-}
-
-export async function lpByLabel(client: Reader, d: Deployment, label: string) {
-  const v = await client.readContract({ ...lpRecords(d), functionName: "lpOf", args: [label] });
-  return v === zeroAddress ? null : v;
-}
-
-export async function lpAppetite(client: Reader, d: Deployment, lp: Address) {
-  if (!d.lpRecords) return null;
-  const data = await client.readContract({ ...lpRecords(d), functionName: "data", args: [lp, APPETITE] }).catch(() => null);
-  return decodeOr(data, decodeAppetite);
 }
