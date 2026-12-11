@@ -22,7 +22,6 @@ import {Arena} from "../src/Arena.sol";
 import {Scorer} from "../src/Scorer.sol";
 import {ArenaFactory} from "../src/ArenaFactory.sol";
 import {ArenaRecords} from "../src/ArenaRecords.sol";
-import {LpRecords} from "../src/LpRecords.sol";
 import {IIdentityRegistry, IReputationRegistry} from "../src/interfaces/IERC8004.sol";
 import {HookParams} from "../test/utils/HookParams.sol";
 
@@ -44,7 +43,6 @@ contract Deploy is Script {
     Currency currency1;
     ColosseoHook hook;
     ArenaFactory factory;
-    LpRecords lpRecords;
     PoolSwapTest swapRouter;
     PoolModifyLiquidityTest modifyLiquidityRouter;
     PoolKey key;
@@ -72,7 +70,6 @@ contract Deploy is Script {
         vm.startBroadcast(pk);
         _tokens();
         _deploy();
-        lpRecords = new LpRecords();
         _pool();
         (arena, crownVault, scorer) = factory.createArena(key, _params(), W, 50, 50, label);
         vm.stopBroadcast();
@@ -174,7 +171,6 @@ contract Deploy is Script {
         vm.serializeAddress(o, "crownVault", address(crownVault));
         vm.serializeAddress(o, "scorer", address(scorer));
         vm.serializeAddress(o, "records", address(factory.recordsOf(address(arena))));
-        vm.serializeAddress(o, "lpRecords", address(lpRecords));
         vm.serializeString(o, "arenaLabel", label);
         string memory out = vm.serializeString(o, "params", params);
         vm.writeJson(
