@@ -6,3 +6,4 @@ broadcast/
 .env
 node_modules/
 dist/
+deployments/fork.json
