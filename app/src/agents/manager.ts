@@ -1,6 +1,6 @@
-import { agentRecord, arenaNamerAbi, arenaStatus, crownName, dnsDecode, enterBatched, followSyncCalls, followVaultOf, leaderboard, mintCalls, mockErc20Abi, syncCalls, type Call, type Deployment, type LeaderboardRow } from "@colosseo/sdk";
+import { agentIdByLabel, arenaStatus, enterBatched, followSyncCalls, followVaultOf, leaderboard, mintCalls, mockErc20Abi, syncCalls, type Call, type Deployment, type LeaderboardRow } from "@colosseo/sdk";
 import { useSyncExternalStore } from "react";
-import { keccak256, parseEther, toBytes, type Address, type Hash, type Hex } from "viem";
+import { parseEther, type Address, type Hash } from "viem";
 import { cheats, createSmartAccountClient, storedKey, type SmartAccountClient } from "../lib/aa";
 import { publicClient as client } from "../lib/env";
 import { errText, same, scorePct, short } from "../lib/format";
@@ -21,7 +21,7 @@ const PACE = DEMO ? 5 : 20;
 const MAX = 200;
 
 export type Op = { label: string; calls: number; userOp: Hash; tx: Hash };
-export type Entered = { agentId: string; seat: Address; label: string; name: string; ops: Op[] };
+export type Entered = { agentId: string; seat: Address; label: string; ops: Op[] };
 
 const NS = DEMO ? "colosseo.rival.demo" : "colosseo.rival";
 export const KEY = (label: string) => `${NS}.${label}`;
@@ -38,7 +38,7 @@ export const compact = (x: unknown, n = 160) => {
 export const callText = (name: string, input: unknown) => `${name}(${Object.values((input ?? {}) as object).map((v) => (typeof v === "object" ? JSON.stringify(v) : String(v))).join(", ")})`;
 export const failed = (r: any) => r?.ok === false && "error" in r;
 export const resultText = (r: any) => (failed(r) ? `error: ${r.error}` : r?.ok === true && r.tx ? `ok tx ${short(r.tx)}` : `ok ${compact(r, 80)}`);
-export const nameOf = (r: LeaderboardRow) => r.name?.split(".")[0] ?? short(r.seat);
+export const nameOf = (r: LeaderboardRow) => r.label ?? short(r.seat);
 
 export async function enterSeat(account: SmartAccountClient, d: Deployment, p: Persona, x: Entry, o: { onBusy?: (s: string) => void; onOp?: (op: Op) => void; onSeated?: (e: Entered) => void } = {}) {
   const me = account.account.address;
@@ -55,22 +55,21 @@ export async function enterSeat(account: SmartAccountClient, d: Deployment, p: P
     const bal = await client.readContract({ address: d.tokens.currency0, abi: mockErc20Abi, functionName: "balanceOf", args: [me] });
     if (bal < SEAT * 2n) await op("7702 delegate + mint ×2", mintCalls(d, me, MINT));
     o.onBusy?.("Entering the arena");
-    const taken = await client.readContract({ address: d.namer, abi: arenaNamerAbi, functionName: "labelTaken", args: [keccak256(toBytes(p.label))] });
+    const taken = (await agentIdByLabel(client, d, p.label)) !== null;
     const label = taken ? `${p.label}-${Date.now().toString(36).slice(-4)}` : p.label;
     const names = ["Register ERC-8004 agent", "Approve ×2 + openAgentSeat"];
     const before = ops.length;
-    const r = await enterBatched((calls) => op(names[ops.length - before] ?? "Batch", calls), client, d, me, {
+    const r = await enterBatched((calls) => op(names[ops.length - before] ?? "Batch", calls), d, me, {
       label,
       tickLower: x.tickLower,
       tickUpper: x.tickUpper,
       amount0Max: SEAT,
       amount1Max: SEAT,
     });
-    const e: Entered = { agentId: r.agentId.toString(), seat: r.seat, label, name: dnsDecode(r.name as Hex), ops };
+    const e: Entered = { agentId: r.agentId.toString(), seat: r.seat, label, ops };
     localStorage.setItem(SAVED(d, p.label), JSON.stringify(e));
     o.onSeated?.(e);
-    const { resolver } = await agentRecord(client, d, r.agentId);
-    await op("Context + thesis + mandate", strategyCalls(d, resolver, r.name as Hex, r.agentId, { context: p.context, thesis: x.thesis, mandate: x.mandate }));
+    await op("Context + thesis + mandate", strategyCalls(d, r.agentId, { context: p.context, thesis: x.thesis, mandate: x.mandate }));
     localStorage.setItem(SAVED(d, p.label), JSON.stringify(e));
     return e;
   } catch (err) {
@@ -81,12 +80,12 @@ export async function enterSeat(account: SmartAccountClient, d: Deployment, p: P
 
 export async function roundSummary(d: Deployment, rows: LeaderboardRow[]) {
   const leader = rows.find((r) => r.isLeader);
-  const seatName = (seat: Address) => rows.find((r) => r.seat === seat)?.name?.split(".")[0] ?? short(seat);
+  const seatName = (seat: Address) => rows.find((r) => r.seat === seat)?.label ?? short(seat);
   const last = historyOf(d).at(-1);
   return JSON.stringify(
     plain({
       tick: (await arenaStatus(client, d)).pool.tick,
-      leader: leader ? (leader.name ?? leader.seat) : null,
+      leader: leader ? (leader.label ?? leader.seat) : null,
       lastMarketRound: last && {
         tickStart: last.tickStart,
         tickEnd: last.tickEnd,
@@ -217,8 +216,8 @@ async function ctxOf(s: Slot) {
           onSeated: (e) => {
             s.entered = e;
             ctx.me = meOf(e);
-            event(s.pool, `${s.p.label} took a seat on ${s.pool.label} as ${e.name}`);
-            toast({ title: `${s.p.label} entered ${s.pool.label} as ${e.name}`, tx: last, ens: e.name, arena: s.pool.label });
+            event(s.pool, `${s.p.label} took a seat on ${s.pool.label} as ${e.label}`);
+            toast({ title: `${s.p.label} entered ${s.pool.label} as ${e.label}`, tx: last, arena: s.pool.label });
           },
         }),
       ),
@@ -280,7 +279,7 @@ async function seatAll(pool: Pool) {
       event(pool, `${s.p.label} lost its seat on ${pool.label} (evicted or closed) and enters again`);
       toast({ title: `${s.p.label} lost its seat on ${pool.label}`, arena: pool.label, key: `lost-${pool.id}-${s.p.label}-${Date.now()}` });
     }
-    if (!s.entered && rows.some((r) => r.name?.split(".")[0] === s.p.label)) {
+    if (!s.entered && rows.some((r) => r.label === s.p.label)) {
       if (!s.external) event(pool, `${s.p.label} already holds a seat on ${pool.label} from another account; the manager leaves it alone`);
       s.external = true;
       continue;
@@ -347,7 +346,6 @@ async function round(pool: Pool) {
     toast({
       title: now ? `${nameOf(now)} took the crown on ${pool.label}` : `Crown on ${pool.label} is vacant`,
       tx,
-      ens: crownName(d),
       arena: pool.label,
       key: tx ?? `crown-${pool.id}-${n}`,
     });

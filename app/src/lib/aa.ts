@@ -10,12 +10,12 @@ import {
   type GetPaymasterStubDataReturnType,
 } from "viem/account-abstraction";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
-import { candidates } from "@colosseo/sdk";
+import { baseSepolia, candidates } from "@colosseo/sdk";
 import { chain, publicClient } from "./env";
 import { loadPools } from "./pools";
 import { createSessionClientWith, curatedKey, curatedOf, grantSessionWith, type Curated } from "./session";
 
-export const aa: "fork" | "zerodev" = import.meta.env.VITE_AA === "zerodev" ? "zerodev" : "fork";
+export const aa: "fork" | "zerodev" = (import.meta.env.VITE_AA ?? (chain.id === baseSepolia.id ? "zerodev" : "fork")) === "zerodev" ? "zerodev" : "fork";
 export const cheats = aa === "fork";
 
 function backend() {

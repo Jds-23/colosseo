@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import type { Hash } from "viem";
-import { ensUrl, txUrl, userOpUrl } from "../lib/env";
+import { addressUrl, txUrl, userOpUrl } from "../lib/env";
 import { errText, short } from "../lib/format";
 import { dismiss, useToasts } from "../lib/toasts";
 import { useTxs } from "../lib/txs";
@@ -183,12 +183,14 @@ export function TxLink({ hash }: { hash: Hash }) {
   );
 }
 
-export function EnsName({ name }: { name: string }) {
-  return (
-    <>
+export function RecordName({ name, at }: { name: string; at?: string }) {
+  const url = at ? addressUrl(at) : null;
+  return url ? (
+    <a href={url} target="_blank" rel="noreferrer" title={`Records at ${at}`}>
       {name}
-      <CopyLink url={ensUrl(name)} />
-    </>
+    </a>
+  ) : (
+    <>{name}</>
   );
 }
 
@@ -228,12 +230,7 @@ export function Toasts() {
                 <TxLink hash={t.tx} />
               </>
             )}
-            {t.ens && (
-              <>
-                {" · "}
-                <EnsName name={t.ens} />
-              </>
-            )}
+            {t.name && ` · ${t.name}`}
           </p>
         </div>
       ))}

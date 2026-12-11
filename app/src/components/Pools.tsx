@@ -76,7 +76,7 @@ function Milestones({ pools }: { pools: Pool[] }) {
       ),
     ],
     [
-      "Scores on ENS",
+      "Scores on-chain",
       !!m.lastSync,
       m.lastSync ? (
         <>

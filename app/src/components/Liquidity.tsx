@@ -18,8 +18,8 @@ export function Liquidity() {
   const board = useBoard();
   const ids = (board.data ?? []).flatMap((r) => (r.agentId === null ? [] : [r.agentId]));
   const follow = useFollowVaults(ids);
-  const nameOf = (id: bigint) => board.data?.find((r) => r.agentId === id)?.name?.split(".")[0] ?? `Agent #${id}`;
-  const curatorName = (c: Address) => board.data?.find((r) => same(r.curator, c) || same(r.agent?.owner, c))?.name?.split(".")[0] ?? short(c);
+  const nameOf = (id: bigint) => board.data?.find((r) => r.agentId === id)?.label ?? `Agent #${id}`;
+  const curatorName = (c: Address) => board.data?.find((r) => same(r.curator, c) || same(r.agent?.owner, c))?.label ?? short(c);
   const unfollowed = ids.filter((id) => !follow.data?.some((v) => v.agentId === id));
 
   return (

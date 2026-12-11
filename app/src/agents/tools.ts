@@ -3,8 +3,6 @@ import {
   THESIS,
   abdicateCalls,
   adoptMandateCalls,
-  agentName,
-  agentRecord,
   arenaAbi,
   arenaStatus,
   claimCrownCalls,
@@ -56,7 +54,7 @@ export function rivalTools(): ToolDef[] {
     { name: "leaderboard", description: "All seats ranked by score: name, range, score (1e18 = 100%), scoreOk, leader flag.", parameters: none },
     {
       name: "scout_rivals",
-      description: "Every other seat: ENS name, public thesis, mandate (and when it is active), range, score, and its edge/LVR in bps over recent market rounds.",
+      description: "Every other seat: name, public thesis, mandate (and when it is active), range, score, and its edge/LVR in bps over recent market rounds.",
       parameters: none,
     },
     {
@@ -69,7 +67,7 @@ export function rivalTools(): ToolDef[] {
     { name: "clock", description: "Current block number and timestamp.", parameters: none },
     {
       name: "enter_arena",
-      description: "Enter once: open your seat at [tickLower, tickUpper] and publish your thesis and mandate to ENS, adopting the mandate on-chain.",
+      description: "Enter once: open your seat at [tickLower, tickUpper] and publish your thesis and mandate to your on-chain records, adopting the mandate on-chain.",
       parameters: {
         type: "object",
         properties: { tickLower: int, tickUpper: int, thesis: { type: "string" }, mandate: mandateSchema },
@@ -80,13 +78,13 @@ export function rivalTools(): ToolDef[] {
     {
       name: "publish_strategy",
       description:
-        "Update your public thesis and/or replace your mandate. A new mandate locks your rebalances until it becomes active. Optional lesson: one sentence on what your last result taught you, written to your ENS agent-context.",
+        "Update your public thesis and/or replace your mandate. A new mandate locks your rebalances until it becomes active. Optional lesson: one sentence on what your last result taught you, written to your on-chain agent-context record.",
       parameters: { type: "object", properties: { thesis: { type: "string" }, mandate: mandateSchema, lesson: { type: "string" } }, additionalProperties: false },
     },
     {
       name: "rebalance",
       description:
-        "Move your seat to a new range. Must satisfy tick spacing, min width, cooldown and your active mandate. regime and reason are written to your ENS description in the same userOp as the move. Optional lesson: one sentence on what your last result taught you, written to your ENS agent-context.",
+        "Move your seat to a new range. Must satisfy tick spacing, min width, cooldown and your active mandate. regime and reason are written to your on-chain description record in the same userOp as the move. Optional lesson: one sentence on what your last result taught you, written to your on-chain agent-context record.",
       parameters: {
         type: "object",
         properties: { tickLower: int, tickUpper: int, regime: { type: "string", enum: REGIME_NAMES }, reason: { type: "string" }, lesson: { type: "string" } },
@@ -125,11 +123,11 @@ export const toMandate = (m: Partial<Record<keyof Mandate, unknown>> = {}): Mand
   };
 };
 
-export function strategyCalls(d: Deployment, resolver: Address, name: Hex, agentId: bigint, o: { thesis?: string; mandate?: Mandate; context?: string }): Call[] {
+export function strategyCalls(d: Deployment, agentId: bigint, o: { thesis?: string; mandate?: Mandate; context?: string }): Call[] {
   return [
-    ...(o.context ? textCalls(resolver, name, CONTEXT, o.context) : []),
-    ...(o.thesis ? textCalls(resolver, name, THESIS, o.thesis) : []),
-    ...(o.mandate ? [...mandateCalls(resolver, name, o.mandate), ...adoptMandateCalls(d, agentId)] : []),
+    ...(o.context ? textCalls(d, agentId, CONTEXT, o.context) : []),
+    ...(o.thesis ? textCalls(d, agentId, THESIS, o.thesis) : []),
+    ...(o.mandate ? [...mandateCalls(d, agentId, o.mandate), ...adoptMandateCalls(d, agentId)] : []),
   ];
 }
 
@@ -137,7 +135,6 @@ export function makeCallTool(ctx: ToolCtx) {
   const { account, client, d } = ctx;
   const leaderSeat = () => client.readContract({ address: d.arena, abi: arenaAbi, functionName: "leaderSeat" });
   const mine = (s: string) => !!ctx.me && s.toLowerCase() === ctx.me.seat.toLowerCase();
-  const short = (n: string | null) => n?.split(".")[0] ?? null;
 
   const write = async (label: string, calls: Call[]) => {
     try {
@@ -156,20 +153,20 @@ export function makeCallTool(ctx: ToolCtx) {
 
   const learned = (me: Me, r: { ok: boolean; tx?: Hash }, lesson?: string, thesis?: string) => {
     if (r.ok && (lesson || thesis))
-      toast({ title: lesson ? `${me.label} lesson: ${lesson}` : `${me.label} updated thesis`, body: thesis, tx: r.tx, ens: agentName(d, me.label), arena: d.arenaLabel });
+      toast({ title: lesson ? `${me.label} lesson: ${lesson}` : `${me.label} updated thesis`, body: thesis, tx: r.tx, arena: d.arenaLabel });
   };
 
-  const names = async () => Object.fromEntries((await leaderboard(client, d)).map((r) => [r.seat.toLowerCase(), short(r.name)]));
+  const names = async () => Object.fromEntries((await leaderboard(client, d)).map((r) => [r.seat.toLowerCase(), r.label]));
 
   const tools: Record<string, (input: any) => Promise<unknown>> = {
     arena_status: async () => {
       const s = await arenaStatus(client, d);
-      return { clock: s.clock, tick: s.pool.tick, tickSpacing: d.poolKey.tickSpacing, leader: s.leader, leaderSeat: s.leaderSeat, reignStart: s.reignStart, params: s.params, crownVault: s.crownVault, crown: s.crown?.name };
+      return { clock: s.clock, tick: s.pool.tick, tickSpacing: d.poolKey.tickSpacing, leader: s.leader, leaderSeat: s.leaderSeat, reignStart: s.reignStart, params: s.params, crownVault: s.crownVault, crown: s.crown?.label ?? null };
     },
     leaderboard: async () =>
       (await leaderboard(client, d)).map((r) => ({
         rank: r.rank,
-        name: short(r.name),
+        name: r.label,
         seat: r.seat,
         mine: mine(r.seat),
         tickLower: r.tickLower,
@@ -182,7 +179,7 @@ export function makeCallTool(ctx: ToolCtx) {
       (await leaderboard(client, d))
         .filter((r) => !mine(r.seat))
         .map((r) => ({
-          name: short(r.name),
+          name: r.label,
           seat: r.seat,
           context: r.agent?.texts[CONTEXT] ?? null,
           thesis: r.agent?.texts[THESIS] ?? null,
@@ -230,25 +227,23 @@ export function makeCallTool(ctx: ToolCtx) {
     },
     publish_strategy: seated(async (me, i: { thesis?: string; mandate?: Record<string, unknown>; lesson?: string }) => {
       if (!i.thesis && !i.mandate && !i.lesson) return { ok: false, error: "Nothing to publish." };
-      const { resolver, name } = await agentRecord(client, d, me.agentId);
       const label = `Publish ${[i.thesis && "thesis", i.mandate && "mandate", i.lesson && "lesson"].filter(Boolean).join(" + ")}`;
-      const r = await write(label, strategyCalls(d, resolver, name, me.agentId, { thesis: i.thesis, mandate: i.mandate && toMandate(i.mandate), context: i.lesson }));
+      const r = await write(label, strategyCalls(d, me.agentId, { thesis: i.thesis, mandate: i.mandate && toMandate(i.mandate), context: i.lesson }));
       learned(me, r, i.lesson, i.thesis);
       return r;
     }),
     rebalance: seated(async (me, i: { tickLower: number; tickUpper: number; regime: string; reason: string; lesson?: string }) => {
       if (!REGIME_NAMES.includes(i.regime)) return { ok: false, error: `regime must be one of ${REGIME_NAMES.join(", ")}` };
       if (!i.reason) return { ok: false, error: "reason is required" };
-      const { resolver, name } = await agentRecord(client, d, me.agentId);
       const r = await write(`Rebalance ${i.tickLower}→${i.tickUpper} + reason${i.lesson ? " + lesson" : ""}`, [
-        ...textCalls(resolver, name, THESIS, `${i.regime}: ${i.reason}`),
-        ...(i.lesson ? textCalls(resolver, name, CONTEXT, i.lesson) : []),
+        ...textCalls(d, me.agentId, THESIS, `${i.regime}: ${i.reason}`),
+        ...(i.lesson ? textCalls(d, me.agentId, CONTEXT, i.lesson) : []),
         ...rebalanceCalls(d, me.seat, Number(i.tickLower), Number(i.tickUpper)),
       ]);
       if (r.ok) ctx.onRegime?.(i.regime);
       learned(me, r, i.lesson, `${i.regime}: ${i.reason}`);
       const blocked = !r.ok && r.error?.match(/WidthTooSmall|WidthTooLarge|ShiftTooFar|TooManyRebalances|MandateTooSoon/)?.[0];
-      if (blocked) toast({ title: `${me.label} blocked by its mandate`, body: blocked, ens: agentName(d, me.label), arena: d.arenaLabel, key: `${me.label}-${Date.now()}` });
+      if (blocked) toast({ title: `${me.label} blocked by its mandate`, body: blocked, arena: d.arenaLabel, key: `${me.label}-${Date.now()}` });
       return r;
     }),
     claim_crown: seated((me) => write("Claim crown", claimCrownCalls(d, me.seat))),

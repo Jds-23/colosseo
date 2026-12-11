@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import type { Hash } from "viem";
 import { DEMO } from "./pools";
 
-export type Toast = { id: string; at: number; title: string; body?: string; tx?: Hash; ens?: string; arena?: string };
+export type Toast = { id: string; at: number; title: string; body?: string; tx?: Hash; name?: string; arena?: string };
 
 const LIFE = 90_000;
 const on = DEMO || new URLSearchParams(location.search).get("toasts") === "1";

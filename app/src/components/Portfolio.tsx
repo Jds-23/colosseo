@@ -21,7 +21,7 @@ export function Portfolio() {
           const rows = await leaderboard(client, p.d);
           const follows = await knownVaults(p.d, rows.flatMap((r) => (r.agentId === null ? [] : [r.agentId])));
           const tag = all.length > 1 ? ` · ${p.label}` : "";
-          const nameOf = (id: bigint) => rows.find((r) => r.agentId === id)?.name?.split(".")[0] ?? `Agent #${id}`;
+          const nameOf = (id: bigint) => rows.find((r) => r.agentId === id)?.label ?? `Agent #${id}`;
           return [{ vault: p.d.crownVault, name: `Crown${tag}` }, ...follows.map((v) => ({ vault: v.vault, name: `${nameOf(v.agentId)}${tag}` }))];
         }),
       );

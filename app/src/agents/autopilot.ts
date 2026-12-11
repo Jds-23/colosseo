@@ -2,9 +2,9 @@ import {
   candidates,
   decide,
   driftBps,
-  ensAppetite,
   holding,
-  lpRecord,
+  lpAppetite,
+  lpLabel,
   mockErc20Abi,
   moveCalls,
   prepareCalls,
@@ -70,12 +70,11 @@ export const localAppetite = () => {
 };
 export const saveLocalAppetite = (a: Appetite) => localStorage.setItem(LOCAL, JSON.stringify(a));
 
-export async function appetiteOf(user: Address): Promise<{ appetite: Appetite; source: "ens" | "local" | "default"; name: string | null }> {
-  const rec = deployment ? await lpRecord(client, deployment, user) : null;
-  const ens = rec ? await ensAppetite(client, deployment!, rec.ens) : null;
-  if (ens) return { appetite: ens, source: "ens", name: rec!.ens };
+export async function appetiteOf(user: Address): Promise<{ appetite: Appetite; source: "onchain" | "local" | "default"; name: string | null }> {
+  const [name, onchain] = deployment ? await Promise.all([lpLabel(client, deployment, user), lpAppetite(client, deployment, user)]) : [null, null];
+  if (onchain) return { appetite: onchain, source: "onchain", name };
   const local = localAppetite();
-  return local ? { appetite: local, source: "local", name: rec?.ens ?? null } : { appetite: DEFAULT_APPETITE, source: "default", name: rec?.ens ?? null };
+  return local ? { appetite: local, source: "local", name } : { appetite: DEFAULT_APPETITE, source: "default", name };
 }
 
 const movesToday = () => {
@@ -86,13 +85,13 @@ const movesToday = () => {
 };
 const noteMove = () => localStorage.setItem(MOVES, JSON.stringify([...movesToday(), Date.now()]));
 
-const tag = (c: Candidate) => `${c.kind === "crown" ? "crown" : c.name?.split(".")[0] ?? `agent #${c.agentId}`}@${c.d.arenaLabel}`;
+const tag = (c: Candidate) => `${c.kind === "crown" ? "crown" : c.label ?? `agent #${c.agentId}`}@${c.d.arenaLabel}`;
 
 export type Option = { vault: Address; label: string };
 export type View = {
   holding: { vault: Address; label: string; agent: string | null; arena: string; value: bigint; shares: bigint } | null;
   appetite: Appetite;
-  source: "ens" | "local" | "default";
+  source: "onchain" | "local" | "default";
   name: string | null;
   options: Option[];
   movesToday: number;
@@ -115,7 +114,7 @@ async function read(user: Address) {
   const [cs, pref, block] = await Promise.all([candidates(client, arenas), appetiteOf(user), client.getBlockNumber()]);
   const crowns: Candidate[] = arenas
     .filter((d) => !cs.some((c) => same(c.vault, d.crownVault)))
-    .map((d) => ({ d, kind: "crown", agentId: 0n, name: null, vault: d.crownVault, status: null, scoreBps: null, reigns: 0, scoredAt: null, mandate: null }));
+    .map((d) => ({ d, kind: "crown", agentId: 0n, label: null, vault: d.crownVault, status: null, scoreBps: null, reigns: 0, scoredAt: null, mandate: null }));
   const all = [...cs, ...crowns];
   const h = await holding(client, user, all);
   const moves = movesToday().length;
@@ -128,7 +127,7 @@ async function read(user: Address) {
     holding: h && {
       vault: h.vault,
       label: at ? (at.kind === "crown" ? "Crown vault" : "Follow vault") : "Vault",
-      agent: at?.name?.split(".")[0] ?? null,
+      agent: at?.label ?? null,
       arena: h.d.arenaLabel,
       value: h.value,
       shares: h.shares,
@@ -301,7 +300,7 @@ async function loop(owner: Hex, user: Address) {
 export const autopilot = {
   async start(owner: Hex, user: Address) {
     if (st.running) return;
-    if (deployment?.lpNamer && !(await lpRecord(client, deployment, user))) throw new Error("Claim your LP name first");
+    if (deployment?.lpRecords && !(await lpLabel(client, deployment, user))) throw new Error("Claim your LP name first");
     if (st.running) return;
     emit({ running: true, error: undefined });
     void loop(owner, user);

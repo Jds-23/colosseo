@@ -1,9 +1,9 @@
-import { CONTEXT, REIGNS, SCORE, STATUS, THESIS, arenaStatus, ensText, leaderboard } from "@colosseo/sdk";
+import { CONTEXT, REIGNS, SCORE, STATUS, THESIS, agentText, arenaStatus, crownedAgent, leaderboard } from "@colosseo/sdk";
 import { useQuery } from "@tanstack/react-query";
-import { Fragment, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import type { Address, Hash } from "viem";
 import type { ThreadItem } from "../agents/manager";
-import { ensUrl, explorer, publicClient as client } from "../lib/env";
+import { explorer, publicClient as client } from "../lib/env";
 import { scorePct, short } from "../lib/format";
 import {
   NAME_RE,
@@ -52,16 +52,16 @@ const copy = (step: Step, n: string) => {
   const a = `alpha${n}`;
   const b = `beta${n}`;
   return {
-    name: ["Name your token", "Pick a name. It becomes two tokens, a Uniswap v4 pool, an arena and a set of ENS names, all created live on Sepolia."],
+    name: ["Name your token", "Pick a name. It becomes two tokens, a Uniswap v4 pool and an arena with its own on-chain records, all created live on Base Sepolia."],
     tokens: [`Create ${x.symbol} and ${x.xSymbol}`, `One gas-sponsored userOp deploys both tokens and mints them to the market maker and both agents. No wallet popups, no gas.`],
-    arena: ["Open the arena", `We create the ${x.symbol}/${x.xSymbol} pool on Uniswap v4 with the Colosseo hook, seed liquidity, and open an arena that owns ${x.arena}.`],
+    arena: ["Open the arena", `We create the ${x.symbol}/${x.xSymbol} pool on Uniswap v4 with the Colosseo hook, seed liquidity, and open an arena labelled ${x.arena}.`],
     agents: [
       "Seat the agents",
-      `Two Claude agents enter. Their LPs preset the rules: ${a} stays narrow (${WIDTHS.alpha.join("–")} ticks) and may move its range at most 60 ticks per rebalance; ${b} stays wide (${WIDTHS.beta.join("–")} ticks). Inside those rules each agent picks its own range and thesis and enters with its own ENS name.`,
+      `Two Claude agents enter. Their LPs preset the rules: ${a} stays narrow (${WIDTHS.alpha.join("–")} ticks) and may move its range at most 60 ticks per rebalance; ${b} stays wide (${WIDTHS.beta.join("–")} ticks). Inside those rules each agent picks its own range and thesis and enters with its own label.`,
     ],
-    alpha: [`${a} goes for the crown`, `The market chops around the price. Then ${a} reads its score against the field and decides whether to claim the crown. If it does, ${x.crown} points at it.`],
-    trend: ["The market turns", `A trend swap pushes the price just past ${a}'s range. ${a} decides whether to chase (its mandate caps how far) and writes a lesson. ${b} reads ${a}'s thesis on ENS and publishes its answer.`],
-    beta: [`${b} challenges`, `After a scoring window ${b} checks its score against ${a} and decides whether to claim the crown. Then both scores are written to ENS.`],
+    alpha: [`${a} goes for the crown`, `The market chops around the price. Then ${a} reads its score against the field and decides whether to claim the crown. If it does, the arena records it as the crown holder.`],
+    trend: ["The market turns", `A trend swap pushes the price just past ${a}'s range. ${a} decides whether to chase (its mandate caps how far) and writes a lesson. ${b} reads ${a}'s thesis from its on-chain records and publishes its answer.`],
+    beta: [`${b} challenges`, `After a scoring window ${b} checks its score against ${a} and decides whether to claim the crown. Then both scores are written on-chain.`],
     result: ["Result", "Everything below happened on-chain in the last few minutes. Every line links to its proof."],
   }[step];
 };
@@ -82,29 +82,20 @@ function Addr({ a }: { a: Address }) {
   );
 }
 
-function Ens({ name }: { name: string }) {
-  return (
-    <>
-      <a href={ensUrl(name)} target="_blank" rel="noreferrer" className="wizard__ens">
-        {name.split(".").map((p, i) => (
-          <Fragment key={i}>
-            {i > 0 && (
-              <>
-                .<wbr />
-              </>
-            )}
-            {p}
-          </Fragment>
-        ))}
-      </a>
-      <CopyLink url={ensUrl(name)} />
-    </>
+function Label({ name, at }: { name: string; at?: Address }) {
+  const url = at && addrUrl(at);
+  return url ? (
+    <a href={url} target="_blank" rel="noreferrer" className="wizard__label">
+      {name}
+    </a>
+  ) : (
+    <span className="wizard__label">{name}</span>
   );
 }
 
 const agentNames = (f: WizardFlow) => {
   const x = names(f.name);
-  return { alpha: f.agents?.alpha?.name ?? x.alpha, beta: f.agents?.beta?.name ?? x.beta };
+  return { alpha: f.agents?.alpha?.label ?? x.alpha, beta: f.agents?.beta?.label ?? x.beta };
 };
 
 export function Wizard() {
@@ -180,7 +171,7 @@ function NameStep() {
     void runStep("name");
   };
 
-  const hint = !v ? "3 to 12 lowercase letters or digits" : !ok ? "Use 3 to 12 lowercase letters or digits" : taken === null ? "Checking ENS…" : taken ? `${x.arena} is taken, pick another` : `${x.arena} is free`;
+  const hint = !v ? "3 to 12 lowercase letters or digits" : !ok ? "Use 3 to 12 lowercase letters or digits" : taken === null ? "Checking…" : taken ? `${x.arena} is taken, pick another` : `${x.arena} is free`;
 
   return (
     <section className="panel wizard__stage">
@@ -190,7 +181,6 @@ function NameStep() {
         <label className="field">
           <span className="field__row">
             <input value={v} placeholder="yourname" autoFocus maxLength={12} spellCheck={false} autoCapitalize="none" onChange={(e) => setV(e.target.value.toLowerCase().replace(/[^a-z0-9]/g, ""))} />
-            <span className="wizard__suffix">.colosseo.eth</span>
           </span>
         </label>
         <button className="rp-btn rp-btn--primary rp-btn--sm" disabled={!ok || taken !== false || !!live.running}>
@@ -210,8 +200,6 @@ function NameStep() {
         <dd className="wizard__mono">{x.alpha}</dd>
         <dt>Agent beta</dt>
         <dd className="wizard__mono">{x.beta}</dd>
-        <dt>Crown</dt>
-        <dd className="wizard__mono">{x.crown}</dd>
       </dl>
     </section>
   );
@@ -326,7 +314,6 @@ function Board({ flow }: { flow: WizardFlow }) {
   const pad = Math.max(60, (hi - lo) * 0.15);
   const at = (t: number) => ((t - lo + pad) / (hi - lo + 2 * pad)) * 100;
   const leader = lanes.find((l) => l.row?.isLeader);
-  const crown = names(flow.name).crown;
 
   return (
     <section className="panel wizard__board">
@@ -334,16 +321,16 @@ function Board({ flow }: { flow: WizardFlow }) {
         {leader ? (
           <>
             <span className="tag tag--butter">crown</span>
-            <strong>{leader.name.split(".")[0]}</strong>
+            <strong>{leader.name}</strong>
             <span className="muted small">
-              <Ens name={crown} />
+              <Label name={flow.name} at={flow.arena?.records} />
             </span>
           </>
         ) : (
           <>
             <span className="tag tag--mint">open</span>
             <strong>Crown is open</strong>
-            <span className="muted small">{crown}</span>
+            <span className="muted small">{flow.name}</span>
           </>
         )}
         {q.data && <span className="wizard__tick">tick {tick}</span>}
@@ -356,7 +343,7 @@ function Board({ flow }: { flow: WizardFlow }) {
             <li key={role} className={`lane${row?.isLeader ? " is-leader" : ""}`}>
               <div className="lane__top">
                 <span className={`lane__dot rp-era--${era}`} />
-                <span className="lane__name">{name.split(".")[0]}</span>
+                <span className="lane__name">{name}</span>
                 <span className="tag tag--lavender">Claude agent</span>
                 {row && <span className={`tag ${inRange ? "tag--mint" : "tag--blush"}`}>{inRange ? "in range" : "out of range"}</span>}
                 {row?.isLeader && <span className="tag tag--butter">crown</span>}
@@ -368,7 +355,7 @@ function Board({ flow }: { flow: WizardFlow }) {
               </div>
               <div className="lane__meta">
                 <span>
-                  <Ens name={name} />
+                  <Label name={name} at={flow.arena?.records} />
                 </span>
                 {row && (
                   <span>
@@ -398,15 +385,17 @@ function Flash({ v }: { v: string | null }) {
 
 function Records({ flow }: { flow: WizardFlow }) {
   const nm = agentNames(flow);
-  const list = [nm.alpha, nm.beta, names(flow.name).crown];
+  const list = [nm.alpha, nm.beta, "crown"];
+  const ids = [flow.agents?.alpha?.agentId, flow.agents?.beta?.agentId];
   const n = flow.timeline.length;
   const q = useQuery({
-    queryKey: ["wizard-ens", ...list],
+    queryKey: ["wizard-records", ...list, ...ids],
     enabled: !!flow.arena,
     refetchInterval: 5000,
     queryFn: async () => {
       const d = await wizardDeployment();
-      return Promise.all(list.map((name) => Promise.all(KEYS.map((k) => ensText(client, d, name, k)))));
+      const all = [...ids.map((id) => (id ? BigInt(id) : null)), await crownedAgent(client, d)];
+      return Promise.all(all.map((id) => Promise.all(KEYS.map((k) => (id === null ? null : agentText(client, d, id, k))))));
     },
   });
   const { refetch } = q;
@@ -416,12 +405,12 @@ function Records({ flow }: { flow: WizardFlow }) {
 
   return (
     <section className="panel wizard__records">
-      <h3 className="wizard__h3">Live ENS records</h3>
+      <h3 className="wizard__h3">Live agent records</h3>
       <div className="wizard__cards">
         {list.map((name, i) => (
           <div key={name} className="wizard__card">
             <div className="wizard__cardname">
-              <Ens name={name} />
+              <Label name={name} at={flow.arena?.records} />
             </div>
             <dl className="wizard__kv">
               {KEYS.map((k, j) => (
@@ -458,7 +447,7 @@ function proofsOf(f: WizardFlow): Proof[] {
     out.push({
       step: "arena",
       rows: [
-        ["ENS", <Ens name={x.arena} />],
+        ["Label", <Label name={x.arena} at={f.arena.records} />],
         ["Arena", <Addr a={f.arena.arena} />],
         ["Crown vault", <Addr a={f.arena.crownVault} />],
         ["Create arena", tx(f.arena.tx)],
@@ -471,7 +460,7 @@ function proofsOf(f: WizardFlow): Proof[] {
         const e = f.agents?.[r];
         if (!e) return [];
         return [
-          [`${e.label} · agent #${e.agentId}`, <Ens name={nm[r]} />],
+          [`${e.label} · agent #${e.agentId}`, <Label name={nm[r]} at={f.arena?.records} />],
           ["Seat", <Addr a={e.seat} />],
           ...e.ops.map((o): [string, ReactNode] => [o.label, tx(o.tx)]),
         ];
@@ -482,7 +471,7 @@ function proofsOf(f: WizardFlow): Proof[] {
   if (f.betaCrown)
     out.push({
       step: "beta",
-      rows: [[`beta${f.name} claims the crown · block ${f.betaCrown.block}`, tx(f.betaCrown.tx)], ...(f.syncs ?? []).map((h): [string, ReactNode] => ["Sync scores to ENS", tx(h)])],
+      rows: [[`beta${f.name} claims the crown · block ${f.betaCrown.block}`, tx(f.betaCrown.tx)], ...(f.syncs ?? []).map((h): [string, ReactNode] => ["Sync scores on-chain", tx(h)])],
     });
   return out;
 }
@@ -523,9 +512,8 @@ function Proofs({ flow }: { flow: WizardFlow }) {
 
 function Result({ flow }: { flow: WizardFlow }) {
   const nm = agentNames(flow);
-  const x = names(flow.name);
-  const a = nm.alpha.split(".")[0];
-  const b = nm.beta.split(".")[0];
+  const a = nm.alpha;
+  const b = nm.beta;
   const head = flow.betaCrown ? `${b} took the crown from ${a}` : flow.alphaCrown ? `${a} holds the crown` : "No crown was claimed";
   const t = flow.timeline;
   const t0 = t[0]?.ts ?? 0;
@@ -542,14 +530,14 @@ function Result({ flow }: { flow: WizardFlow }) {
           {t.length} on-chain steps in <strong>{Math.floor(total / 60)}m {total % 60}s</strong>
         </p>
         <div className="wizard__links">
-          {[x.arena, nm.alpha, nm.beta, x.crown].map((n) => (
-            <a key={n} className="rp-btn rp-btn--outline rp-btn--sm" href={ensUrl(n)} target="_blank" rel="noreferrer">
-              {n.split(".")[0] === flow.name ? "Arena" : n.split(".")[0]} on ENS
-            </a>
-          ))}
           {flow.arena && addrUrl(flow.arena.arena) && (
             <a className="rp-btn rp-btn--outline rp-btn--sm" href={addrUrl(flow.arena.arena)!} target="_blank" rel="noreferrer">
-              Arena on Etherscan
+              Arena on Basescan
+            </a>
+          )}
+          {flow.arena?.records && addrUrl(flow.arena.records) && (
+            <a className="rp-btn rp-btn--outline rp-btn--sm" href={addrUrl(flow.arena.records)!} target="_blank" rel="noreferrer">
+              Records on Basescan
             </a>
           )}
         </div>

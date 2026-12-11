@@ -1,7 +1,6 @@
 import {
   abdicateCalls,
   adoptMandateCalls,
-  agentRecord,
   claimCrownCalls,
   closeSeatCalls,
   CONTEXT,
@@ -20,12 +19,12 @@ import {
 import { useState } from "react";
 import type { Address } from "viem";
 import { approvalCalls } from "../lib/approvals";
-import { deployment as d, publicClient } from "../lib/env";
+import { deployment as d } from "../lib/env";
 import { amount, price, same, scorePct, short } from "../lib/format";
 import { useAgent, useBoard, useStatus } from "../lib/queries";
 import { useTxs } from "../lib/txs";
 import { useWallet } from "../lib/wallet";
-import { ActionButton, ERAS, Empty, EnsName, Field, Heading, Tag } from "./ui";
+import { ActionButton, ERAS, Empty, Field, Heading, RecordName, Tag } from "./ui";
 
 const KEY = (a: Address) => `colosseo.agents.${d!.arena.toLowerCase()}.${a.toLowerCase()}`;
 const saved = (a: Address | null) => (a ? (JSON.parse(localStorage.getItem(KEY(a)) ?? "[]") as string[]) : []);
@@ -127,11 +126,6 @@ function AgentCard({ id, era }: { id: bigint; era: (typeof ERAS)[number] }) {
   const [m, setM] = useState({ minWidth: "200", maxWidth: "4000", maxTickShift: "1000", maxRebalancesPerEpoch: "4", minRebalanceInterval: "60", epochLength: "3600" });
 
   const info = a.data;
-  const record = async (fn: (resolver: Address, name: `0x${string}`) => Call[]) => {
-    const r = await agentRecord(publicClient, d!, id);
-    return fn(r.resolver, r.name);
-  };
-
   const open = async () => {
     const x0 = amount(a0);
     const x1 = amount(a1);
@@ -149,15 +143,15 @@ function AgentCard({ id, era }: { id: bigint; era: (typeof ERAS)[number] }) {
       minRebalanceInterval: Number(m.minRebalanceInterval),
       epochLength: Number(m.epochLength),
     };
-    return send(`Set mandate #${id}`, await record((r, n) => mandateCalls(r, n, mandate)));
+    return send(`Set mandate #${id}`, mandateCalls(d!, id, mandate));
   };
 
   return (
     <article className={`rp-era rp-era--${era} vault`}>
       <div className="vault__top">
         <div className="rp-era__month">Agent #{id.toString()}</div>
-        <div className="rp-era__title">{info?.name?.split(".")[0] ?? (a.isLoading ? "Loading" : "Not seated yet")}</div>
-        <div className="vault__note">{info?.name ? <EnsName name={info.name} /> : info ? `Owner ${short(info.owner)}` : ""}</div>
+        <div className="rp-era__title">{info?.label ?? (a.isLoading ? "Loading" : "Not seated yet")}</div>
+        <div className="vault__note">{info?.label ? <RecordName name={`${info.label} · ${d!.arenaLabel}`} at={d!.records} /> : info ? `Owner ${short(info.owner)}` : ""}</div>
       </div>
       {info && (
         <dl className="kv kv--card">
@@ -176,7 +170,7 @@ function AgentCard({ id, era }: { id: bigint; era: (typeof ERAS)[number] }) {
       {info && !info.seat && (
         <div className="form">
           <div className="form__title">Take a seat</div>
-          <Field label="ENS label" value={label} onChange={setLabel} placeholder="kestrel" />
+          <Field label="Label" value={label} onChange={setLabel} placeholder="kestrel" />
           <div className="row">
             <Field label="Tick lower" value={lo} onChange={setLo} />
             <Field label="Tick upper" value={hi} onChange={setHi} />
@@ -219,7 +213,7 @@ function AgentCard({ id, era }: { id: bigint; era: (typeof ERAS)[number] }) {
                 disabled={!ctx}
                 tx
                 busyLabel="Saving…"
-                onRun={async () => send("Set agent-context", await record((r, n) => textCalls(r, n, CONTEXT, ctx)))}
+                onRun={() => send("Set agent-context", textCalls(d!, id, CONTEXT, ctx))}
               >
                 Save
               </ActionButton>
@@ -240,7 +234,7 @@ function SeatCard({ r }: { r: LeaderboardRow }) {
   return (
     <section className="panel panel--wide seat">
       <div className="panel__head">
-        <h3>{r.name ? <EnsName name={r.name} /> : short(r.seat)}</h3>
+        <h3>{r.label ? <RecordName name={r.label} at={d!.records} /> : short(r.seat)}</h3>
         <div className="row">
           {r.isLeader ? <Tag era="butter">Crowned</Tag> : r.vsLeader?.canClaim ? <Tag era="mint">Can claim</Tag> : null}
           <span className="small muted">Rank {r.rank} · {r.scoreOk ? scorePct(r.score) : "warming up"}</span>

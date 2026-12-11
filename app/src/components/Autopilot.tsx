@@ -1,4 +1,4 @@
-import { appetiteCalls, claimCalls, depositCalls, lpName, lpRecord, mintCalls, type Appetite } from "@colosseo/sdk";
+import { appetiteCalls, claimCalls, depositCalls, lpLabel, mintCalls, type Appetite } from "@colosseo/sdk";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { parseUnits, type Address, type Hex } from "viem";
@@ -10,7 +10,7 @@ import { useBalances } from "../lib/queries";
 import { toast } from "../lib/toasts";
 import { useTxs } from "../lib/txs";
 import { BURNER, useWallet } from "../lib/wallet";
-import { ActionButton, EnsName, Field, Step, TxLink, useAction, type StepState } from "./ui";
+import { ActionButton, Field, RecordName, Step, TxLink, useAction, type StepState } from "./ui";
 import "../styles/chat.css";
 import "../styles/autopilot.css";
 
@@ -32,10 +32,10 @@ export function Autopilot() {
   }, [address]);
 
   const v = st.view;
-  const done = [!!address, !d?.lpNamer || !!rec.data, d?.lpNamer ? v?.source === "ens" : v?.source === "local", !!v?.holding];
+  const done = [!!address, !d?.lpRecords || !!rec.data, d?.lpRecords ? v?.source === "onchain" : v?.source === "local", !!v?.holding];
   const sums = [
     address && `${mode === "burner" ? "Burner" : "Browser"} · ${short(address)}`,
-    rec.data?.ens ?? "No LP names on this deployment",
+    rec.data ?? "No LP names on this deployment",
     v && `min width ${v.appetite.minWidth} · max ${v.appetite.maxMovesPerDay} moves/day`,
     v?.holding && `${tokens(v.holding.value, 2)} in ${v.holding.agent ?? v.holding.label}@${v.holding.arena}`,
   ];
@@ -135,7 +135,7 @@ function Connect() {
   );
 }
 
-const useRecord = (user: Address | null) => useQuery({ queryKey: ["lp-record", user], queryFn: () => lpRecord(client, d!, user!), enabled: !!user && !!d?.lpNamer });
+const useRecord = (user: Address | null) => useQuery({ queryKey: ["lp-record", user], queryFn: () => lpLabel(client, d!, user!), enabled: !!user && !!d?.lpRecords });
 
 function Name({ user }: { user: Address }) {
   const { send } = useTxs();
@@ -144,8 +144,8 @@ function Name({ user }: { user: Address }) {
   const ok = /^[a-z0-9-]{3,32}$/.test(label);
   const claim = useAction(
     async () => {
-      const r = await send(`Claim ${lpName(label)}`, claimCalls(d!, label));
-      toast({ title: `Name claimed: ${lpName(label)}`, tx: r.transactionHash, ens: lpName(label) });
+      const r = await send(`Claim ${label}`, claimCalls(d!, label));
+      toast({ title: `Name claimed: ${label}`, tx: r.transactionHash });
       await rec.refetch();
       void autopilot.refresh(user);
       return r;
@@ -155,18 +155,18 @@ function Name({ user }: { user: Address }) {
 
   return (
     <>
-      {!d?.lpNamer ? (
+      {!d?.lpRecords ? (
         <p className="muted small">This deployment has no LP names. Your preferences stay in this browser.</p>
       ) : rec.data ? (
         <>
           <code className="autopilot__name">
-            <EnsName name={rec.data.ens} />
+            <RecordName name={rec.data} at={d.lpRecords} />
           </code>
-          <p className="muted small">Your preferences live on this name as the colosseo.appetite record.</p>
+          <p className="muted small">Your preferences live under this name as the colosseo.appetite record.</p>
         </>
       ) : (
         <>
-          <p className="muted small">Claim a name so your preferences live on-chain, next to the scores the arena writes into each agent's name.</p>
+          <p className="muted small">Claim a name so your preferences live on-chain, next to the scores the arena writes into each agent's records.</p>
           <Field
             label="Label"
             value={label}
@@ -178,7 +178,7 @@ function Name({ user }: { user: Address }) {
               </ActionButton>
             }
           />
-          <p className="muted small">{ok ? lpName(label) : "3-32 characters: a-z, 0-9 and -"}</p>
+          <p className="muted small">{ok ? label : "3-32 characters: a-z, 0-9 and -"}</p>
         </>
       )}
       {claim.feedback}
@@ -207,21 +207,21 @@ function Prefs({ user }: { user: Address }) {
     async () => {
       const a = current();
       fill(a);
-      const r = rec.data ? await send("Save preferences", appetiteCalls(rec.data.resolver, rec.data.name, a)) : saveLocalAppetite(a);
+      const r = rec.data ? await send("Save preferences", appetiteCalls(d!, a)) : saveLocalAppetite(a);
       if (rec.data && r)
         toast({
-          title: "Preferences saved to ENS",
+          title: "Preferences saved on-chain",
           body: `min width ${a.minWidth} ticks, max width ${a.maxWidth} ticks, min edge ${a.minMarginBps} bps, max ${a.maxMovesPerDay} moves/day`,
           tx: r.transactionHash,
-          ens: rec.data.ens,
+          name: rec.data,
         });
       await autopilot.refresh(user);
       return r;
     },
-    { tx: true, done: rec.data ? `Saved to ${rec.data.ens}.` : "Saved in this browser." },
+    { tx: true, done: rec.data ? `Saved to ${rec.data}.` : "Saved in this browser." },
   );
 
-  const needsName = !!d?.lpNamer && !rec.data;
+  const needsName = !!d?.lpRecords && !rec.data;
 
   return (
     <>
