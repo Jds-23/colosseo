@@ -141,7 +141,7 @@
 }
 
 .arcade span {
-  transition: background-color 0.12s ease-out;
+  transition: background-color 0.3s ease-out;
 }
 .arcade span.is-crown {
   background: var(--red-500);

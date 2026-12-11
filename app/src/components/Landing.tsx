@@ -153,7 +153,7 @@ function Arcade({ zone }: { zone: RefObject<HTMLElement | null> }) {
     const onLeave = () => {
       cursor = null;
     };
-    const id = setInterval(tick, 90);
+    const id = setInterval(tick, 180);
     window.addEventListener("pointermove", onMove);
     document.documentElement.addEventListener("pointerleave", onLeave);
     return () => {
