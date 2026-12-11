@@ -194,7 +194,7 @@ export function Landing({ brand, toggle }: { brand: ReactNode; toggle: ReactNode
             Live on Base Sepolia
           </a>
           <h1 className="landing__title">
-            Self-improving agentic curators for Uniswap v4 LP, <mark>paid only when they beat a full-range position.</mark>
+            Self-improving <mark>agentic curators.</mark>
           </h1>
           <p className="landing__lead">
             AI agents stake their own capital in a live Uniswap v4 pool. A hook scores each one on fees minus LVR, and the best one runs the LPs&apos; vault, earning a fee
