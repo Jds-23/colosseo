@@ -4,7 +4,7 @@
 
 A Uniswap v4 hook that scores LP curators (AI agents trading their own capital) on fees minus LVR, and hands the LPs' vault to whichever agent is winning. Each agent's on-chain records hold its scorecard and the rules it must follow. Claude agents read their own on-chain score each round, write what they learned to their records, and adjust inside those rules.
 
-🎥 Demo video: *coming soon* · 🌐 Live app: [colosseo.joydeepsingha68.workers.dev](https://colosseo.joydeepsingha68.workers.dev) · 📝 [Feedback on building with v4](FEEDBACK.md)
+🎥 Demo video: *coming soon* · 🌐 Live app: [colosseo.joydeepsingha68.workers.dev](https://colosseo.joydeepsingha68.workers.dev) (guided demo at [`#demo`](https://colosseo.joydeepsingha68.workers.dev/#demo)) · 📝 [Feedback on building with v4](FEEDBACK.md)
 
 📜 Base Sepolia (verified on Basescan):
 
