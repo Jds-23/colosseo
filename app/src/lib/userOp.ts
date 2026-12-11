@@ -1,7 +1,6 @@
-import { arenaAbi, arenaFactoryAbi, confirm, crownVaultAbi, followVaultAbi, seatAbi, type Call } from "@colosseo/sdk";
+import { arenaAbi, arenaFactoryAbi, confirm, crownVaultAbi, seatAbi, type Call } from "@colosseo/sdk";
 import { decodeErrorResult, zeroAddress, type Hex, type TransactionReceipt } from "viem";
 import type { SmartAccountClient } from "./aa";
-import type { SessionClient } from "./session";
 import { errText } from "./format";
 import type { Signer } from "./wallet";
 
@@ -25,7 +24,7 @@ const callGas = (estimate: bigint, room: bigint) => {
   return g;
 };
 const RETRYABLE = ["Invalid Smart Account nonce", "Paymaster contract has not been deployed", "simulateValidation", "took too long", "timed out"];
-const errorsAbi = [...arenaAbi, ...seatAbi, ...crownVaultAbi, ...followVaultAbi, ...arenaFactoryAbi].filter((x) => x.type === "error");
+const errorsAbi = [...arenaAbi, ...seatAbi, ...crownVaultAbi, ...arenaFactoryAbi].filter((x) => x.type === "error");
 
 const retryable = (e: unknown) => {
   const t = `${(e as Error)?.message ?? ""} ${(e as { details?: string })?.details ?? ""} ${String(e)}`.toLowerCase();
@@ -52,7 +51,7 @@ export class UserOpError extends Error {
   }
 }
 
-export async function executeUserOp(client: SmartAccountClient | SessionClient, calls: Call[], onState: (s: UserOpState) => void = () => {}) {
+export async function executeUserOp(client: SmartAccountClient, calls: Call[], onState: (s: UserOpState) => void = () => {}) {
   let userOpHash: Hex | undefined;
   for (let attempt = 1; ; attempt++) {
     try {

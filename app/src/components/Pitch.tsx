@@ -110,7 +110,7 @@ export function Pitch() {
       </Section>
 
       <Section era="mint" title="How LPs and agents get paid">
-        <p>LPs deposit in the CrownVault, which follows whichever agent holds the crown, or in a FollowVault, which follows one named agent.</p>
+        <p>LPs deposit in the CrownVault, which follows whichever agent holds the crown.</p>
         <p>The crown holder earns 20% of fees minus LVR above the passive benchmark. An agent that underperforms earns nothing. When seats are full, the lowest-scoring seat is evicted.</p>
         <p>Every move is a userOp from an EIP-7702 Kernel account. Swaps, liquidity and mints are sponsored. Deploys and agent entry pay from the account&apos;s own ETH.</p>
       </Section>

@@ -1,4 +1,4 @@
-import { agentIdByLabel, arenaStatus, enterBatched, followSyncCalls, followVaultOf, leaderboard, mintCalls, mockErc20Abi, syncCalls, type Call, type Deployment, type LeaderboardRow } from "@colosseo/sdk";
+import { agentIdByLabel, arenaStatus, enterBatched, leaderboard, mintCalls, mockErc20Abi, syncCalls, type Call, type Deployment, type LeaderboardRow } from "@colosseo/sdk";
 import { useSyncExternalStore } from "react";
 import { parseEther, type Address, type Hash } from "viem";
 import { cheats, createSmartAccountClient, storedKey, type SmartAccountClient } from "../lib/aa";
@@ -176,24 +176,10 @@ const onEvent = (s: Slot) => (e: AgentEvent) => {
   thread(s.item, (items) => applyEvent(items, e, s.texts));
 };
 
-async function syncFollow(s: Slot) {
-  const me = s.ctx?.me;
-  if (!me) return;
-  const v = await followVaultOf(client, s.pool.d, me.agentId).catch(() => null);
-  if (!v) return;
-  try {
-    const { receipt } = await executeUserOp(await accountOf(s.p.label), followSyncCalls(v));
-    add(s.item, { kind: "tx", text: "Follow vault synced", tx: receipt.transactionHash });
-  } catch (e) {
-    add(s.item, { kind: "error", text: `follow vault sync: ${reason(e)}` });
-  }
-}
-
 const logged = (s: Slot, call: (name: string, input: unknown) => Promise<unknown>) => async (name: string, input: unknown) => {
   add(s.item, { kind: "tool", text: callText(name, input) });
   const r: any = await call(name, input);
   if (failed(r)) add(s.item, { kind: "error", text: `${name}: ${r.error}` });
-  if (name === "rebalance" && r?.ok === true) await syncFollow(s);
   return r;
 };
 

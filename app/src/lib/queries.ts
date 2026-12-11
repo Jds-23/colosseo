@@ -2,8 +2,6 @@ import {
   agent,
   arenaStatus,
   balances,
-  followVaultAbi,
-  followVaultOf,
   leaderboard,
   position,
   vaultInfo,
@@ -25,29 +23,6 @@ export const useBoard = () =>
 
 export const useCrownVault = () =>
   useQuery({ queryKey: ["crownVault"], queryFn: () => vaultInfo(client, d!.crownVault), enabled: !!d, ...poll() });
-
-export const useFollowVaults = (agentIds: bigint[]) =>
-  useQuery({
-    queryKey: ["follow", agentIds.map(String)],
-    enabled: !!d,
-    ...poll(),
-    queryFn: async () => {
-      const out = await Promise.all(
-        agentIds.map(async (agentId) => {
-          const v = await followVaultOf(client, d!, agentId);
-          if (!v) return null;
-          const [info, seat] = await Promise.all([
-            vaultInfo(client, v),
-            client.readContract({ address: v, abi: followVaultAbi, functionName: "seat" }),
-          ]);
-          return { ...info, agentId, seat };
-        }),
-      );
-      return out.filter((x) => x !== null);
-    },
-  });
-
-export type FollowVault = NonNullable<ReturnType<typeof useFollowVaults>["data"]>[number];
 
 export const usePosition = (vault: Address, user: Address | null) =>
   useQuery({ queryKey: ["position", vault, user], queryFn: () => position(client, vault, user!), enabled: !!user, ...poll() });

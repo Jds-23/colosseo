@@ -1,9 +1,9 @@
-import { leaderboard, position } from "@colosseo/sdk";
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { position } from "@colosseo/sdk";
+import { useQueries } from "@tanstack/react-query";
 import type { Address } from "viem";
 import { publicClient as client } from "../lib/env";
 import { tokens } from "../lib/format";
-import { knownVaults, usePools } from "../lib/pools";
+import { usePools } from "../lib/pools";
 import { useBalances } from "../lib/queries";
 import { useWallet } from "../lib/wallet";
 
@@ -11,24 +11,8 @@ export function Portfolio() {
   const { address } = useWallet();
   const bal = useBalances(address);
   const pools = usePools();
-  const list = useQuery({
-    queryKey: ["portfolio-vaults", (pools.data ?? []).map((p) => p.id)],
-    enabled: !!pools.data,
-    queryFn: async () => {
-      const all = pools.data!;
-      const per = await Promise.all(
-        all.map(async (p) => {
-          const rows = await leaderboard(client, p.d);
-          const follows = await knownVaults(p.d, rows.flatMap((r) => (r.agentId === null ? [] : [r.agentId])));
-          const tag = all.length > 1 ? ` · ${p.label}` : "";
-          const nameOf = (id: bigint) => rows.find((r) => r.agentId === id)?.label ?? `Agent #${id}`;
-          return [{ vault: p.d.crownVault, name: `Crown${tag}` }, ...follows.map((v) => ({ vault: v.vault, name: `${nameOf(v.agentId)}${tag}` }))];
-        }),
-      );
-      return per.flat();
-    },
-  });
-  const vaults: { vault: Address; name: string }[] = list.data ?? [];
+  const all = pools.data ?? [];
+  const vaults: { vault: Address; name: string }[] = all.map((p) => ({ vault: p.d.crownVault, name: `Crown${all.length > 1 ? ` · ${p.label}` : ""}` }));
   const positions = useQueries({
     queries: vaults.map((v) => ({
       queryKey: ["position", v.vault, address],
