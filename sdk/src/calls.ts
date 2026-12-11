@@ -136,9 +136,9 @@ export const poolIdOf = (k: PoolKey): Hex =>
     ),
   );
 
-export function createArenaCalls(d: Deployment, key: PoolKey, label: string, o: { approve?: boolean; liquidity?: bigint; maxRebalCostBps?: number; maxDriftBps?: number } = {}): Call[] {
+export function createArenaCalls(d: Deployment, key: PoolKey, label: string, o: { approve?: boolean; liquidity?: bigint; maxRebalCostBps?: number; maxDriftBps?: number; params?: Partial<Deployment["params"]> } = {}): Call[] {
   if (!d.modifyLiquidityTest) throw new Error("deployment has no modifyLiquidityTest");
-  const p = d.params;
+  const p = { ...d.params, ...o.params };
   return [
     ...(o.approve === false ? [] : approveCalls(d, d.modifyLiquidityTest)),
     { to: d.sepolia.uniswap.poolManager, data: encodeFunctionData({ abi: poolManagerAbi, functionName: "initialize", args: [key, SQRT_PRICE_1_1] }) },

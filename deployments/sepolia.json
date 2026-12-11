@@ -80,6 +80,26 @@
       "label": "demo9",
       "fee": 1200,
       "tickSpacing": 20
+    },
+    {
+      "label": "demofast",
+      "fee": 1210,
+      "tickSpacing": 20
+    },
+    {
+      "label": "demofast2",
+      "fee": 1220,
+      "tickSpacing": 20
+    },
+    {
+      "label": "demofast3",
+      "fee": 1230,
+      "tickSpacing": 20
+    },
+    {
+      "label": "demofast4",
+      "fee": 1240,
+      "tickSpacing": 20
     }
   ],
   "scorer": "0x4FEC7ee1D3Be357401C8E8E47153BF39e1291907",

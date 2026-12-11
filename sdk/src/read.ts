@@ -223,12 +223,15 @@ export async function arenaDeployment(client: PublicClient, d: Deployment, key: 
   const poolId = poolIdOf(key);
   const a = await client.readContract({ address: d.factory, abi: arenaFactoryAbi, functionName: "arenaOf", args: [poolId] });
   if (a === zeroAddress) return null;
-  const [crownVault, scorer, namer] = await Promise.all([
+  const [crownVault, scorer, namer, p] = await Promise.all([
     client.readContract({ address: a, abi: arenaAbi, functionName: "crownVault" }),
     client.readContract({ address: a, abi: arenaAbi, functionName: "scorer" }),
     client.readContract({ address: d.factory, abi: arenaFactoryAbi, functionName: "namerOf", args: [a] }),
+    client.readContract({ address: a, abi: arenaAbi, functionName: "params" }),
   ]);
-  return { ...d, poolKey: key, poolId, arena: a, crownVault, scorer, namer, arenaLabel: label };
+  const [seatSize, maxSeats, window, minAge, minReign, marginBps, minHalfWidth, perfBps] = p;
+  const params = { ...d.params, seatSize, maxSeats, window, minAge, minReign, marginBps, minHalfWidth, perfBps };
+  return { ...d, poolKey: key, poolId, arena: a, crownVault, scorer, namer, arenaLabel: label, params };
 }
 
 export async function agent(client: PublicClient, d: Deployment, agentId: bigint) {
