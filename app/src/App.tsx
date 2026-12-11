@@ -1,34 +1,10 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Agents } from "./components/Agents";
-import { Arena } from "./components/Arena";
-import { DemoPanel } from "./components/DemoPanel";
-import { Liquidity } from "./components/Liquidity";
-import { Pitch } from "./components/Pitch";
-import { Pools } from "./components/Pools";
-import { Portfolio } from "./components/Portfolio";
-import { Rivals } from "./components/Rivals";
-import { TxLog } from "./components/TxLog";
+import { Landing } from "./components/Landing";
 import { Empty, Toasts } from "./components/ui";
-import { WalletCard } from "./components/WalletCard";
 import { Wizard } from "./components/Wizard";
 import { chain, deployment } from "./lib/env";
-import { useWallet } from "./lib/wallet";
 
-const TABS = [
-  ["pitch", "Pitch"],
-  ["arena", "Arena"],
-  ["liquidity", "Liquidity"],
-  ["agents", "Agents"],
-  ["rivals", "Rivals"],
-] as const;
-
-type Tab = (typeof TABS)[number][0];
-
-const route = (): Tab | null => {
-  const h = location.hash.slice(1);
-  if (h === "advanced") return "pitch";
-  return TABS.some(([k]) => k === h) ? (h as Tab) : null;
-};
+const isDemo = () => location.hash === "#demo";
 
 const noArena = (
   <Empty title="No arena yet">
@@ -40,8 +16,7 @@ const noArena = (
 );
 
 export function App() {
-  const [tab, setTab] = useState<Tab | null>(route);
-  const [hash, setHash] = useState(location.hash);
+  const [demo, setDemo] = useState(isDemo);
   const [theme, setTheme] = useState(() => localStorage.getItem("colosseo.theme") ?? "light");
 
   useEffect(() => {
@@ -51,8 +26,8 @@ export function App() {
 
   useEffect(() => {
     const on = () => {
-      setTab(route());
-      setHash(location.hash);
+      setDemo(isDemo());
+      window.scrollTo(0, 0);
     };
     window.addEventListener("hashchange", on);
     return () => window.removeEventListener("hashchange", on);
@@ -61,116 +36,29 @@ export function App() {
   const toggle = <ThemeToggle theme={theme} onToggle={() => setTheme(theme === "light" ? "dark" : "light")} />;
   return (
     <>
-      {tab ? <Advanced tab={tab} setTab={setTab} toggle={toggle} /> : <Home toggle={toggle} pools={hash === "#pools"} />}
+      {demo ? <Demo toggle={toggle} /> : <Landing brand={<Brand />} toggle={toggle} />}
       <Toasts />
     </>
   );
 }
 
-function Home({ toggle, pools }: { toggle: ReactNode; pools: boolean }) {
-  const [open, setOpen] = useState(() => localStorage.getItem("colosseo.rail") !== "closed");
-  const { mode } = useWallet();
-
-  useEffect(() => {
-    localStorage.setItem("colosseo.rail", open ? "open" : "closed");
-  }, [open]);
-
+function Demo({ toggle }: { toggle: ReactNode }) {
   return (
     <div className="shell rp-story home">
       <header className="top">
-        <Brand />
-        <nav className="tabs">
-          <button className={`tab${pools ? "" : " is-on"}`} onClick={() => (location.hash = "")}>
-            Demo
-          </button>
-          <button className={`tab${pools ? " is-on" : ""}`} onClick={() => (location.hash = "pools")}>
-            Pools
-          </button>
-        </nav>
+        <a className="brand-link" href="#" aria-label="Colosseo home">
+          <Brand />
+        </a>
         <div className="home__actions">
-          <a className="link-btn" href="#advanced">
-            Advanced
+          <a className="link-btn" href="#">
+            Home
           </a>
-          {pools && (
-            <button className="rp-btn rp-btn--outline rp-btn--sm" aria-pressed={open} onClick={() => setOpen(!open)}>
-              {open ? "Hide panel" : "Show panel"}
-            </button>
-          )}
           {toggle}
         </div>
       </header>
-      <div className={`home__body${open && pools ? "" : " is-closed"}`}>
-        <main className="home__chat">
-          {!deployment ? (
-            noArena
-          ) : pools ? (
-            <Pools />
-          ) : (
-            <Wizard />
-          )}
-        </main>
-        {open && pools && (
-          <aside className="home__rail">
-            {mode && <WalletCard />}
-            {deployment && <Portfolio />}
-            <TxLog />
-          </aside>
-        )}
+      <div className="home__body">
+        <main className="home__chat">{deployment ? <Wizard /> : noArena}</main>
       </div>
-    </div>
-  );
-}
-
-function Advanced({ tab, setTab, toggle }: { tab: Tab; setTab: (t: Tab) => void; toggle: ReactNode }) {
-  const go = (t: Tab) => {
-    setTab(t);
-    history.replaceState(null, "", `#${t}`);
-  };
-
-  return (
-    <div className="shell rp-story">
-      <header className="top">
-        <Brand />
-        <nav className="tabs">
-          {TABS.map(([k, label]) => (
-            <button key={k} className={`tab${tab === k ? " is-on" : ""}`} onClick={() => go(k)}>
-              {label}
-            </button>
-          ))}
-        </nav>
-        {toggle}
-      </header>
-
-      <div className={`layout${tab === "pitch" ? " is-solo" : ""}`}>
-        <main>
-          {tab === "pitch" ? (
-            <Pitch />
-          ) : !deployment ? (
-            noArena
-          ) : tab === "arena" ? (
-            <Arena />
-          ) : tab === "liquidity" ? (
-            <Liquidity />
-          ) : tab === "rivals" ? (
-            <Rivals />
-          ) : (
-            <Agents />
-          )}
-        </main>
-        {tab !== "pitch" && (
-          <aside className="rail">
-            <WalletCard />
-            <DemoPanel />
-            <TxLog />
-          </aside>
-        )}
-      </div>
-
-      <footer className="rp-checker floor">
-        <span className="floor__tag">
-          {chain.name} · chain {chain.id}
-        </span>
-      </footer>
     </div>
   );
 }
